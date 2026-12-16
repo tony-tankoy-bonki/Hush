@@ -1,0 +1,101 @@
+import SwiftUI
+import WebKit
+
+final class WebController: ObservableObject {
+    weak var webView: WKWebView?
+    func reload() { webView?.reload() }
+}
+
+struct InstagramWebView: UIViewRepresentable {
+    let controller: WebController
+    let settings: HushSettings
+
+    func makeCoordinator() -> Coordinator { Coordinator(settings: settings) }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        // Persistent store keeps you logged in between launches.
+        config.websiteDataStore = .default()
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = .all // no autoplay
+        config.userContentController = context.coordinator.contentController
+        context.coordinator.installScripts(settings: settings)
+
+        let webView = WKWebView(frame: .zero, configuration: config)
+        // Stable mobile Safari identity, so Instagram serves the normal mobile site.
+        webView.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1"
+        webView.allowsBackForwardNavigationGestures = true
+        webView.navigationDelegate = context.coordinator
+        webView.uiDelegate = context.coordinator
+        context.coordinator.observe(webView)
+        controller.webView = webView
+        webView.load(URLRequest(url: settings.homeURL))
+        return webView
+    }
+
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        context.coordinator.apply(settings, to: webView)
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+        let contentController = WKUserContentController()
+        private var settings: HushSettings
+        private var urlObservation: NSKeyValueObservation?
+
+        init(settings: HushSettings) { self.settings = settings }
+
+        private static let hushSource: String = {
+            guard let url = Bundle.main.url(forResource: "hush", withExtension: "js"),
+                  let s = try? String(contentsOf: url, encoding: .utf8) else { return "" }
+            return s
+        }()
+
+        func installScripts(settings: HushSettings) {
+            contentController.removeAllUserScripts()
+            let prelude = "window.__instahush = \(settings.json);"
+            contentController.addUserScript(WKUserScript(source: prelude + "\n" + Self.hushSource,
+                                                         injectionTime: .atDocumentStart,
+                                                         forMainFrameOnly: true))
+        }
+
+        func apply(_ new: HushSettings, to webView: WKWebView) {
+            guard new != settings else { return }
+            settings = new
+            installScripts(settings: new) // for future page loads
+            webView.evaluateJavaScript("window.__instahushApply && window.__instahushApply(\(new.json));")
+        }
+
+        /// Backup for single-page navigation that slips past hush.js.
+        func observe(_ webView: WKWebView) {
+            urlObservation = webView.observe(\.url, options: [.new]) { [weak self] wv, _ in
+                guard let self, let url = wv.url, URLBlocker.shouldBlock(url: url, settings: self.settings) else { return }
+                DispatchQueue.main.async { wv.load(URLRequest(url: self.settings.homeURL)) }
+            }
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard let url = action.request.url else { return decisionHandler(.allow) }
+            if URLBlocker.shouldBlock(url: url, settings: settings) {
+                decisionHandler(.cancel)
+                if webView.url == nil { webView.load(URLRequest(url: settings.homeURL)) }
+                return
+            }
+            if action.targetFrame?.isMainFrame != false, URLBlocker.isExternal(url) {
+                UIApplication.shared.open(url)
+                return decisionHandler(.cancel)
+            }
+            decisionHandler(.allow)
+        }
+
+        // target=_blank links: open in the same view (or Safari if external).
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                     for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if let url = action.request.url {
+                if URLBlocker.isExternal(url) { UIApplication.shared.open(url) }
+                else if !URLBlocker.shouldBlock(url: url, settings: settings) { webView.load(action.request) }
+            }
+            return nil
+        }
+    }
+}

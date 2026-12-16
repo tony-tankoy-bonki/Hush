@@ -1,0 +1,246 @@
+// InstaHush hide rules. Injected at document start into instagram.com.
+// Settings come from window.__instahush (set by the app before this file runs).
+// Live updates: the app calls window.__instahushApply(newSettings).
+//
+// Selectors lean on link targets (href) and visible text, because Instagram's
+// CSS class names are obfuscated and change often. GUESS: these are based on the
+// current mobile web layout and will need tuning as Instagram changes it.
+(function (root) {
+  "use strict";
+
+  var DEFAULTS = {
+    hideReels: true,
+    allowSingleReels: true, // a reel someone sends you still plays, on its own
+    hideExplore: true,
+    hideSuggested: true,
+    limitFeed: true,
+    feedLimit: 20,
+    hideStories: false,
+    followingFeed: true
+  };
+
+  var SUGGESTED_TEXT = [
+    "suggested for you",
+    "suggested posts",
+    "suggested reels",
+    "suggestions for you"
+  ];
+
+  function merge(settings) {
+    var out = {};
+    for (var k in DEFAULTS) out[k] = DEFAULTS[k];
+    if (settings) for (var j in settings) if (settings[j] !== undefined) out[j] = settings[j];
+    return out;
+  }
+
+  // Path rules. Kept identical to URLBlocker.swift.
+  function shouldBlockPath(path, s) {
+    s = merge(s);
+    path = (path || "/").toLowerCase();
+    if (s.hideReels) {
+      if (/^\/reels(\/|$)/.test(path)) return true; // /reels/, /reels/ID (the endless Reels feed)
+      if (/^\/reel(\/|$)/.test(path) && !s.allowSingleReels) return true; // /reel/ID
+      if (/^\/[^\/]+\/reels\/?$/.test(path)) return true; // /username/reels/ profile tab
+    }
+    if (s.hideExplore) {
+      if (/^\/explore(\/|$)/.test(path) && !/^\/explore\/search(\/|$)/.test(path)) return true;
+    }
+    return false;
+  }
+
+  function buildCSS(s) {
+    var rules = [];
+    if (s.hideReels) {
+      rules.push(
+        'a[href="/reels/"]',
+        'a[href^="/reels/"]',
+        'a[href$="/reels/"]' // profile Reels tab
+      );
+      if (!s.allowSingleReels) rules.push('a[href^="/reel/"]');
+    }
+    if (s.hideExplore) {
+      rules.push('a[href="/explore/"]');
+    }
+    if (s.hideStories) {
+      rules.push('a[href^="/stories/"]', 'div[role="menu"] ul:has(a[href^="/stories/"])');
+    }
+    var css = rules.length ? rules.join(",\n") + " { display: none !important; }\n" : "";
+    css += ".__ih-hidden { display: none !important; }\n";
+    css +=
+      ".__ih-endcard { padding: 40px 24px; text-align: center; font: 15px -apple-system, sans-serif;" +
+      " color: #8e8e8e; }\n.__ih-endcard b { display: block; font-size: 18px; color: inherit; margin-bottom: 6px; }\n";
+    return css;
+  }
+
+  function textOf(el) {
+    return (el.textContent || "").toLowerCase();
+  }
+
+  function hasSuggestedLabel(el) {
+    var t = textOf(el);
+    for (var i = 0; i < SUGGESTED_TEXT.length; i++) if (t.indexOf(SUGGESTED_TEXT[i]) !== -1) return true;
+    return false;
+  }
+
+  function hide(el) {
+    if (el && el.classList && !el.classList.contains("__ih-hidden")) el.classList.add("__ih-hidden");
+  }
+
+  // Walk up from el until the parent holds more than one child: that is the
+  // "block" the label belongs to (a carousel or a section).
+  function blockOf(el, stopAt) {
+    var cur = el;
+    while (cur.parentElement && cur.parentElement !== stopAt && cur.parentElement.children.length === 1) {
+      cur = cur.parentElement;
+    }
+    return cur;
+  }
+
+  function isFeedPage(doc) {
+    var p = (doc.location && doc.location.pathname) || "/";
+    return p === "/" || p === "";
+  }
+
+  function scan(doc, s) {
+    var articles = doc.querySelectorAll("article");
+    var visible = 0;
+    var limitHit = false;
+
+    for (var i = 0; i < articles.length; i++) {
+      var a = articles[i];
+      var hideIt = false;
+      if (s.hideSuggested && hasSuggestedLabel(a)) hideIt = true;
+      // Feed posts that are Reels link to /reel/ID.
+      if (s.hideReels && a.querySelector('a[href^="/reel/"]')) hideIt = true;
+      if (!hideIt && s.limitFeed && isFeedPage(doc)) {
+        if (visible >= s.feedLimit) {
+          hideIt = true;
+          limitHit = true;
+        } else {
+          visible++;
+        }
+      }
+      if (hideIt) hide(a);
+      else a.classList.remove("__ih-hidden");
+    }
+
+    if (s.hideSuggested) {
+      // "Suggested for you" account carousels and sections outside articles.
+      var labels = doc.querySelectorAll("span, h2, h3, h4, div[role='heading']");
+      for (var j = 0; j < labels.length; j++) {
+        var el = labels[j];
+        if (el.children.length > 2) continue; // only small label elements
+        var t = textOf(el).trim();
+        if (SUGGESTED_TEXT.indexOf(t) === -1) continue;
+        var section = el.closest("section, article") || blockOf(el.parentElement || el, doc.body);
+        if (section && section !== doc.body && section.tagName !== "MAIN") hide(section);
+      }
+    }
+
+    updateEndCard(doc, s, limitHit, articles);
+  }
+
+  function updateEndCard(doc, s, limitHit, articles) {
+    var card = doc.getElementById("__ih-endcard");
+    if (!limitHit) {
+      if (card) card.parentNode.removeChild(card);
+      return;
+    }
+    if (!card) {
+      card = doc.createElement("div");
+      card.id = "__ih-endcard";
+      card.className = "__ih-endcard";
+      card.innerHTML = "<b>You're all caught up</b>That's " + s.feedLimit + " posts. Time to do something else.";
+    }
+    // Place it right after the last visible article.
+    var last = null;
+    for (var i = 0; i < articles.length; i++) if (!articles[i].classList.contains("__ih-hidden")) last = articles[i];
+    if (last && last.parentNode && card.previousSibling !== last) {
+      last.parentNode.insertBefore(card, last.nextSibling);
+    }
+  }
+
+  function install(win) {
+    var doc = win.document;
+    var s = merge(win.__instahush);
+    var styleEl = null;
+    var scheduled = false;
+
+    function ensureStyle() {
+      if (!styleEl) {
+        styleEl = doc.createElement("style");
+        styleEl.id = "__ih-style";
+      }
+      styleEl.textContent = buildCSS(s);
+      if (!styleEl.parentNode) (doc.head || doc.documentElement).appendChild(styleEl);
+    }
+
+    function goHomeIfBlocked() {
+      if (shouldBlockPath(win.location.pathname, s)) {
+        win.location.replace("/");
+        return true;
+      }
+      return false;
+    }
+
+    function run() {
+      scheduled = false;
+      ensureStyle();
+      if (doc.body) scan(doc, s);
+    }
+
+    function schedule() {
+      if (scheduled) return;
+      scheduled = true;
+      (win.requestAnimationFrame || function (f) { setTimeout(f, 16); })(run);
+    }
+
+    // Intercept in-app navigation (Instagram is a single-page app).
+    ["pushState", "replaceState"].forEach(function (name) {
+      var orig = win.history[name];
+      if (!orig) return;
+      win.history[name] = function (state, title, url) {
+        if (url != null) {
+          var path;
+          try { path = new win.URL(url, win.location.href).pathname; } catch (e) { path = String(url); }
+          if (shouldBlockPath(path, s)) {
+            if (name === "pushState") return; // stay on the current page
+            return orig.call(win.history, state, title, "/");
+          }
+        }
+        var r = orig.apply(win.history, arguments);
+        schedule();
+        return r;
+      };
+    });
+    win.addEventListener("popstate", function () { if (!goHomeIfBlocked()) schedule(); });
+
+    // Catch taps on blocked links before Instagram's router sees them.
+    doc.addEventListener("click", function (e) {
+      var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+      if (!a) return;
+      var path;
+      try { path = new win.URL(a.getAttribute("href"), win.location.href).pathname; } catch (err) { return; }
+      if (shouldBlockPath(path, s)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
+
+    if (goHomeIfBlocked()) return;
+    ensureStyle();
+    new win.MutationObserver(schedule).observe(doc.documentElement, { childList: true, subtree: true });
+    if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", run);
+    else run();
+
+    win.__instahushApply = function (next) {
+      s = merge(next);
+      win.__instahush = s;
+      if (!goHomeIfBlocked()) run();
+    };
+  }
+
+  var api = { DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else if (root && root.document) install(root);
+})(typeof window !== "undefined" ? window : this);

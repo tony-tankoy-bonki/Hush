@@ -1,0 +1,69 @@
+const test = require("node:test");
+const assert = require("node:assert");
+const path = require("node:path");
+const fs = require("node:fs");
+const { JSDOM } = require("jsdom");
+
+const SRC = fs.readFileSync(path.join(__dirname, "../../InstaHush/Resources/hush.js"), "utf8");
+const hush = require("../../InstaHush/Resources/hush.js");
+
+const windows = [];
+test.after(() => windows.forEach((w) => w.close()));
+
+function page(body, settings, url = "https://www.instagram.com/") {
+  const dom = new JSDOM(`<!doctype html><html><head></head><body>${body}</body></html>`, {
+    url, runScripts: "outside-only", pretendToBeVisual: true,
+  });
+  dom.window.__instahush = settings || {};
+  dom.window.eval(SRC.replace("typeof module !== \"undefined\" && module.exports", "false"));
+  windows.push(dom.window);
+  return dom.window;
+}
+const tick = () => new Promise((r) => setTimeout(r, 50));
+const hidden = (el) => el.classList.contains("__ih-hidden");
+
+test("path rules", () => {
+  for (const p of ["/reels/", "/reels/abc/", "/someone/reels/", "/explore/"]) assert.ok(hush.shouldBlockPath(p, {}), p);
+  for (const p of ["/", "/someone/", "/p/abc/", "/direct/inbox/", "/explore/search/"]) assert.ok(!hush.shouldBlockPath(p, {}), p);
+  assert.ok(!hush.shouldBlockPath("/reels/", { hideReels: false }));
+  assert.ok(!hush.shouldBlockPath("/reel/abc/", {}));
+  assert.ok(hush.shouldBlockPath("/reel/abc/", { allowSingleReels: false }));
+});
+
+test("hides suggested posts and reel posts, limits feed", async () => {
+  const posts = Array.from({ length: 6 }, (_, i) => `<article id="a${i}"><span>post ${i}</span></article>`).join("");
+  const w = page(
+    `<main>${posts}<article id="sug"><span>Suggested for you</span></article><article id="reel"><a href="/reel/x/">r</a></article></main>`,
+    { feedLimit: 3 }
+  );
+  await tick();
+  const $ = (id) => w.document.getElementById(id);
+  assert.ok(hidden($("sug")));
+  assert.ok(hidden($("reel")));
+  assert.ok(!hidden($("a2")));
+  assert.ok(hidden($("a3")));
+  assert.ok(w.document.getElementById("__ih-endcard"));
+});
+
+test("CSS hides reels and explore links", () => {
+  const w = page("<nav><a href='/reels/'>R</a></nav>");
+  const css = w.document.getElementById("__ih-style").textContent;
+  assert.match(css, /a\[href="\/reels\/"\]/);
+  assert.match(css, /a\[href="\/explore\/"\]/);
+});
+
+test("pushState to blocked path is ignored", () => {
+  const w = page("<main></main>");
+  w.history.pushState({}, "", "/reels/");
+  assert.equal(w.location.pathname, "/");
+  w.history.pushState({}, "", "/someone/");
+  assert.equal(w.location.pathname, "/someone/");
+});
+
+test("live settings update", async () => {
+  const w = page("<main><article id='s'><span>Suggested for you</span></article></main>", {});
+  await tick();
+  assert.ok(hidden(w.document.getElementById("s")));
+  w.__instahushApply({ hideSuggested: false });
+  assert.ok(!hidden(w.document.getElementById("s")));
+});

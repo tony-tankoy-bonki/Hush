@@ -1,0 +1,44 @@
+name: InstaHush
+options:
+  bundleIdPrefix: com.instahush
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  InstaHush:
+    type: application
+    platform: iOS
+    sources:
+      - path: InstaHush
+    info:
+      path: InstaHush/Info.plist
+      properties:
+        CFBundleDisplayName: InstaHush
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.instahush.app
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+  InstaHushTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/InstaHushTests
+    dependencies:
+      - target: InstaHush
+schemes:
+  InstaHush:
+    build:
+      targets:
+        InstaHush: all
+    test:
+      targets: [InstaHushTests]
