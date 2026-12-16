@@ -1,8 +1,10 @@
-# InstaHush
+# Hush: Calm Social
 
-Instagram for iPhone without the doomscrolling. InstaHush opens instagram.com inside a plain web view and hides the parts built to keep you scrolling. DMs, posting, stories, comments and profiles keep working.
+(Code name: InstaHush.) Instagram for iPhone without the doomscrolling. Hush opens instagram.com inside a plain web view and hides the parts built to keep you scrolling. DMs, posting, stories, comments and profiles keep working.
 
-Free, no account, no tracking, no servers. You log in on instagram.com itself.
+Free, no account, no tracking, no servers. You log in on instagram.com itself. See the [privacy policy](PRIVACY.md) and the [App Store listing draft](docs/APP_STORE.md).
+
+Not affiliated with Instagram or Meta.
 
 ## What it hides (each one is a toggle)
 

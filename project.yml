@@ -17,7 +17,7 @@ targets:
     info:
       path: InstaHush/Info.plist
       properties:
-        CFBundleDisplayName: InstaHush
+        CFBundleDisplayName: Hush
         UILaunchScreen:
           UIColorName: LaunchBackground
         UIApplicationSceneManifest:

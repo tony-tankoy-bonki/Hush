@@ -21,7 +21,7 @@ struct ContentView: View {
                 }
                 .padding(.leading, 12)
                 .padding(.bottom, 64)
-                .accessibilityLabel("InstaHush settings")
+                .accessibilityLabel("Hush settings")
             }
             .onAppear {
                 // Used by CI to screenshot the settings screen.
