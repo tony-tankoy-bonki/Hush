@@ -13,7 +13,7 @@
     allowSingleReels: true, // a reel someone sends you still plays, on its own
     hideExplore: true,
     hideSuggested: true,
-    limitFeed: true,
+    limitFeed: false,
     feedLimit: 20,
     hideStories: false,
     followingFeed: true

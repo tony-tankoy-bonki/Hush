@@ -14,7 +14,7 @@ Free, no account, no tracking, no servers. You log in on instagram.com itself.
 | Hide suggested posts and accounts | On |
 | Hide Stories | Off |
 | Open on Following, newest first | On |
-| Stop the endless feed after N posts | On, 20 posts |
+| Stop the feed after N posts | Off (20 posts when on) |
 
 Tap the small moon button in the bottom-left corner to change them.
 

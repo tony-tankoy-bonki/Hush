@@ -34,7 +34,7 @@ test("hides suggested posts and reel posts, limits feed", async () => {
   const posts = Array.from({ length: 6 }, (_, i) => `<article id="a${i}"><span>post ${i}</span></article>`).join("");
   const w = page(
     `<main>${posts}<article id="sug"><span>Suggested for you</span></article><article id="reel"><a href="/reel/x/">r</a></article></main>`,
-    { feedLimit: 3 }
+    { limitFeed: true, feedLimit: 3 }
   );
   await tick();
   const $ = (id) => w.document.getElementById(id);

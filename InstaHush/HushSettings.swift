@@ -6,7 +6,7 @@ struct HushSettings: Codable, Equatable {
     var allowSingleReels = true
     var hideExplore = true
     var hideSuggested = true
-    var limitFeed = true
+    var limitFeed = false
     var feedLimit = 20
     var hideStories = false
     var followingFeed = true
