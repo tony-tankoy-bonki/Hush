@@ -23,14 +23,15 @@ jobs:
 
   layout-tests:
     # Real-browser check that icons stay centred and evenly spaced after tabs are hidden.
-    # WebKit is the engine Safari and WKWebView use.
-    runs-on: ubuntu-latest
+    # WebKit is the engine Safari and WKWebView use. Pinned to 24.04: Playwright's
+    # WebKit system packages aren't available on newer ubuntu-latest images yet.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm install --no-save playwright@1.49
+      - run: npm install --no-save playwright@1.63
       - run: npx playwright install --with-deps webkit
       - run: node --test Tests/layout/*.test.js
 
