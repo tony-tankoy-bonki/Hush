@@ -2,7 +2,7 @@
 // bottom bar and the profile tab row must be centred, level and evenly spaced.
 // Runs in WebKit (Safari's engine) when installed, else Chromium.
 //   npm install --no-save playwright && npx playwright install webkit
-//   node --test Tests/layout/
+//   node --test Tests/layout/*.test.js
 // BROWSER=chromium CHROME_PATH=/usr/bin/google-chrome to use a local Chrome.
 const test = require("node:test");
 const assert = require("node:assert");

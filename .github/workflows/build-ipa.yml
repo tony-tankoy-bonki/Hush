@@ -32,7 +32,7 @@ jobs:
           node-version: 20
       - run: npm install --no-save playwright@1.49
       - run: npx playwright install --with-deps webkit
-      - run: node --test Tests/layout/
+      - run: node --test Tests/layout/*.test.js
 
   build:
     runs-on: macos-15
