@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /// What InstaHush hides. Saved in UserDefaults and passed to hush.js as window.__instahush.
 struct HushSettings: Codable, Equatable {
@@ -60,8 +61,6 @@ final class SettingsStore: ObservableObject {
         settings = s
     }
 }
-
-import SwiftUI
 
 extension Color {
     /// Brand indigo (AccentColor in the asset catalog; light and dark variants).
