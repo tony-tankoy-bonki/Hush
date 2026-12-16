@@ -16,6 +16,23 @@ struct HushSettings: Codable, Equatable {
         URL(string: followingFeed ? "https://www.instagram.com/?variant=following" : "https://www.instagram.com/")!
     }
 
+    init() {}
+
+    /// Missing keys (e.g. a setting added in a newer version) fall back to defaults
+    /// instead of resetting every toggle.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = HushSettings()
+        hideReels = try c.decodeIfPresent(Bool.self, forKey: .hideReels) ?? d.hideReels
+        allowSingleReels = try c.decodeIfPresent(Bool.self, forKey: .allowSingleReels) ?? d.allowSingleReels
+        hideExplore = try c.decodeIfPresent(Bool.self, forKey: .hideExplore) ?? d.hideExplore
+        hideSuggested = try c.decodeIfPresent(Bool.self, forKey: .hideSuggested) ?? d.hideSuggested
+        limitFeed = try c.decodeIfPresent(Bool.self, forKey: .limitFeed) ?? d.limitFeed
+        feedLimit = try c.decodeIfPresent(Int.self, forKey: .feedLimit) ?? d.feedLimit
+        hideStories = try c.decodeIfPresent(Bool.self, forKey: .hideStories) ?? d.hideStories
+        followingFeed = try c.decodeIfPresent(Bool.self, forKey: .followingFeed) ?? d.followingFeed
+    }
+
     static let storageKey = "hushSettings"
 
     static func load(from defaults: UserDefaults = .standard) -> HushSettings {
