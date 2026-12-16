@@ -9,6 +9,31 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
+                    VStack(spacing: 10) {
+                        Image("AppIconPreview")
+                            .resizable()
+                            .frame(width: 72, height: 72)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                            )
+                            .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
+                            .accessibilityHidden(true)
+                        VStack(spacing: 2) {
+                            Text("InstaHush")
+                                .font(.title3.weight(.semibold))
+                            Text("Instagram, without the endless scroll")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+                    .listRowBackground(Color.clear)
+                }
+
+                Section {
                     row("Hide Reels", "play.rectangle.on.rectangle", $store.settings.hideReels)
                     if store.settings.hideReels {
                         row("Still play a reel sent to me", "paperplane", $store.settings.allowSingleReels)
@@ -52,7 +77,7 @@ struct SettingsView: View {
                 }
             }
             .animation(.default, value: store.settings)
-            .navigationTitle("InstaHush")
+            .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
