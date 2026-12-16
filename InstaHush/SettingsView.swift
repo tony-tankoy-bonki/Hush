@@ -34,17 +34,14 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    row("Hide Reels", "play.rectangle.on.rectangle", $store.settings.hideReels)
-                    if store.settings.hideReels {
-                        row("Still play a reel sent to me", "paperplane", $store.settings.allowSingleReels)
-                    }
+                    row("Play reels friends send me", "paperplane", $store.settings.allowSingleReels)
                     row("Hide Explore", "safari", $store.settings.hideExplore)
                     row("Hide suggested posts", "person.2.badge.plus", $store.settings.hideSuggested)
                     row("Hide Stories", "circle.dashed", $store.settings.hideStories)
                 } header: {
                     Text("Hide")
                 } footer: {
-                    Text("Reels never open from the Reels tab or a profile. A reel someone sends you plays on its own, with no swiping to the next.")
+                    Text("Reels are always hidden. A reel a friend sends you plays on its own, with no swiping to the next.")
                 }
 
                 Section {

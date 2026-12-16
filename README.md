@@ -10,8 +10,8 @@ Not affiliated with Instagram or Meta.
 
 | Setting | Default |
 |---|---|
-| Hide Reels (Reels tab, profile Reels tab, the endless Reels feed, reels in your home feed) | On |
-| Still play a reel someone sends me (one video, no swiping to the next) | On |
+| Reels (Reels tab, profile Reels tab, the endless Reels feed, reels in your home feed) | Always hidden |
+| Play reels friends send me (one video, no swiping to the next) | On |
 | Hide Explore (search still works) | On |
 | Hide suggested posts and accounts | On |
 | Hide Stories | Off |

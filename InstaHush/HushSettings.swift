@@ -54,5 +54,9 @@ struct HushSettings: Codable, Equatable {
 
 final class SettingsStore: ObservableObject {
     @Published var settings: HushSettings { didSet { settings.save() } }
-    init() { settings = HushSettings.load() }
+    init() {
+        var s = HushSettings.load()
+        s.hideReels = true // Reels are always hidden; there is no switch for them.
+        settings = s
+    }
 }
