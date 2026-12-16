@@ -69,6 +69,10 @@ jobs:
           xcrun simctl launch booted com.instahush.app --show-settings
           sleep 6
           xcrun simctl io booted screenshot screenshots/settings.png
+          xcrun simctl terminate booted com.instahush.app
+          xcrun simctl launch booted com.instahush.app --show-alerts-prompt
+          sleep 6
+          xcrun simctl io booted screenshot screenshots/alerts-prompt.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:

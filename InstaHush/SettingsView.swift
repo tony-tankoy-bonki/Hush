@@ -67,6 +67,9 @@ struct SettingsView: View {
 
                 Section {
                     row("Message alerts", "bell.badge", $store.settings.messageAlerts)
+                        .onChange(of: store.settings.messageAlerts) { on in
+                            if on { Task { await MessageAlerts.shared.requestPermission() } }
+                        }
                 } header: {
                     Text("Notifications")
                 } footer: {

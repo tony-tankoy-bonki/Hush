@@ -3,6 +3,8 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject var store: SettingsStore
     @State private var showSettings = false
+    @State private var showAlertsPrompt = false
+    @Environment(\.scenePhase) private var phase
     @StateObject private var web = WebController()
 
     var body: some View {
@@ -24,13 +26,33 @@ struct ContentView: View {
                 .accessibilityLabel("Hush settings")
             }
             .onAppear {
-                // Used by CI to screenshot the settings screen.
-                if ProcessInfo.processInfo.arguments.contains("--show-settings") { showSettings = true }
+                // Used by CI to screenshot these screens.
+                let args = ProcessInfo.processInfo.arguments
+                if args.contains("--show-settings") { showSettings = true }
+                if args.contains("--show-alerts-prompt") { showAlertsPrompt = true }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .hushPageLoaded)) { _ in maybeAskForAlerts() }
+            .onChange(of: phase) { p in if p == .active { maybeAskForAlerts() } }
+            .sheet(isPresented: $showAlertsPrompt) {
+                AlertsPromptView()
+                    .environmentObject(store)
+                    .presentationDetents([.large])
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView(onReload: { web.reload() })
                     .environmentObject(store)
                     .presentationDetents([.medium, .large])
             }
+    }
+
+    /// Ask once, after login, with our own screen first (see AlertsPromptView).
+    private func maybeAskForAlerts() {
+        guard store.settings.messageAlerts, !showSettings, !showAlertsPrompt,
+              !UserDefaults.standard.bool(forKey: AlertsPromptView.shownKey) else { return }
+        Task {
+            guard await MessageAlerts.shared.permissionStatus() == .notDetermined,
+                  await MessageAlerts.shared.isLoggedIn() else { return }
+            await MainActor.run { showAlertsPrompt = true }
+        }
     }
 }

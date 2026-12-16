@@ -78,6 +78,10 @@ struct InstagramWebView: UIViewRepresentable {
             }
         }
 
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            NotificationCenter.default.post(name: .hushPageLoaded, object: nil)
+        }
+
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             guard let url = action.request.url else { return decisionHandler(.allow) }
@@ -103,4 +107,9 @@ struct InstagramWebView: UIViewRepresentable {
             return nil
         }
     }
+}
+
+extension Notification.Name {
+    /// Posted when Instagram finishes loading a page (e.g. right after login).
+    static let hushPageLoaded = Notification.Name("hushPageLoaded")
 }

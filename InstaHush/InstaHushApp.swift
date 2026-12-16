@@ -22,7 +22,6 @@ struct InstaHushApp: App {
                 switch newPhase {
                 case .active:
                     MessageAlerts.shared.clearBadge()
-                    if enabled { MessageAlerts.shared.requestPermission() }
                 case .background:
                     if enabled { MessageAlerts.shared.scheduleRefresh() }
                 default: break

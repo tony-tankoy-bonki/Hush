@@ -19,8 +19,19 @@ final class MessageAlerts: NSObject, UNUserNotificationCenterDelegate {
     var openURL: ((URL) -> Void)?
     private var pendingURL: URL?
 
-    func requestPermission() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+    /// Shows the iOS permission prompt (only the first time; later calls return the saved answer).
+    @discardableResult
+    func requestPermission() async -> Bool {
+        (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+    }
+
+    func permissionStatus() async -> UNAuthorizationStatus {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    }
+
+    /// True once the user has logged in to Instagram in the web view.
+    func isLoggedIn() async -> Bool {
+        await cookies().contains { $0.name == "sessionid" && $0.domain.hasSuffix("instagram.com") }
     }
 
     func scheduleRefresh() {
