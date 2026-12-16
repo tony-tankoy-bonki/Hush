@@ -138,6 +138,27 @@
     }
 
     updateEndCard(doc, s, limitHit, articles);
+    collapseEmptySlots(doc);
+  }
+
+  // A hidden tab link (Reels, Explore) sits inside wrapper elements that still
+  // take up a slot in the tab bar, leaving a gap. Hide the outermost wrapper
+  // that holds only that link, so the remaining icons spread out evenly.
+  function collapseEmptySlots(doc) {
+    var links = doc.querySelectorAll(
+      'a[href^="/reels/"], a[href$="/reels/"], a[href="/explore/"], a[href^="/stories/"], a[href^="/reel/"]'
+    );
+    for (var i = 0; i < links.length; i++) {
+      var a = links[i];
+      var view = doc.defaultView;
+      if (!view || view.getComputedStyle(a).display !== "none") continue;
+      var cur = a;
+      while (cur.parentElement && cur.parentElement !== doc.body && cur.parentElement.children.length === 1 &&
+             !cur.parentElement.matches("nav, main, header, section, [role='tablist'], [role='navigation']")) {
+        cur = cur.parentElement;
+      }
+      if (cur !== a) hide(cur);
+    }
   }
 
   function updateEndCard(doc, s, limitHit, articles) {
