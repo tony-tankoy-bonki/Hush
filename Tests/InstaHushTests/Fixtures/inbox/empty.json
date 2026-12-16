@@ -1,0 +1,21 @@
+{
+ "viewer": {
+  "pk": 17841400000000001,
+  "pk_id": "17841400000000001",
+  "username": "testuser",
+  "full_name": "Test User"
+ },
+ "inbox": {
+  "threads": [],
+  "has_older": false,
+  "unseen_count": 0,
+  "unseen_count_ts": "1734370000000000",
+  "oldest_cursor": "abc",
+  "blended_inbox_enabled": true
+ },
+ "seq_id": 12345,
+ "snapshot_at_ms": 1734370000000,
+ "pending_requests_total": 0,
+ "most_recent_inviter": null,
+ "status": "ok"
+}

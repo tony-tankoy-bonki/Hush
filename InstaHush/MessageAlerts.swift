@@ -32,15 +32,10 @@ final class MessageAlerts: NSObject, UNUserNotificationCenterDelegate {
     /// One check: fetch inbox, alert for new messages, update the icon badge.
     func check(enabled: Bool) async {
         guard enabled, let inbox = await fetchInbox() else { return }
-        var alerted = UserDefaults.standard.dictionary(forKey: Self.alertedKey) as? [String: String] ?? [:]
-        let first = alerted.isEmpty
-        for alert in AlertPlanner.newAlerts(inbox: inbox, alerted: alerted) {
-            // First run: remember what's already there instead of alerting for old messages.
-            if !first { await post(alert) }
-            alerted[alert.threadID] = alert.itemID
-        }
-        if first { for t in inbox.threads { alerted[t.threadID] = t.lastItemID } }
-        UserDefaults.standard.set(alerted, forKey: Self.alertedKey)
+        let alerted = UserDefaults.standard.dictionary(forKey: Self.alertedKey) as? [String: String] ?? [:]
+        let plan = AlertPlanner.step(inbox: inbox, alerted: alerted)
+        for alert in plan.post { await post(alert) }
+        UserDefaults.standard.set(plan.alerted, forKey: Self.alertedKey)
         await setBadge(inbox.unreadCount)
     }
 

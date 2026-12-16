@@ -1,0 +1,255 @@
+{
+ "viewer": {
+  "pk": 17841400000000001,
+  "pk_id": "17841400000000001",
+  "username": "testuser",
+  "full_name": "Test User"
+ },
+ "inbox": {
+  "threads": [
+   {
+    "thread_id": "340282366841710300949128100000000010",
+    "thread_v2_id": "1000010",
+    "thread_title": "",
+    "is_group": false,
+    "users": [
+     {
+      "pk": 17841400000000002,
+      "pk_id": "17841400000000002",
+      "username": "friend_no_app",
+      "full_name": "Friend",
+      "is_private": false
+     }
+    ],
+    "items": [
+     {
+      "item_id": "3100000000000000010",
+      "user_id": 17841400000000002,
+      "timestamp": "1734371000000000",
+      "item_type": "clip",
+      "client_context": "61734371000000000"
+     }
+    ],
+    "last_permanent_item": {
+     "item_id": "3100000000000000010",
+     "user_id": 17841400000000002,
+     "timestamp": "1734371000000000",
+     "item_type": "clip",
+     "client_context": "61734371000000000"
+    },
+    "read_state": 1,
+    "last_seen_at": {
+     "17841400000000001": {
+      "item_id": "old-item",
+      "timestamp": "1734370000000000"
+     }
+    },
+    "muted": false,
+    "pending": false,
+    "named": false,
+    "last_activity_at": "1734371000000000"
+   },
+   {
+    "thread_id": "340282366841710300949128100000000011",
+    "thread_v2_id": "1000011",
+    "thread_title": "Weekend crew",
+    "is_group": true,
+    "users": [
+     {
+      "pk": 17841400000000003,
+      "pk_id": "17841400000000003",
+      "username": "amy",
+      "full_name": "Amy",
+      "is_private": false
+     },
+     {
+      "pk": 17841400000000004,
+      "pk_id": "17841400000000004",
+      "username": "bob",
+      "full_name": "Bob",
+      "is_private": false
+     }
+    ],
+    "items": [
+     {
+      "item_id": "3100000000000000099",
+      "user_id": 17841400000000003,
+      "timestamp": "1734371000000005",
+      "item_type": "text",
+      "client_context": "61734371000000005",
+      "text": "I'm in"
+     },
+     {
+      "item_id": "3100000000000000011",
+      "user_id": 17841400000000004,
+      "timestamp": "1734370999999999",
+      "item_type": "text",
+      "client_context": "61734370999999999",
+      "text": "dinner at 8?"
+     }
+    ],
+    "last_permanent_item": {
+     "item_id": "3100000000000000099",
+     "user_id": 17841400000000003,
+     "timestamp": "1734371000000005",
+     "item_type": "text",
+     "client_context": "61734371000000005",
+     "text": "I'm in"
+    },
+    "read_state": 1,
+    "last_seen_at": {
+     "17841400000000001": {
+      "item_id": "old-item",
+      "timestamp": "1734370000000000"
+     }
+    },
+    "muted": false,
+    "pending": false,
+    "named": true,
+    "last_activity_at": "1734370999999999"
+   },
+   {
+    "thread_id": "340282366841710300949128100000000012",
+    "thread_v2_id": "1000012",
+    "thread_title": "",
+    "is_group": false,
+    "users": [
+     {
+      "pk": 17841400000000004,
+      "pk_id": "17841400000000004",
+      "username": "bob",
+      "full_name": "Bob",
+      "is_private": false
+     }
+    ],
+    "items": [
+     {
+      "item_id": "3100000000000000012",
+      "user_id": 17841400000000001,
+      "timestamp": "1734370999999998",
+      "item_type": "text",
+      "client_context": "61734370999999998",
+      "text": "sounds good"
+     }
+    ],
+    "last_permanent_item": {
+     "item_id": "3100000000000000012",
+     "user_id": 17841400000000001,
+     "timestamp": "1734370999999998",
+     "item_type": "text",
+     "client_context": "61734370999999998",
+     "text": "sounds good"
+    },
+    "read_state": 0,
+    "last_seen_at": {
+     "17841400000000001": {
+      "item_id": "3100000000000000012",
+      "timestamp": "1734370999999998"
+     }
+    },
+    "muted": false,
+    "pending": false,
+    "named": false,
+    "last_activity_at": "1734370999999998"
+   },
+   {
+    "thread_id": "340282366841710300949128100000000013",
+    "thread_v2_id": "1000013",
+    "thread_title": "",
+    "is_group": false,
+    "users": [
+     {
+      "pk": 17841400000000005,
+      "pk_id": "17841400000000005",
+      "username": "cara",
+      "full_name": "Cara",
+      "is_private": false
+     }
+    ],
+    "items": [
+     {
+      "item_id": "3100000000000000013",
+      "user_id": 17841400000000005,
+      "timestamp": "1734370999999997",
+      "item_type": "text",
+      "client_context": "61734370999999997",
+      "text": "muted chat"
+     }
+    ],
+    "last_permanent_item": {
+     "item_id": "3100000000000000013",
+     "user_id": 17841400000000005,
+     "timestamp": "1734370999999997",
+     "item_type": "text",
+     "client_context": "61734370999999997",
+     "text": "muted chat"
+    },
+    "read_state": 1,
+    "last_seen_at": {
+     "17841400000000001": {
+      "item_id": "old-item",
+      "timestamp": "1734370000000000"
+     }
+    },
+    "muted": true,
+    "pending": false,
+    "named": false,
+    "last_activity_at": "1734370999999997"
+   },
+   {
+    "thread_id": "340282366841710300949128100000000014",
+    "thread_v2_id": "1000014",
+    "thread_title": "",
+    "is_group": false,
+    "users": [
+     {
+      "pk": 17841400000000003,
+      "pk_id": "17841400000000003",
+      "username": "amy",
+      "full_name": "Amy",
+      "is_private": false
+     }
+    ],
+    "items": [
+     {
+      "item_id": "3100000000000000014",
+      "user_id": 17841400000000003,
+      "timestamp": "1734370999999996",
+      "item_type": "text",
+      "client_context": "61734370999999996",
+      "text": "already read"
+     }
+    ],
+    "last_permanent_item": {
+     "item_id": "3100000000000000014",
+     "user_id": 17841400000000003,
+     "timestamp": "1734370999999996",
+     "item_type": "text",
+     "client_context": "61734370999999996",
+     "text": "already read"
+    },
+    "read_state": 0,
+    "last_seen_at": {
+     "17841400000000001": {
+      "item_id": "3100000000000000014",
+      "timestamp": "1734370999999996"
+     }
+    },
+    "muted": false,
+    "pending": false,
+    "named": false,
+    "last_activity_at": "1734370999999996"
+   }
+  ],
+  "has_older": false,
+  "unseen_count": 3,
+  "unseen_count_ts": "1734370000000000",
+  "oldest_cursor": "abc",
+  "blended_inbox_enabled": true
+ },
+ "seq_id": 12345,
+ "snapshot_at_ms": 1734370000000,
+ "pending_requests_total": 2,
+ "most_recent_inviter": null,
+ "status": "ok"
+}

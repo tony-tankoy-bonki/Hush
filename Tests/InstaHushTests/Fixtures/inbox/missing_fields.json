@@ -1,0 +1,20 @@
+{
+ "viewer": {
+  "pk_id": "17841400000000001"
+ },
+ "inbox": {
+  "threads": [
+   {
+    "thread_id": "t-min",
+    "items": [
+     {
+      "item_id": "i-min",
+      "user_id": 17841400000000002,
+      "item_type": "text",
+      "text": "bare"
+     }
+    ]
+   }
+  ]
+ }
+}
