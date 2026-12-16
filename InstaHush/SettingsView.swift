@@ -9,32 +9,106 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    Toggle("Hide Reels", isOn: $store.settings.hideReels)
+                    row("Hide Reels", "play.rectangle.on.rectangle", $store.settings.hideReels)
                     if store.settings.hideReels {
-                        Toggle("Still play a reel someone sends me", isOn: $store.settings.allowSingleReels)
+                        row("Still play a reel sent to me", "paperplane", $store.settings.allowSingleReels)
                     }
-                    Toggle("Hide Explore", isOn: $store.settings.hideExplore)
-                    Toggle("Hide suggested posts and accounts", isOn: $store.settings.hideSuggested)
-                    Toggle("Hide Stories", isOn: $store.settings.hideStories)
+                    row("Hide Explore", "safari", $store.settings.hideExplore)
+                    row("Hide suggested posts", "person.2.badge.plus", $store.settings.hideSuggested)
+                    row("Hide Stories", "circle.dashed", $store.settings.hideStories)
+                } header: {
+                    Text("Hide")
                 } footer: {
-                    Text("The Reels tab, the profile Reels tab and the endless Reels feed never open. A reel sent to you in DMs plays on its own, with no swiping to the next one.")
+                    Text("Reels never open from the Reels tab or a profile. A reel someone sends you plays on its own, with no swiping to the next.")
                 }
+
                 Section {
-                    Toggle("Open on Following (newest first)", isOn: $store.settings.followingFeed)
-                    Toggle("Stop the endless feed", isOn: $store.settings.limitFeed)
+                    row("Open on Following", "clock.arrow.circlepath", $store.settings.followingFeed)
+                    row("Stop the feed", "hand.raised", $store.settings.limitFeed)
                     if store.settings.limitFeed {
-                        Stepper("Show \(store.settings.feedLimit) posts", value: $store.settings.feedLimit, in: 5...100, step: 5)
+                        Stepper(value: $store.settings.feedLimit, in: 5...100, step: 5) {
+                            Label("After \(store.settings.feedLimit) posts", systemImage: "number")
+                        }
                     }
+                } header: {
+                    Text("Feed")
+                } footer: {
+                    Text("Following shows only accounts you follow, newest first.")
                 }
+
+                Section("App icon") {
+                    IconPicker()
+                }
+
                 Section {
-                    Button("Reload Instagram") { onReload(); dismiss() }
+                    Button {
+                        onReload()
+                        dismiss()
+                    } label: {
+                        Label("Reload Instagram", systemImage: "arrow.clockwise")
+                    }
                 } footer: {
                     Text("Free, no account, no tracking. You log in on instagram.com itself and nothing leaves your phone. Web Instagram has no push notifications and limited posting.")
                 }
             }
+            .animation(.default, value: store.settings)
             .navigationTitle("InstaHush")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
         }
+    }
+
+    private func row(_ title: String, _ icon: String, _ isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) { Label(title, systemImage: icon) }
+    }
+}
+
+/// Lets you switch between the three app icons.
+struct IconPicker: View {
+    private struct Choice: Identifiable {
+        let name: String?   // nil = the main icon
+        let preview: String
+        let label: String
+        var id: String { preview }
+    }
+    private let icons = [
+        Choice(name: nil, preview: "AppIconPreview", label: "Indigo"),
+        Choice(name: "AppIconNight", preview: "AppIconNightPreview", label: "Night"),
+        Choice(name: "AppIconLight", preview: "AppIconLightPreview", label: "Light"),
+    ]
+    @State private var current: String? = UIApplication.shared.alternateIconName
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(icons) { icon in
+                Button {
+                    UIApplication.shared.setAlternateIconName(icon.name) { error in
+                        if error == nil { current = icon.name }
+                    }
+                } label: {
+                    VStack(spacing: 8) {
+                        Image(icon.preview)
+                            .resizable()
+                            .frame(width: 60, height: 60)
+                            .clipShape(RoundedRectangle(cornerRadius: 13.5, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 13.5, style: .continuous)
+                                    .strokeBorder(current == icon.name ? Color.accentColor : Color.primary.opacity(0.1),
+                                                  lineWidth: current == icon.name ? 3 : 1)
+                            )
+                        Text(icon.label)
+                            .font(.footnote)
+                            .foregroundStyle(current == icon.name ? .primary : .secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(icon.label) icon")
+                .accessibilityAddTraits(current == icon.name ? .isSelected : [])
+            }
+        }
+        .padding(.vertical, 6)
     }
 }

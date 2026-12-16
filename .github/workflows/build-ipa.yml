@@ -65,6 +65,10 @@ jobs:
           xcrun simctl io booted screenshot screenshots/launch.png
           # Still running after 25s = no crash on launch.
           xcrun simctl spawn booted launchctl list | grep -q com.instahush.app
+          xcrun simctl terminate booted com.instahush.app
+          xcrun simctl launch booted com.instahush.app --show-settings
+          sleep 6
+          xcrun simctl io booted screenshot screenshots/settings.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -93,7 +97,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --cleanup-tag -y || true
-          gh release create latest InstaHush.ipa screenshots/launch.png --prerelease \
+          gh release create latest InstaHush.ipa screenshots/*.png --prerelease \
             --target "$GITHUB_SHA" --title "Latest build" \
             --notes "Built automatically from ${GITHUB_SHA::7}. Download InstaHush.ipa and add it in AltStore."
       - name: Attach to release
