@@ -22,7 +22,7 @@ final class HushSettingsTests: XCTestCase {
         XCTAssertTrue(s.allowSingleReels)
         XCTAssertTrue(s.hideExplore)
         XCTAssertTrue(s.hideSuggested)
-        XCTAssertTrue(s.limitFeed)
+        XCTAssertFalse(s.limitFeed)
         XCTAssertEqual(s.feedLimit, 20)
         XCTAssertFalse(s.hideStories)
         XCTAssertTrue(s.followingFeed)

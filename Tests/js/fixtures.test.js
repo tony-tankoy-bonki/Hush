@@ -83,7 +83,7 @@ test("home: Reel posts in the feed hidden", async () => {
 });
 
 test("home: feed capped at feedLimit with one end card after the last visible post", async () => {
-  const w = await load("home.html", { feedLimit: 20 });
+  const w = await load("home.html", { limitFeed: true, feedLimit: 20 });
   assert.ok(!isHidden(post(w, 1)));
   assert.ok(!isHidden(post(w, 20)));
   assert.ok(isHidden(post(w, 21)));
@@ -95,7 +95,7 @@ test("home: feed capped at feedLimit with one end card after the last visible po
 });
 
 test("home: the feed-reel and suggested items don't count toward the feed limit", async () => {
-  const w = await load("home.html", { feedLimit: 5 });
+  const w = await load("home.html", { limitFeed: true, feedLimit: 5 });
   for (let i = 1; i <= 5; i++) assert.ok(!isHidden(post(w, i)), "post " + i);
   assert.ok(isHidden(post(w, 6)));
 });
@@ -138,22 +138,27 @@ test("home: each toggle works on its own", async () => {
 });
 
 // Real Instagram puts unlabeled posts under a single "Suggested posts" header.
-// hush.js only hides articles that contain the label text, so with limitFeed off
-// these leak through. Marked todo until hush.js handles it.
-test("home: posts under the 'Suggested posts' header hidden even without the feed cap",
-  { todo: "hush.js hides the header but not the unlabeled posts after it" }, async () => {
-    const w = await load("home.html", { limitFeed: false });
-    for (const el of w.document.querySelectorAll('[data-fixture-suggested="1"]')) assert.ok(isHidden(el));
-  });
+test("home: posts under the 'Suggested posts' header hidden even without the feed cap", async () => {
+  const w = await load("home.html", { limitFeed: false });
+  for (const el of w.document.querySelectorAll('[data-fixture-suggested="1"]')) assert.ok(isHidden(el));
+  assert.ok(isHidden(q(w, '[data-fixture="suggested-posts-header"]')));
+  assert.ok(!isHidden(post(w, 30)));
+});
+
+test("home: feed is not capped by default", async () => {
+  const w = await load("home.html", {});
+  assert.ok(!isHidden(post(w, 30)));
+  assert.equal(w.document.getElementById("__ih-endcard"), null);
+});
 
 test("home: running the script twice keeps one style tag and one end card", async () => {
-  const w = await load("home.html", {}, { runs: 2 });
+  const w = await load("home.html", { limitFeed: true }, { runs: 2 });
   assert.equal(w.document.querySelectorAll("#__ih-style").length, 1);
   assert.ok(w.document.querySelectorAll("#__ih-endcard").length <= 1);
 });
 
 test("home: content added later (infinite scroll) is handled", async () => {
-  const w = await load("home.html", { feedLimit: 20 });
+  const w = await load("home.html", { limitFeed: true, feedLimit: 20 });
   const feed = q(w, '[data-fixture="feed"]');
   const late = w.document.createElement("article");
   late.id = "late";
@@ -170,14 +175,14 @@ test("home: content added later (infinite scroll) is handled", async () => {
 });
 
 test("home: live update turns hiding off and back on", async () => {
-  const w = await load("home.html", {});
+  const w = await load("home.html", { limitFeed: true });
   w.__instahushApply(ALL_OFF);
   await tick();
   assert.ok(!isHidden(navLink(w, "/reels/")));
   assert.ok(!isHidden(q(w, '[data-fixture="suggested-for-you"]')));
   assert.ok(!isHidden(post(w, 30)));
   assert.equal(w.document.getElementById("__ih-endcard"), null);
-  w.__instahushApply({});
+  w.__instahushApply({ limitFeed: true });
   await tick();
   assert.ok(isHidden(navLink(w, "/reels/")));
   assert.ok(isHidden(post(w, 30)));

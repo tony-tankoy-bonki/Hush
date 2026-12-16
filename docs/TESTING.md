@@ -1,7 +1,7 @@
 # InstaHush manual test plan (on device)
 
 Run this after you sideload a build onto a real iPhone. Note the iOS version, the device model, the build hash and the date.
-Defaults under test: hideReels, allowSingleReels, hideExplore, hideSuggested, limitFeed (20) and followingFeed on. hideStories off.
+Defaults under test: hideReels, allowSingleReels, hideExplore, hideSuggested and followingFeed on. limitFeed (20) and hideStories off.
 
 Automated tests: `node --test Tests/js/*.test.js` (needs `npm install --no-save jsdom@24`) and the XCTests in `Tests/InstaHushTests` (run by CI on macOS).
 Each line shows the step, then **the expected result**. Mark each one Pass, Fail or N/A.

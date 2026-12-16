@@ -115,10 +115,24 @@
     var visible = 0;
     var limitHit = false;
 
+    // On the feed, Instagram shows one "Suggested posts" header and then plain,
+    // unlabeled posts after it. Everything after that header is suggested.
+    var suggestedStart = null;
+    if (s.hideSuggested && isFeedPage(doc)) {
+      var heads = doc.querySelectorAll("span, h2, h3, h4, div[role='heading']");
+      for (var h = 0; h < heads.length; h++) {
+        if (heads[h].children.length <= 2 && textOf(heads[h]).trim() === "suggested posts" && !heads[h].closest("article")) {
+          suggestedStart = heads[h];
+          break;
+        }
+      }
+    }
+
     for (var i = 0; i < articles.length; i++) {
       var a = articles[i];
       var hideIt = false;
       if (s.hideSuggested && hasSuggestedLabel(a)) hideIt = true;
+      if (suggestedStart && (suggestedStart.compareDocumentPosition(a) & 4)) hideIt = true; // 4 = FOLLOWING
       // Feed posts that are Reels link to /reel/ID.
       if (s.hideReels && a.querySelector('a[href^="/reel/"]')) hideIt = true;
       if (!hideIt && s.limitFeed && isFeedPage(doc)) {
