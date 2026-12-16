@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<!--
+  HAND-BUILT bottom tab bar and profile tabs, styled four ways Instagram might lay
+  them out (we can't load real Instagram in CI). The layout test hides Reels and
+  Explore and checks the icons that are left are centred and evenly spaced.
+  VARIANT is set by the test through the ?v= query string.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; font: 12px -apple-system, sans-serif; }
+  main { height: 600px; }
+  svg { width: 24px; height: 24px; display: block; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; height: 50px; border-top: 1px solid #dbdbdb; background: #fff; }
+  .row { height: 100%; align-items: center; }
+  .slot a, .slot [role=button] { display: flex; align-items: center; justify-content: center; padding: 8px; }
+  /* A: space-around, auto-width slots */
+  .vA .row { display: flex; justify-content: space-around; }
+  /* B: each slot grows */
+  .vB .row { display: flex; } .vB .slot { flex-grow: 1; display: flex; justify-content: center; }
+  /* C: fixed one-sixth widths (the gap-leaving case) */
+  .vC .row { display: flex; } .vC .slot { width: 16.666%; display: flex; justify-content: center; }
+  /* D: six-column grid */
+  .vD .row { display: grid; grid-template-columns: repeat(6, 1fr); justify-items: center; }
+  .tabs { display: flex; border-top: 1px solid #dbdbdb; }
+  .tabs a { width: 33.33%; display: flex; justify-content: center; padding: 12px 0; }
+</style>
+</head>
+<body>
+  <main role="main">
+    <div role="tablist" data-fixture="profile-tabs" class="tabs">
+      <a href="/someuser/" role="tab"><svg aria-label="Posts"><rect width="24" height="24"/></svg></a>
+      <a href="/someuser/reels/" role="tab"><svg aria-label="Reels"><rect width="24" height="24"/></svg></a>
+      <a href="/someuser/tagged/" role="tab"><svg aria-label="Tagged"><rect width="24" height="24"/></svg></a>
+    </div>
+  </main>
+  <div class="bar" data-fixture="bottom-nav">
+    <div class="row">
+      <div class="slot"><a href="/" role="link"><svg aria-label="Home"><rect width="24" height="24"/></svg></a></div>
+      <div class="slot"><a href="/explore/" role="link"><svg aria-label="Explore"><rect width="24" height="24"/></svg></a></div>
+      <div class="slot"><a href="/reels/" role="link"><svg aria-label="Reels"><rect width="24" height="24"/></svg></a></div>
+      <div class="slot"><div role="button" tabindex="0"><svg aria-label="New post"><rect width="24" height="24"/></svg></div></div>
+      <div class="slot"><a href="/direct/inbox/" role="link"><svg aria-label="Direct"><rect width="24" height="24"/></svg></a></div>
+      <div class="slot"><a href="/testuser/" role="link"><svg aria-label="Profile"><rect width="24" height="24"/></svg></a></div>
+    </div>
+  </div>
+  <script>document.body.className = "v" + (new URLSearchParams(location.search).get("v") || "A");</script>
+</body>
+</html>

@@ -40,3 +40,125 @@ final class URLBlockerTests: XCTestCase {
         XCTAssertFalse(URLBlocker.shouldBlock(url: u("https://example.com/reels/"), settings: on))
     }
 }
+
+// MARK: - Table-driven cases (added by the test thread)
+
+final class URLBlockerTableTests: XCTestCase {
+    private let on = HushSettings()
+
+    private func check(_ cases: [String], _ settings: HushSettings, blocked: Bool,
+                       file: StaticString = #filePath, line: UInt = #line) {
+        for s in cases {
+            guard let url = URL(string: s) else { XCTFail("bad URL \(s)", file: file, line: line); continue }
+            XCTAssertEqual(URLBlocker.shouldBlock(url: url, settings: settings), blocked,
+                           "\(s) expected \(blocked ? "blocked" : "allowed")", file: file, line: line)
+        }
+    }
+
+    static let reelsFeed = [
+        "https://www.instagram.com/reels",
+        "https://www.instagram.com/reels/",
+        "https://www.instagram.com/reels/C1abcDEF/",
+        "https://m.instagram.com/reels/audio/123/",
+        "https://instagram.com/reels/",
+        "https://WWW.INSTAGRAM.COM/REELS/",
+        "https://www.instagram.com/reels/?igsh=abc123",
+        "https://www.instagram.com/reels#frag",
+        "https://www.instagram.com/someuser/reels/",
+        "https://www.instagram.com/someuser/reels",
+        "https://www.instagram.com/some.user_1/reels/?hl=en",
+    ]
+
+    static let singleReels = [
+        "https://www.instagram.com/reel/C1abcDEF",
+        "https://www.instagram.com/reel/C1abcDEF/?igsh=abc123",
+        "https://instagram.com/reel/XYZ/",
+    ]
+
+    static let explore = [
+        "https://www.instagram.com/explore",
+        "https://www.instagram.com/explore/",
+        "https://www.instagram.com/explore/tags/cats/",
+        "https://www.instagram.com/explore/locations/123/place/",
+        "https://instagram.com/Explore/",
+        "https://m.instagram.com/explore/?hl=en",
+    ]
+
+    static let alwaysAllowed = [
+        "https://www.instagram.com/",
+        "https://www.instagram.com",
+        "https://instagram.com/",
+        "https://www.instagram.com/?variant=following",
+        "https://www.instagram.com/direct/inbox/",
+        "https://www.instagram.com/direct/t/1234567890/",
+        "https://www.instagram.com/accounts/login/",
+        "https://www.instagram.com/accounts/login/?next=%2Freels%2F",
+        "https://www.instagram.com/accounts/edit/",
+        "https://www.instagram.com/p/C1abcDEF/",
+        "https://www.instagram.com/p/C1abcDEF/?img_index=2",
+        "https://www.instagram.com/someuser/",
+        "https://www.instagram.com/someuser",
+        "https://www.instagram.com/someuser/tagged/",
+        "https://www.instagram.com/someuser/reels/abc/",  // deeper than the profile tab
+        "https://www.instagram.com/explorer_dan/",        // username that starts with "explore"
+        "https://www.instagram.com/reelsfan/",            // username that starts with "reels"
+        "https://www.instagram.com/stories/someuser/123/",
+        "https://www.instagram.com/explore/search/",
+        "https://www.instagram.com/explore/search/keyword/?q=cats",
+    ]
+
+    static let foreignHosts = [
+        "https://www.facebook.com/reels/",
+        "https://example.com/explore/",
+        "https://instagram.com.evil.example/reels/",
+        "https://notinstagram.com/reels/",
+        "about:blank",
+    ]
+
+    func testReelsFeedBlocked() { check(Self.reelsFeed, on, blocked: true) }
+    func testSingleReelsAllowedByDefault() { check(Self.singleReels, on, blocked: false) }
+    func testSingleReelsBlockedWhenStrict() {
+        var s = on; s.allowSingleReels = false
+        check(Self.singleReels, s, blocked: true)
+    }
+    func testExploreBlocked() { check(Self.explore, on, blocked: true) }
+    func testAlwaysAllowed() { check(Self.alwaysAllowed, on, blocked: false) }
+    func testForeignHostsNeverBlocked() { check(Self.foreignHosts, on, blocked: false) }
+
+    func testReelsToggleOffAllowsEverythingReels() {
+        var s = on; s.hideReels = false; s.allowSingleReels = false
+        check(Self.reelsFeed + Self.singleReels, s, blocked: false)
+        check(Self.explore, s, blocked: true) // Explore toggle is independent
+    }
+
+    func testExploreToggleOff() {
+        var s = on; s.hideExplore = false
+        check(Self.explore, s, blocked: false)
+        check(Self.reelsFeed, s, blocked: true) // Reels toggle is independent
+    }
+
+    func testEverythingOffBlocksNothing() {
+        var s = on; s.hideReels = false; s.hideExplore = false
+        check(Self.reelsFeed + Self.singleReels + Self.explore + Self.alwaysAllowed, s, blocked: false)
+    }
+
+    func testPathOverloadMatchesURLOverload() {
+        for s in Self.reelsFeed + Self.singleReels + Self.explore + Self.alwaysAllowed {
+            let url = URL(string: s)!
+            XCTAssertEqual(URLBlocker.shouldBlock(path: url.path, settings: on),
+                           URLBlocker.shouldBlock(url: url, settings: on), s)
+        }
+        XCTAssertFalse(URLBlocker.shouldBlock(path: "", settings: on))
+    }
+
+    func testIsExternal() {
+        for s in ["https://example.com/", "http://news.example.org/a", "https://instagram.com.evil.example/"] {
+            XCTAssertTrue(URLBlocker.isExternal(URL(string: s)!), s)
+        }
+        for s in ["https://www.instagram.com/", "https://scontent.cdninstagram.com/x.jpg",
+                  "https://www.facebook.com/login", "https://static.xx.fbcdn.net/a.js",
+                  "about:blank", "mailto:a@example.com"] {
+            XCTAssertFalse(URLBlocker.isExternal(URL(string: s)!), s)
+        }
+    }
+}
