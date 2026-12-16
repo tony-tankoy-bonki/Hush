@@ -9,6 +9,7 @@ struct DMThread: Equatable {
     let lastItemType: String   // "text", "clip" (reel), "media_share" (post), "xma_*", ...
     let lastText: String?
     let isUnread: Bool
+    var isMuted: Bool = false   // muted in Instagram: never alert
 }
 
 struct Inbox: Equatable {
@@ -49,7 +50,8 @@ enum InboxParser {
             }
             return DMThread(threadID: threadID, title: title, lastItemID: itemID, lastSenderID: sender,
                             lastItemType: item["item_type"] as? String ?? "", lastText: item["text"] as? String,
-                            isUnread: unread)
+                            isUnread: unread,
+                            isMuted: (t["muted"] as? Bool) == true || (t["is_muted"] as? Bool) == true)
         }
         return Inbox(viewerID: viewerID, threads: threads)
     }
@@ -75,17 +77,32 @@ enum AlertPlanner {
     /// `alerted` maps thread ID -> the last item ID we already alerted for.
     static func newAlerts(inbox: Inbox, alerted: [String: String]) -> [Alert] {
         inbox.threads.compactMap { t in
-            guard t.isUnread, alerted[t.threadID] != t.lastItemID else { return nil }
+            guard t.isUnread, !t.isMuted, alerted[t.threadID] != t.lastItemID else { return nil }
             return Alert(threadID: t.threadID, itemID: t.lastItemID, title: t.title, body: body(for: t))
         }
+    }
+
+    /// One background check: which alerts to post, and the updated "already alerted" map.
+    /// On the very first check (nothing remembered yet) nothing is posted: the inbox's
+    /// current messages are remembered, so old messages never alert.
+    static func step(inbox: Inbox, alerted: [String: String]) -> (post: [Alert], alerted: [String: String]) {
+        var next = alerted
+        let first = alerted.isEmpty
+        var toPost: [Alert] = []
+        for alert in newAlerts(inbox: inbox, alerted: alerted) {
+            if !first { toPost.append(alert) }
+            next[alert.threadID] = alert.itemID
+        }
+        if first { for t in inbox.threads { next[t.threadID] = t.lastItemID } }
+        return (toPost, next)
     }
 
     static func body(for t: DMThread) -> String {
         switch t.lastItemType {
         case "text": return t.lastText.map { String($0.prefix(140)) } ?? "New message"
-        case "clip": return "Sent you a reel"
+        case "clip", "xma_clip": return "Sent you a reel"
         case "media_share", "xma_media_share": return "Sent you a post"
-        case "story_share", "reel_share": return "Sent you a story"
+        case "story_share", "reel_share", "xma_story_share", "xma_reel_share": return "Sent you a story"
         case "voice_media": return "Sent a voice message"
         case "media", "raven_media": return "Sent a photo or video"
         case "like": return "❤️"

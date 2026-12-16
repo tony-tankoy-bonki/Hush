@@ -1,0 +1,92 @@
+{
+ "viewer": {
+  "pk": 17841400000000001,
+  "pk_id": "17841400000000001",
+  "username": "testuser",
+  "full_name": "Test User"
+ },
+ "inbox": {
+  "threads": [
+   {
+    "thread_id": "340282366841710300949128100000000001",
+    "thread_v2_id": "1000001",
+    "thread_title": "",
+    "is_group": false,
+    "users": [
+     {
+      "pk": 17841400000000002,
+      "pk_id": "17841400000000002",
+      "username": "friend_no_app",
+      "full_name": "Friend",
+      "is_private": false
+     }
+    ],
+    "items": [
+     {
+      "item_id": "3000000000000000004",
+      "user_id": 17841400000000002,
+      "timestamp": "1734371000000000",
+      "item_type": "reel_share",
+      "client_context": "61734371000000000",
+      "reel_share": {
+       "text": "so cool 🔥",
+       "type": "reply",
+       "media": {
+        "pk": "666",
+        "user": {
+         "pk": 17841400000000001
+        }
+       }
+      }
+     },
+     {
+      "item_id": "2000000000000000001",
+      "user_id": 17841400000000001,
+      "timestamp": "1734370000000000",
+      "item_type": "text",
+      "client_context": "61734370000000000",
+      "text": "hey"
+     }
+    ],
+    "last_permanent_item": {
+     "item_id": "3000000000000000004",
+     "user_id": 17841400000000002,
+     "timestamp": "1734371000000000",
+     "item_type": "reel_share",
+     "client_context": "61734371000000000",
+     "reel_share": {
+      "text": "so cool 🔥",
+      "type": "reply",
+      "media": {
+       "pk": "666",
+       "user": {
+        "pk": 17841400000000001
+       }
+      }
+     }
+    },
+    "read_state": 1,
+    "last_seen_at": {
+     "17841400000000001": {
+      "item_id": "old-item",
+      "timestamp": "1734370000000000"
+     }
+    },
+    "muted": false,
+    "pending": false,
+    "named": false,
+    "last_activity_at": "1734371000000000"
+   }
+  ],
+  "has_older": false,
+  "unseen_count": 1,
+  "unseen_count_ts": "1734370000000000",
+  "oldest_cursor": "abc",
+  "blended_inbox_enabled": true
+ },
+ "seq_id": 12345,
+ "snapshot_at_ms": 1734370000000,
+ "pending_requests_total": 0,
+ "most_recent_inviter": null,
+ "status": "ok"
+}
