@@ -67,3 +67,18 @@ test("live settings update", async () => {
   w.__instahushApply({ hideSuggested: false });
   assert.ok(!hidden(w.document.getElementById("s")));
 });
+
+test("hidden tab links leave no empty slot in the tab bar", async () => {
+  const w = page(`<div role="tablist" id="bar">
+    <div id="s1"><span><a href="/">Home</a></span></div>
+    <div id="s2"><span><a href="/explore/">Explore</a></span></div>
+    <div id="s3"><span><a href="/reels/">Reels</a></span></div>
+    <div id="s4"><span><a href="/direct/inbox/">DM</a></span></div>
+    <div id="s5"><span><a href="/me/">Me</a></span></div></div>`);
+  await tick();
+  const $ = (id) => w.document.getElementById(id);
+  assert.ok(hidden($("s2")));
+  assert.ok(hidden($("s3")));
+  assert.ok(!hidden($("s1")) && !hidden($("s4")) && !hidden($("s5")));
+  assert.ok(!hidden($("bar")));
+});
