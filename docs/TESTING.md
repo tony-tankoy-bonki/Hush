@@ -35,6 +35,13 @@ Each line shows the step, then **the expected result**. Mark each one Pass, Fail
 - [ ] Explore → search (/explore/search/). **Search still works; the Explore grid does not show.**
 - [ ] Turn hideReels OFF and repeat one path. **The reel plays.**
 
+## 3b. Things friends send you (from someone who does NOT use InstaHush), all hiding on
+- [ ] Ask a friend to DM you a reel. **It shows in the chat and plays on its own when tapped. Swiping does not lead into the Reels feed.**
+- [ ] A post and a carousel post. **They show and open.**
+- [ ] Someone's story, and a reply to your story. **Both show in the chat and the story opens and plays, even with Hide Stories on.**
+- [ ] Reply to the story and react to the reel from inside the app. **Your reply arrives for your friend in the normal Instagram app.**
+- [ ] A voice message, a photo and a link. **They work as normal.**
+
 ## 4. Explore entry points (hideExplore ON)
 - [ ] Tap Search. **The search box works and finds accounts. No Explore grid under it.**
 - [ ] Hashtag link (/explore/tags/x/) and location link. **Redirects home** (this is the expected trade-off).
