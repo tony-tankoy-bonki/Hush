@@ -34,14 +34,13 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    row("Play reels friends send me", "paperplane", $store.settings.allowSingleReels)
                     row("Hide Explore", "safari", $store.settings.hideExplore)
                     row("Hide suggested posts", "person.2.badge.plus", $store.settings.hideSuggested)
                     row("Hide Stories", "circle.dashed", $store.settings.hideStories)
                 } header: {
                     Text("Hide")
                 } footer: {
-                    Text("Reels are always hidden. A reel a friend sends you plays on its own, with no swiping to the next.")
+                    Text("Reels are always hidden.")
                 }
 
                 Section {
@@ -67,10 +66,11 @@ struct SettingsView: View {
                         .onChange(of: store.settings.messageAlerts) { on in
                             if on { Task { await MessageAlerts.shared.requestPermission() } }
                         }
+                    row("Play reels friends send me", "paperplane", $store.settings.allowSingleReels)
                 } header: {
-                    Text("Notifications")
+                    Text("Messages")
                 } footer: {
-                    Text("Instagram doesn't send instant alerts to other apps, so Hush checks for new messages in the background. Alerts can arrive 15 minutes to a few hours late.")
+                    Text("Alerts can arrive 15 minutes to a few hours late, because Instagram doesn't send instant alerts to other apps. A reel a friend sends plays on its own, with no swiping to the next.")
                 }
 
                 Section {
@@ -128,7 +128,7 @@ struct IconPicker: View {
                             .clipShape(RoundedRectangle(cornerRadius: 13.5, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 13.5, style: .continuous)
-                                    .strokeBorder(current == icon.name ? Color.accentColor : Color.primary.opacity(0.1),
+                                    .strokeBorder(current == icon.name ? Color.hush : Color.primary.opacity(0.1),
                                                   lineWidth: current == icon.name ? 3 : 1)
                             )
                         Text(icon.label)

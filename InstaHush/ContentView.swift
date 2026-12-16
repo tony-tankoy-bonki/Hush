@@ -15,7 +15,7 @@ struct ContentView: View {
                 Button { showSettings = true } label: {
                     Image(systemName: "moon.stars.fill")
                         .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(Color.hush)
                         .frame(width: 36, height: 36)
                         .background(.ultraThinMaterial, in: Circle())
                         .overlay(Circle().strokeBorder(.primary.opacity(0.08)))
@@ -36,11 +36,13 @@ struct ContentView: View {
             .sheet(isPresented: $showAlertsPrompt) {
                 AlertsPromptView()
                     .environmentObject(store)
+                    .tint(Color.hush)
                     .presentationDetents([.large])
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView(onReload: { web.reload() })
                     .environmentObject(store)
+                    .tint(Color.hush)
                     .presentationDetents([.medium, .large])
             }
     }

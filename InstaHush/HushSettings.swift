@@ -60,3 +60,10 @@ final class SettingsStore: ObservableObject {
         settings = s
     }
 }
+
+import SwiftUI
+
+extension Color {
+    /// Brand indigo (AccentColor in the asset catalog; light and dark variants).
+    static let hush = Color("AccentColor")
+}

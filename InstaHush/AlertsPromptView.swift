@@ -23,7 +23,7 @@ struct AlertsPromptView: View {
                     .foregroundStyle(Color.white)
                     .font(.system(size: 16, weight: .semibold))
                     .frame(width: 34, height: 34)
-                    .background(Color.accentColor, in: Circle())
+                    .background(Color.hush, in: Circle())
                     .overlay(Circle().strokeBorder(Color(.systemBackground), lineWidth: 3))
                     .offset(x: 12, y: -12)
             }

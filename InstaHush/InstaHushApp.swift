@@ -16,7 +16,11 @@ struct InstaHushApp: App {
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
-        WindowGroup { ContentView().environmentObject(store) }
+        WindowGroup {
+            ContentView()
+                .environmentObject(store)
+                .tint(Color.hush)
+        }
             .onChange(of: phase) { newPhase in
                 let enabled = store.settings.messageAlerts
                 switch newPhase {
