@@ -68,7 +68,12 @@
   function buildCSS(s) {
     var rules = linkRules(s);
     if (s.hideStories) {
-      rules.push('a[href^="/stories/"]', 'div[role="menu"] ul:has(a[href^="/stories/"])');
+      // Only the stories tray. A story someone sends you in DMs (or replies to),
+      // and the story page it opens, stay visible.
+      rules.push(
+        'html:not(.__ih-viewing-story) a[href^="/stories/"]:not([role="row"] a):not([role="grid"] a)',
+        'html:not(.__ih-viewing-story) div[role="menu"] ul:has(a[href^="/stories/"])'
+      );
     }
     var css = rules.length ? rules.join(",\n") + " { display: none !important; }\n" : "";
     css += ".__ih-hidden { display: none !important; }\n";
@@ -146,8 +151,9 @@
       var hideIt = false;
       if (s.hideSuggested && hasSuggestedLabel(a)) hideIt = true;
       if (suggestedStart && (suggestedStart.compareDocumentPosition(a) & 4)) hideIt = true; // 4 = FOLLOWING
-      // Feed posts that are Reels link to /reel/ID.
-      if (s.hideReels && a.querySelector('a[href^="/reel/"]')) hideIt = true;
+      // Feed posts that are Reels link to /reel/ID. Only in the feed: on /reel/ID
+      // itself (a reel someone sent you) the article IS the reel you opened.
+      if (s.hideReels && isFeedPage(doc) && a.querySelector('a[href^="/reel/"]')) hideIt = true;
       if (!hideIt && s.limitFeed && isFeedPage(doc)) {
         if (visible >= s.feedLimit) {
           hideIt = true;
@@ -173,10 +179,22 @@
       }
     }
 
+    fixSharedReelLinks(doc, s);
     collapseNavSlots(doc, s);
     updateEndCard(doc, s, limitHit, articles);
   }
 
+
+  // A reel a friend sends in DMs can link to /reels/ID/ (the endless Reels viewer).
+  // Point it at /reel/ID/ instead, which plays just that one reel.
+  function fixSharedReelLinks(doc, s) {
+    if (!s.hideReels || !s.allowSingleReels) return;
+    var links = doc.querySelectorAll('[role="row"] a[href^="/reels/"], [role="grid"] a[href^="/reels/"]');
+    for (var i = 0; i < links.length; i++) {
+      var m = /^\/reels\/([A-Za-z0-9_-]+)\/?/.exec(links[i].getAttribute("href"));
+      if (m && m[1] !== "audio") links[i].setAttribute("href", "/reel/" + m[1] + "/");
+    }
+  }
 
   var INTERACTIVE = "a[href], button, [role='button'], [role='tab'], [role='link']";
 
@@ -272,6 +290,8 @@
 
     function run() {
       scheduled = false;
+      var viewingStory = /^\/stories\//.test(win.location.pathname || "");
+      doc.documentElement.classList.toggle("__ih-viewing-story", viewingStory);
       ensureStyle();
       if (doc.body) scan(doc, s);
     }
@@ -306,6 +326,7 @@
     doc.addEventListener("click", function (e) {
       var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
       if (!a) return;
+      fixSharedReelLinks(a.parentNode || doc, s); // in case it was tapped before the scan ran
       var path;
       try { path = new win.URL(a.getAttribute("href"), win.location.href).pathname; } catch (err) { return; }
       if (shouldBlockPath(path, s)) {
