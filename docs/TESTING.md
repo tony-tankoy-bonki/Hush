@@ -3,8 +3,14 @@
 Run this after you sideload a build onto a real iPhone. Note the iOS version, the device model, the build hash and the date.
 Defaults under test: hideReels, allowSingleReels, hideExplore, hideSuggested and followingFeed on. limitFeed (20) and hideStories off.
 
-Automated tests: `node --test Tests/js/*.test.js` (needs `npm install --no-save jsdom@24`) and the XCTests in `Tests/InstaHushTests` (run by CI on macOS).
+Automated tests: `node --test Tests/js/*.test.js` (needs `npm install --no-save jsdom@24`), `node --test Tests/layout/` (real-browser alignment check, needs `playwright` + `npx playwright install webkit`) and the XCTests in `Tests/InstaHushTests` (run by CI on macOS).
 Each line shows the step, then **the expected result**. Mark each one Pass, Fail or N/A.
+
+## 0. Alignment (check on every screen you visit)
+- [ ] Bottom tab bar with Reels and Explore hidden. **The icons left are level, centred and evenly spaced. No empty slot where a hidden tab was.**
+- [ ] Profile tabs with Reels hidden. **Posts and Tagged split the row evenly.**
+- [ ] Repeat both with each toggle off, in portrait and landscape, and on the logged-out start page. **Same result every time.**
+- [ ] The moon (settings) button never covers a tab icon or a post's buttons.
 
 ## 1. Login and session
 - [ ] Fresh install, then log in with username and password (and 2FA if it is on). **You reach the home feed. No loop back to login.**

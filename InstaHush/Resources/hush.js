@@ -48,7 +48,8 @@
     return false;
   }
 
-  function buildCSS(s) {
+  // Links that open a page we hide (nav items, profile Reels tab).
+  function linkRules(s) {
     var rules = [];
     if (s.hideReels) {
       rules.push(
@@ -61,11 +62,23 @@
     if (s.hideExplore) {
       rules.push('a[href="/explore/"]');
     }
+    return rules;
+  }
+
+  function buildCSS(s) {
+    var rules = linkRules(s);
     if (s.hideStories) {
       rules.push('a[href^="/stories/"]', 'div[role="menu"] ul:has(a[href^="/stories/"])');
     }
     var css = rules.length ? rules.join(",\n") + " { display: none !important; }\n" : "";
     css += ".__ih-hidden { display: none !important; }\n";
+    // A bar (bottom nav, profile tabs) that lost items: share the width out evenly
+    // so the remaining icons stay centred and equally spaced, with no empty slot.
+    css +=
+      ".__ih-navrow { display: flex !important; justify-content: space-around !important; }\n" +
+      ".__ih-navrow > :not(.__ih-hidden) { flex: 1 1 0 !important; min-width: 0 !important; max-width: none !important;" +
+      " width: auto !important; display: flex !important; justify-content: center !important; align-items: center !important;" +
+      " margin-left: 0 !important; margin-right: 0 !important; }\n";
     css +=
       ".__ih-endcard { padding: 40px 24px; text-align: center; font: 15px -apple-system, sans-serif;" +
       " color: #8e8e8e; }\n.__ih-endcard b { display: block; font-size: 18px; color: inherit; margin-bottom: 6px; }\n";
@@ -160,7 +173,44 @@
       }
     }
 
+    collapseNavSlots(doc, s);
     updateEndCard(doc, s, limitHit, articles);
+  }
+
+  var INTERACTIVE = "a[href], button, [role='button'], [role='tab'], [role='link']";
+
+  // The "slot" of a hidden nav link: the biggest ancestor that holds no other
+  // button or link. Hiding only the <a> leaves its slot behind as an empty gap.
+  function slotOf(a, stopAt) {
+    var cur = a;
+    while (cur.parentElement && cur.parentElement !== stopAt) {
+      var items = cur.parentElement.querySelectorAll(INTERACTIVE);
+      var outside = false;
+      for (var i = 0; i < items.length; i++) if (items[i] !== cur && !cur.contains(items[i])) { outside = true; break; }
+      if (outside) break;
+      cur = cur.parentElement;
+    }
+    return cur;
+  }
+
+  function collapseNavSlots(doc, s) {
+    var oldRows = doc.querySelectorAll(".__ih-navrow");
+    for (var r = 0; r < oldRows.length; r++) oldRows[r].classList.remove("__ih-navrow");
+    var rules = linkRules(s);
+    if (!rules.length || !doc.body) return;
+    var links = doc.querySelectorAll(rules.join(","));
+    for (var i = 0; i < links.length; i++) {
+      var a = links[i];
+      // Links inside posts or messages are content, not navigation.
+      if (a.closest("article, [role='row'], [role='listitem']")) continue;
+      var slot = slotOf(a, doc.body);
+      var row = slot.parentElement;
+      if (!row || row === doc.body || row.children.length < 3) continue;
+      // A nav slot is an icon and maybe a short label, never a whole region.
+      if ((slot.textContent || "").trim().length > 30) continue;
+      hide(slot);
+      row.classList.add("__ih-navrow");
+    }
   }
 
   function updateEndCard(doc, s, limitHit, articles) {
@@ -190,6 +240,13 @@
       return;
     }
     var doc = win.document;
+    // Some engines run document-start scripts before <html> exists. Wait for it.
+    if (!doc.documentElement) {
+      new win.MutationObserver(function (m, obs) {
+        if (doc.documentElement) { obs.disconnect(); install(win); }
+      }).observe(doc, { childList: true });
+      return;
+    }
     var s = merge(win.__instahush);
     var styleEl = null;
     var scheduled = false;

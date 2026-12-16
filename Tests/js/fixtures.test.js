@@ -255,3 +255,27 @@ test("replaceState to a blocked page lands on home instead", async () => {
   w.history.replaceState({}, "", "/explore/");
   assert.equal(w.location.pathname, "/");
 });
+
+// ---------- Tab bar slots (layout itself is checked in a real browser in Tests/layout) ----------
+
+test("home: hidden tabs take their whole slot with them, so no empty gap is left", async () => {
+  const w = await load("home.html", {});
+  const slotOf = (href) => navLink(w, href).parentElement;
+  assert.ok(slotOf("/reels/").classList.contains("__ih-hidden"));
+  assert.ok(slotOf("/explore/").classList.contains("__ih-hidden"));
+  assert.ok(!slotOf("/").classList.contains("__ih-hidden"));
+  assert.ok(slotOf("/").parentElement.classList.contains("__ih-navrow"));
+});
+
+test("home: tab bar slots come back when the toggles are turned off", async () => {
+  const w = await load("home.html", {});
+  w.__instahushApply(ALL_OFF);
+  await tick();
+  assert.ok(!navLink(w, "/reels/").parentElement.classList.contains("__ih-hidden"));
+  assert.equal(w.document.querySelectorAll(".__ih-navrow").length, 0);
+});
+
+test("dm: a shared reel never collapses the message row as if it were a tab", async () => {
+  const w = await load("dm-thread.html", { allowSingleReels: false });
+  assert.ok(!isHidden(q(w, '[data-fixture="msg-reel"] .xavatar')));
+});
