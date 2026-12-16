@@ -47,12 +47,12 @@ final class HushSettingsTests: XCTestCase {
         XCTAssertEqual(HushSettings.load(from: defaults), HushSettings())
     }
 
-    /// Current behaviour: synthesized Codable needs every key, so settings saved by an
-    /// older version that lacks a newer key are thrown away and all toggles reset.
-    /// If that changes (a custom init(from:) with per-key defaults), update this test.
-    func testMissingKeyCurrentlyResetsToDefaults() {
-        defaults.set(Data(#"{"hideReels":false}"#.utf8), forKey: HushSettings.storageKey)
-        XCTAssertEqual(HushSettings.load(from: defaults), HushSettings())
+    /// Settings saved by an older version (missing newer keys) keep what the user
+    /// chose; only the missing keys take their defaults.
+    func testMissingKeyKeepsSavedValues() {
+        defaults.set(Data(#"{"hideReels":false,"feedLimit":7}"#.utf8), forKey: HushSettings.storageKey)
+        var expected = HushSettings(); expected.hideReels = false; expected.feedLimit = 7
+        XCTAssertEqual(HushSettings.load(from: defaults), expected)
     }
 
     func testJSONIsValidAndDecodesBack() throws {
