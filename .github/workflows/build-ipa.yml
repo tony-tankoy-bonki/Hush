@@ -35,6 +35,27 @@ jobs:
           xcodebuild test -project InstaHush.xcodeproj -scheme InstaHush \
             -destination "platform=iOS Simulator,name=$SIM" CODE_SIGNING_ALLOWED=NO | tail -30
           exit ${PIPESTATUS[0]}
+      - name: Smoke test in simulator (launch and screenshot)
+        run: |
+          SIM=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [0-9]+[^(]*' | sed 's/ *$//')
+          xcodebuild -project InstaHush.xcodeproj -scheme InstaHush -configuration Debug \
+            -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath simbuild \
+            CODE_SIGNING_ALLOWED=NO build | tail -5
+          xcrun simctl boot "$SIM" || true
+          xcrun simctl bootstatus "$SIM" -b
+          xcrun simctl install booted simbuild/Build/Products/Debug-iphonesimulator/InstaHush.app
+          xcrun simctl launch booted com.instahush.app
+          sleep 25
+          mkdir -p screenshots
+          xcrun simctl io booted screenshot screenshots/launch.png
+          # Still running after 25s = no crash on launch.
+          xcrun simctl spawn booted launchctl list | grep -q com.instahush.app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots/
+          if-no-files-found: ignore
       - name: Build for device (unsigned)
         run: |
           xcodebuild -project InstaHush.xcodeproj -scheme InstaHush -configuration Release \
