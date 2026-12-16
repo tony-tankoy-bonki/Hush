@@ -86,12 +86,16 @@
     if (el && el.classList && !el.classList.contains("__ih-hidden")) el.classList.add("__ih-hidden");
   }
 
-  // Walk up from el until the parent holds more than one child: that is the
-  // "block" the label belongs to (a carousel or a section).
-  function blockOf(el, stopAt) {
+  // Climb from a "Suggested for you" label to the biggest ancestor that holds no
+  // page structure (posts, main, nav, header, tabs). Instagram wraps the whole page
+  // in a <section>, so closest("section") would hide everything.
+  var STRUCTURE = "article, main, nav, header, [role='main'], [role='tablist'], [role='navigation']";
+  function suggestedBlockOf(el, stopAt) {
     var cur = el;
-    while (cur.parentElement && cur.parentElement !== stopAt && cur.parentElement.children.length === 1) {
-      cur = cur.parentElement;
+    while (cur.parentElement && cur.parentElement !== stopAt) {
+      var p = cur.parentElement;
+      if (p.matches(STRUCTURE) || p.querySelector(STRUCTURE)) break;
+      cur = p;
     }
     return cur;
   }
@@ -102,6 +106,11 @@
   }
 
   function scan(doc, s) {
+    // Recompute from scratch so turning a setting off un-hides what it hid.
+    // Synchronous, so the page never paints in between.
+    var prev = doc.querySelectorAll(".__ih-hidden");
+    for (var p = 0; p < prev.length; p++) prev[p].classList.remove("__ih-hidden");
+
     var articles = doc.querySelectorAll("article");
     var visible = 0;
     var limitHit = false;
@@ -132,7 +141,7 @@
         if (el.children.length > 2) continue; // only small label elements
         var t = textOf(el).trim();
         if (SUGGESTED_TEXT.indexOf(t) === -1) continue;
-        var section = el.closest("section, article") || blockOf(el.parentElement || el, doc.body);
+        var section = el.closest("article") || suggestedBlockOf(el, doc.body);
         if (section && section !== doc.body && section.tagName !== "MAIN") hide(section);
       }
     }
@@ -161,12 +170,18 @@
   }
 
   function install(win) {
+    // Injected twice (e.g. a reload race)? Re-apply settings instead of stacking hooks.
+    if (typeof win.__instahushApply === "function") {
+      win.__instahushApply(win.__instahush);
+      return;
+    }
     var doc = win.document;
     var s = merge(win.__instahush);
     var styleEl = null;
     var scheduled = false;
 
     function ensureStyle() {
+      if (!styleEl) styleEl = doc.getElementById("__ih-style");
       if (!styleEl) {
         styleEl = doc.createElement("style");
         styleEl.id = "__ih-style";
