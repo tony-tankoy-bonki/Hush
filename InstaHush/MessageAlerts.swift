@@ -1,0 +1,112 @@
+import Foundation
+import BackgroundTasks
+import UserNotifications
+import UIKit
+import WebKit
+
+/// Checks Instagram's web inbox for new DMs and posts local notifications.
+/// Instagram has no push for third-party apps, so this runs when iOS gives us
+/// background time (usually every 15 minutes to a few hours) and when the app opens.
+final class MessageAlerts: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = MessageAlerts()
+    static let refreshTaskID = "com.instahush.app.refresh"
+    private static let alertedKey = "alertedItems"
+    private static let inboxURL = URL(string: "https://www.instagram.com/api/v1/direct_v2/inbox/?persistentBadging=true&folder=&limit=20")!
+    /// Instagram web's public app ID, sent by the website itself. GUESS: may change.
+    private static let webAppID = "936619743392459"
+
+    /// Set by the web view so a tapped alert opens the chat.
+    var openURL: ((URL) -> Void)?
+    private var pendingURL: URL?
+
+    func requestPermission() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+    }
+
+    func scheduleRefresh() {
+        let req = BGAppRefreshTaskRequest(identifier: Self.refreshTaskID)
+        req.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        try? BGTaskScheduler.shared.submit(req)
+    }
+
+    /// One check: fetch inbox, alert for new messages, update the icon badge.
+    func check(enabled: Bool) async {
+        guard enabled, let inbox = await fetchInbox() else { return }
+        var alerted = UserDefaults.standard.dictionary(forKey: Self.alertedKey) as? [String: String] ?? [:]
+        let first = alerted.isEmpty
+        for alert in AlertPlanner.newAlerts(inbox: inbox, alerted: alerted) {
+            // First run: remember what's already there instead of alerting for old messages.
+            if !first { await post(alert) }
+            alerted[alert.threadID] = alert.itemID
+        }
+        if first { for t in inbox.threads { alerted[t.threadID] = t.lastItemID } }
+        UserDefaults.standard.set(alerted, forKey: Self.alertedKey)
+        await setBadge(inbox.unreadCount)
+    }
+
+    func clearBadge() { Task { await setBadge(0) } }
+
+    @MainActor private func setBadge(_ n: Int) async {
+        if #available(iOS 17.0, *) {
+            try? await UNUserNotificationCenter.current().setBadgeCount(n)
+        } else {
+            UIApplication.shared.applicationIconBadgeNumber = n
+        }
+    }
+
+    private func post(_ alert: AlertPlanner.Alert) async {
+        let c = UNMutableNotificationContent()
+        c.title = alert.title
+        c.body = alert.body
+        c.sound = .default
+        c.threadIdentifier = alert.threadID
+        c.userInfo = ["url": "https://www.instagram.com/direct/t/\(alert.threadID)/"]
+        let req = UNNotificationRequest(identifier: "\(alert.threadID)-\(alert.itemID)", content: c, trigger: nil)
+        try? await UNUserNotificationCenter.current().add(req)
+    }
+
+    @MainActor private func cookies() async -> [HTTPCookie] {
+        await withCheckedContinuation { cont in
+            WKWebsiteDataStore.default().httpCookieStore.getAllCookies { cont.resume(returning: $0) }
+        }
+    }
+
+    private func fetchInbox() async -> Inbox? {
+        let all = await cookies().filter { $0.domain.hasSuffix("instagram.com") }
+        guard all.contains(where: { $0.name == "sessionid" }) else { return nil } // not logged in
+        var req = URLRequest(url: Self.inboxURL)
+        req.timeoutInterval = 20
+        req.setValue(InstagramWebView.userAgent, forHTTPHeaderField: "User-Agent")
+        req.setValue(Self.webAppID, forHTTPHeaderField: "X-IG-App-ID")
+        req.setValue("https://www.instagram.com/direct/inbox/", forHTTPHeaderField: "Referer")
+        if let csrf = all.first(where: { $0.name == "csrftoken" })?.value {
+            req.setValue(csrf, forHTTPHeaderField: "X-CSRFToken")
+        }
+        for (name, value) in HTTPCookie.requestHeaderFields(with: all) {
+            req.setValue(value, forHTTPHeaderField: name)
+        }
+        let session = URLSession(configuration: .ephemeral)
+        guard let result = try? await session.data(for: req),
+              (result.1 as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return InboxParser.parse(result.0)
+    }
+
+    // MARK: UNUserNotificationCenterDelegate
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let s = response.notification.request.content.userInfo["url"] as? String, let url = URL(string: s) else { return }
+        await MainActor.run {
+            if let open = self.openURL { open(url) } else { self.pendingURL = url }
+        }
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .sound, .badge]
+    }
+
+    /// Called once the web view exists, for an alert tapped before launch finished.
+    func takePendingURL() -> URL? {
+        defer { pendingURL = nil }
+        return pendingURL
+    }
+}

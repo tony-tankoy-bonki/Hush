@@ -24,6 +24,8 @@ targets:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [com.instahush.app.refresh]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.instahush.app

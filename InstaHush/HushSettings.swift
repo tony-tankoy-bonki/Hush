@@ -10,6 +10,7 @@ struct HushSettings: Codable, Equatable {
     var feedLimit = 20
     var hideStories = false
     var followingFeed = true
+    var messageAlerts = true
 
     /// Where the app opens. GUESS: ?variant=following shows only accounts you follow, newest first.
     var homeURL: URL {
@@ -31,6 +32,7 @@ struct HushSettings: Codable, Equatable {
         feedLimit = try c.decodeIfPresent(Int.self, forKey: .feedLimit) ?? d.feedLimit
         hideStories = try c.decodeIfPresent(Bool.self, forKey: .hideStories) ?? d.hideStories
         followingFeed = try c.decodeIfPresent(Bool.self, forKey: .followingFeed) ?? d.followingFeed
+        messageAlerts = try c.decodeIfPresent(Bool.self, forKey: .messageAlerts) ?? d.messageAlerts
     }
 
     static let storageKey = "hushSettings"

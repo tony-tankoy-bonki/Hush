@@ -66,6 +66,14 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    row("Message alerts", "bell.badge", $store.settings.messageAlerts)
+                } header: {
+                    Text("Notifications")
+                } footer: {
+                    Text("Instagram doesn't send instant alerts to other apps, so InstaHush checks for new messages in the background. Alerts can arrive 15 minutes to a few hours late.")
+                }
+
+                Section {
                     Button {
                         onReload()
                         dismiss()

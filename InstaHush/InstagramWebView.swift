@@ -10,6 +10,8 @@ struct InstagramWebView: UIViewRepresentable {
     let controller: WebController
     let settings: HushSettings
 
+    static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1"
+
     func makeCoordinator() -> Coordinator { Coordinator(settings: settings) }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -23,13 +25,16 @@ struct InstagramWebView: UIViewRepresentable {
 
         let webView = WKWebView(frame: .zero, configuration: config)
         // Stable mobile Safari identity, so Instagram serves the normal mobile site.
-        webView.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1"
+        webView.customUserAgent = Self.userAgent
         webView.allowsBackForwardNavigationGestures = true
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
         context.coordinator.observe(webView)
         controller.webView = webView
-        webView.load(URLRequest(url: settings.homeURL))
+        // A tapped message alert opens that chat.
+        MessageAlerts.shared.openURL = { [weak webView] url in webView?.load(URLRequest(url: url)) }
+        let start = MessageAlerts.shared.takePendingURL() ?? settings.homeURL
+        webView.load(URLRequest(url: start))
         return webView
     }
 
