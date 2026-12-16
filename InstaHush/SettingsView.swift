@@ -21,7 +21,7 @@ struct SettingsView: View {
                             .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
                             .accessibilityHidden(true)
                         VStack(spacing: 2) {
-                            Text("InstaHush")
+                            Text("Hush")
                                 .font(.title3.weight(.semibold))
                             Text("Instagram, without the endless scroll")
                                 .font(.footnote)
@@ -70,7 +70,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Notifications")
                 } footer: {
-                    Text("Instagram doesn't send instant alerts to other apps, so InstaHush checks for new messages in the background. Alerts can arrive 15 minutes to a few hours late.")
+                    Text("Instagram doesn't send instant alerts to other apps, so Hush checks for new messages in the background. Alerts can arrive 15 minutes to a few hours late.")
                 }
 
                 Section {

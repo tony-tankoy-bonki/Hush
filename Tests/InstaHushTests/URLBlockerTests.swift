@@ -162,3 +162,32 @@ final class URLBlockerTableTests: XCTestCase {
         }
     }
 }
+
+/// Reels, posts and stories that friends (who don't use InstaHush) send in DMs
+/// must still open with every hiding option on.
+final class SharedInDMTests: XCTestCase {
+    var allOn: HushSettings {
+        var s = HushSettings()
+        s.hideReels = true; s.hideExplore = true; s.hideSuggested = true
+        s.limitFeed = true; s.hideStories = true
+        return s
+    }
+
+    func testSharedItemsOpen() {
+        for p in ["/reel/C0abc123XYZ/", "/p/C0abc123XYZ/", "/stories/someone/3141592653/",
+                  "/stories/someone/", "/direct/inbox/", "/direct/t/1234567890/"] {
+            XCTAssertFalse(URLBlocker.shouldBlock(url: URL(string: "https://www.instagram.com" + p)!, settings: allOn), p)
+        }
+    }
+
+    func testReelsFeedStillBlocked() {
+        XCTAssertTrue(URLBlocker.shouldBlock(url: URL(string: "https://www.instagram.com/reels/C0abc123XYZ/")!, settings: allOn))
+        XCTAssertTrue(URLBlocker.shouldBlock(url: URL(string: "https://www.instagram.com/reels/")!, settings: allOn))
+    }
+
+    func testBlockSharedReelsOption() {
+        var s = allOn; s.allowSingleReels = false
+        XCTAssertTrue(URLBlocker.shouldBlock(url: URL(string: "https://www.instagram.com/reel/C0abc123XYZ/")!, settings: s))
+        XCTAssertFalse(URLBlocker.shouldBlock(url: URL(string: "https://www.instagram.com/p/C0abc123XYZ/")!, settings: s))
+    }
+}
