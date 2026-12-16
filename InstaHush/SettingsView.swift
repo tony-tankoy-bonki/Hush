@@ -74,9 +74,9 @@ struct IconPicker: View {
         var id: String { preview }
     }
     private let icons = [
-        Choice(name: nil, preview: "AppIconPreview", label: "Indigo"),
+        Choice(name: nil, preview: "AppIconPreview", label: "Classic"),
+        Choice(name: "AppIconIndigo", preview: "AppIconIndigoPreview", label: "Indigo"),
         Choice(name: "AppIconNight", preview: "AppIconNightPreview", label: "Night"),
-        Choice(name: "AppIconLight", preview: "AppIconLightPreview", label: "Light"),
     ]
     @State private var current: String? = UIApplication.shared.alternateIconName
 
