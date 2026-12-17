@@ -82,3 +82,18 @@ test("hidden tab links leave no empty slot in the tab bar", async () => {
   assert.ok(!hidden($("s1")) && !hidden($("s4")) && !hidden($("s5")));
   assert.ok(!hidden($("bar")));
 });
+
+test("single reel plays once and swiping to the next goes back", async () => {
+  const w = page("<main><video id='v' loop></video></main>", {}, "https://www.instagram.com/reel/abc/");
+  await tick();
+  const v = w.document.getElementById("v");
+  assert.equal(v.loop, false);
+  let backs = 0;
+  w.history.back = () => { backs++; };
+  Object.defineProperty(w.history, "length", { value: 3, configurable: true });
+  w.history.pushState({}, "", "/reels/next/");
+  assert.equal(backs, 1);
+  assert.equal(w.location.pathname, "/reel/abc/");
+  v.dispatchEvent(new w.Event("ended"));
+  assert.equal(backs, 2);
+});

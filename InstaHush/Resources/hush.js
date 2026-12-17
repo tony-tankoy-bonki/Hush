@@ -288,8 +288,32 @@
       return false;
     }
 
+    // A single reel (e.g. sent in DMs) plays once, then takes you back to where you
+    // came from. Swiping toward the next reel also takes you back.
+    function onSingleReel() {
+      return /^\/reel\//.test(win.location.pathname || "");
+    }
+    function leaveSingleReel() {
+      if (win.history.length > 1) win.history.back();
+      else win.location.replace("/direct/inbox/");
+    }
+    function playReelOnce() {
+      if (!onSingleReel()) return;
+      var vids = doc.querySelectorAll("video");
+      for (var i = 0; i < vids.length; i++) {
+        var v = vids[i];
+        v.loop = false;
+        v.removeAttribute("loop");
+        if (!v.__ihEnded) {
+          v.__ihEnded = true;
+          v.addEventListener("ended", function () { if (onSingleReel()) leaveSingleReel(); });
+        }
+      }
+    }
+
     function run() {
       scheduled = false;
+      playReelOnce();
       var viewingStory = /^\/stories\//.test(win.location.pathname || "");
       doc.documentElement.classList.toggle("__ih-viewing-story", viewingStory);
       ensureStyle();
@@ -311,6 +335,7 @@
           var path;
           try { path = new win.URL(url, win.location.href).pathname; } catch (e) { path = String(url); }
           if (shouldBlockPath(path, s)) {
+            if (onSingleReel()) { leaveSingleReel(); return; } // swiped toward the next reel
             if (name === "pushState") return; // stay on the current page
             return orig.call(win.history, state, title, "/");
           }
