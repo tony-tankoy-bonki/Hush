@@ -143,10 +143,32 @@ test("empty space left above the first post is collapsed, real content stays", a
   await tick();
   const $ = (id) => w.document.getElementById(id);
   assert.ok(hidden($("tray")), "stories tray left empty by hiding collapses");
-  assert.ok(!hidden($("spacer")), "a bare spacer (recycled feed) is never collapsed, or the feed would jump");
+  assert.ok(hidden($("spacer")), "at the top of the feed an empty block above the first post collapses (IMG_0480 gap)");
   assert.ok(!hidden($("spinner")), "something visible stays");
   assert.ok(!hidden($("p1")));
   assert.ok(!hidden($("after")), "nothing after the first post is touched");
+});
+
+test("once scrolled, a bare spacer (recycled feed) is never collapsed, or the feed would jump", async () => {
+  const w = page(`<main><div id="list"><article id="p5"><span>friend</span></article></div></main>`, {});
+  await tick();
+  Object.defineProperty(w, "scrollY", { configurable: true, get: () => 3100 });
+  const sp = w.document.createElement("div");
+  sp.id = "spacer";
+  w.document.getElementById("list").prepend(sp);
+  await tick();
+  assert.ok(!hidden(sp));
+});
+
+test("pauseMedia stops playing videos when the app leaves a tab", () => {
+  const dom = new JSDOM(`<video id="a"></video><video id="b"></video><audio id="c"></audio>`);
+  let paused = 0;
+  for (const el of dom.window.document.querySelectorAll("video, audio")) {
+    Object.defineProperty(el, "paused", { configurable: true, value: el.id === "b" });
+    el.pause = () => { paused++; };
+  }
+  assert.equal(hush.pauseMedia(dom.window.document), 2);
+  assert.equal(paused, 2, "only the ones playing");
 });
 
 test("a stories tray that starts empty and fills in later is shown (Hide Stories off)", async () => {

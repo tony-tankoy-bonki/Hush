@@ -127,6 +127,8 @@
       "html.__ih-in .__ih-top0 { top: 0 !important; }\n" +
       "html.__ih-in .__ih-top0[style*='--ih-shift'] { top: 0 !important; margin-top: var(--ih-shift) !important; }\n" +
       "html.__ih-in .__ih-tabspace { padding-top: var(--ih-tabspace) !important; }\n" +
+      // The first post moved up to close a gap Instagram keeps above it.
+      "html.__ih-in .__ih-pull { margin-top: var(--ih-pull) !important; }\n" +
       // Instagram keeps room (margin) under the page for its bottom bar, which the app hides.
       "html.__ih-in .__ih-tabbox + *, html.__ih-in *:has(+ .__ih-tabbox) { margin-bottom: 0 !important; }\n";
     // Bottom tabs: the current one is indigo, colour fades on change.
@@ -687,6 +689,9 @@
     if (el.nodeType === 3) return /\S/.test(el.nodeValue);
     if (el.nodeType !== 1) return false;
     if (el.classList.contains("__ih-hidden")) return false;
+    // Hidden by our CSS rules (e.g. the stories tray with Hide Stories on).
+    var view = el.ownerDocument && el.ownerDocument.defaultView;
+    if (view && view.getComputedStyle && view.getComputedStyle(el).display === "none") return false;
     if (/^(IMG|VIDEO|CANVAS|SVG|INPUT|BUTTON|TEXTAREA|IFRAME)$/i.test(el.tagName)) return true;
     for (var c = el.firstChild; c; c = c.nextSibling) if (showsSomething(c)) return true;
     return false;
@@ -700,18 +705,69 @@
     var first = null;
     for (var i = 0; i < articles.length; i++) if (!articles[i].classList.contains("__ih-hidden")) { first = articles[i]; break; }
     if (!main || !first || !main.contains(first)) return;
+    var view = doc.defaultView || doc.ownerDocument && doc.ownerDocument.defaultView;
+    var se = (doc.ownerDocument || doc).scrollingElement;
+    var atTop = ((view && view.scrollY) || (se && se.scrollTop) || 0) < 40;
+    var emptiedBy = ".__ih-hidden, " + linkRules(curSettings).concat("a[href^='/stories/']").join(", ");
     for (var node = first; node && node !== main; node = node.parentElement) {
       for (var sib = node.previousElementSibling; sib; sib = sib.previousElementSibling) {
         if (sib.id === "__ih-empty" || sib.tagName === "STYLE" || sib.tagName === "SCRIPT") continue;
-        // Only a block emptied by what we hid: never a bare spacer (a recycled
-        // feed keeps one above the first post), and judge it by its contents,
-        // not by our own mark, so a stories tray that fills in later comes back.
-        if (!sib.firstElementChild || !sib.querySelector(".__ih-hidden, " + linkRules(curSettings).concat("a[href^='/stories/']").join(", "))) continue;
+        // At the top of the feed any empty block above the first post (an
+        // emptied or never-filled stories tray, a placeholder Instagram keeps
+        // its height for) collapses. Once you have scrolled, a recycled feed
+        // keeps a bare spacer above the first post: hiding that would make the
+        // feed jump, so then only blocks we already collapsed, or ones emptied
+        // by what we hid, go. Judged by contents, not our own mark, so a tray
+        // that fills in later comes back.
+        if (!atTop && !sib.classList.contains("__ih-hidden") &&
+            (!sib.firstElementChild || !sib.querySelector(emptiedBy))) continue;
         var has = false;
         for (var c = sib.firstChild; c; c = c.nextSibling) if (showsSomething(c)) { has = true; break; }
         if (!has) hide(sib);
       }
     }
+    pullFirstPostUp(doc, main, first, atTop);
+  }
+
+  // Whatever else still holds space above the first post (padding Instagram
+  // keeps for its stories tray or header, a box we can't see into): at the top
+  // of the feed, with nothing visible in that space, move the feed column up
+  // so the post starts right under the Hush bar. Measured only at the top, so
+  // a recycled feed never jumps mid-scroll; anything that later shows up
+  // above the post (a stories tray filling in) undoes it.
+  function pullFirstPostUp(doc, main, first, atTop) {
+    var col = first;
+    while (col.parentElement && col.parentElement !== main) col = col.parentElement;
+    var old = doc.querySelectorAll(".__ih-pull");
+    for (var i = 0; i < old.length; i++) if (old[i] !== col) unpull(old[i]);
+    var root = (doc.ownerDocument || doc).documentElement;
+    if (!root || !root.classList.contains("__ih-in")) { if (col.classList.contains("__ih-pull")) unpull(col); return; }
+    var view = doc.defaultView;
+    if (!atTop || !view || typeof doc.elementFromPoint !== "function") return;
+    var top = first.getBoundingClientRect().top;
+    if (col.classList.contains("__ih-pull")) {
+      if (Math.abs(top) <= 1) return;
+      unpull(col);
+      top = first.getBoundingClientRect().top;
+    }
+    if (top <= 4 || top > view.innerHeight * 0.5 || dialogOpen(doc)) return;
+    var r = first.getBoundingClientRect();
+    var xs = [r.left + 12, (r.left + r.right) / 2, r.right - 12];
+    for (var y = 2; y < top; y += 12) {
+      for (var k = 0; k < xs.length; k++) {
+        var hit = doc.elementFromPoint(xs[k], y);
+        if (!hit || hit.contains(first) || hit.closest(".__ih-hidden")) continue;
+        if (showsSomething(hit)) return;
+      }
+    }
+    var margin = parseFloat(view.getComputedStyle(col).marginTop) || 0;
+    col.style.setProperty("--ih-pull", Math.round(margin - top) + "px");
+    col.classList.add("__ih-pull");
+  }
+
+  function unpull(el) {
+    el.classList.remove("__ih-pull");
+    el.style.removeProperty("--ih-pull");
   }
 
 
@@ -1275,9 +1331,21 @@
       if (!goHomeIfBlocked()) run();
     };
     win.__instahushAction = function (kind) { return runAction(doc, kind); };
+    // The app calls this when you switch away from this tab: nothing keeps
+    // playing (or using battery) out of sight.
+    win.__instahushPause = function () { return pauseMedia(doc); };
   }
 
-  var api = { pageState: pageState, runAction: runAction, EMPTY_DELAY_MS: EMPTY_DELAY_MS, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
+  function pauseMedia(doc) {
+    var media = doc.querySelectorAll("video, audio");
+    var n = 0;
+    for (var i = 0; i < media.length; i++) {
+      if (!media[i].paused) { try { media[i].pause(); n++; } catch (e) {} }
+    }
+    return n;
+  }
+
+  var api = { pageState: pageState, pauseMedia: pauseMedia, runAction: runAction, EMPTY_DELAY_MS: EMPTY_DELAY_MS, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else if (root && root.document) install(root);
 })(typeof window !== "undefined" ? window : this);

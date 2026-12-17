@@ -56,8 +56,10 @@ struct InstagramWebView: UIViewRepresentable {
     let controller: WebController
     let settings: HushSettings
     var startURL: URL? = nil
-    /// False for tabs in the background: the view is hidden so WebKit
-    /// throttles its timers, animations and video.
+    /// False for tabs in the background. The view stays in the window (only
+    /// see-through), never isHidden: WebKit drops a hidden view's drawing and
+    /// shows a blank frame when it comes back, a flash on every tab switch.
+    /// Background tabs pause their videos instead (hush.js).
     var isActive: Bool = true
     var onState: ((PageState) -> Void)? = nil
 
@@ -75,6 +77,12 @@ struct InstagramWebView: UIViewRepresentable {
         context.coordinator.installScripts(settings: settings)
 
         let webView = WKWebView(frame: .zero, configuration: config)
+        // No white flash: until Instagram draws its page (a new tab, a reload,
+        // a page change) the app's own background shows through, black in dark
+        // mode, instead of WebKit's default white.
+        webView.isOpaque = false
+        webView.backgroundColor = .systemBackground
+        webView.scrollView.backgroundColor = .systemBackground
         // Stable mobile Safari identity, so Instagram serves the normal mobile site.
         webView.customUserAgent = Self.userAgent
         webView.allowsBackForwardNavigationGestures = true
@@ -94,7 +102,6 @@ struct InstagramWebView: UIViewRepresentable {
         edge.delegate = context.coordinator
         webView.addGestureRecognizer(edge)
         context.coordinator.controller = controller
-        webView.isHidden = !isActive
         #if DEBUG
         // Debug builds only: under unit tests, or with --offline-preview, load a
         // local placeholder instead of the live site, so nothing goes online.
@@ -113,12 +120,17 @@ struct InstagramWebView: UIViewRepresentable {
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
-        if webView.isHidden == isActive { webView.isHidden = !isActive }
+        if context.coordinator.wasActive != isActive {
+            context.coordinator.wasActive = isActive
+            // A tab going to the background stops its videos and sound.
+            if !isActive { webView.evaluateJavaScript("window.__instahushPause && window.__instahushPause()") }
+        }
         context.coordinator.apply(settings, to: webView)
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, UIGestureRecognizerDelegate {
         weak var controller: WebController?
+        var wasActive = true
 
         @objc func edgeSwiped(_ g: UIScreenEdgePanGestureRecognizer) {
             guard g.state == .ended, let wv = g.view as? WKWebView, !wv.canGoBack,
