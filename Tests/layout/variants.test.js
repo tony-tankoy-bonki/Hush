@@ -87,6 +87,12 @@ test("a fixed header row with a spacer holding its height leaves no gap", async 
   await page.waitForTimeout(1800);
   assert.equal(await h(page, "#fix"), 0, "fixed header hidden");
   assert.equal(await h(page, "#spacer"), 0, "its spacer hidden too");
+  for (let k = 0; k < 2; k++) {
+    await page.evaluate(() => document.body.appendChild(document.createElement("i")));
+    await page.waitForTimeout(200);
+    assert.equal(await h(page, "#spacer"), 0, "spacer stays hidden after the page changes");
+    assert.equal(await h(page, "#fix"), 0);
+  }
   assert.equal(await page.evaluate(() => window.__instahushAction("activity") && document.querySelector('a[href="/notifications/"]') !== null), true);
   await ctx.close();
 });
@@ -151,7 +157,41 @@ test("Instagram's 'Use the app' banner at the bottom is hidden, the profile isn'
   const { ctx, page } = await load(html, "https://www.instagram.com/someone/");
   await page.waitForTimeout(400);
   assert.equal(await h(page, "#banner"), 0, "banner hidden");
+  await page.evaluate(() => document.body.appendChild(document.createElement("i")));
+  await page.waitForTimeout(200);
+  assert.equal(await h(page, "#banner"), 0, "banner stays hidden after the page changes");
   assert.equal(await h(page, "#m"), 900, "profile untouched");
+  await ctx.close();
+});
+
+test("chat text never hides a chat or opens pop-up handling", async () => {
+  const msgs = ["Suggested for you", "More accounts", "Suggested posts", "Use the app", "Turn on notifications"];
+  const html = `<!doctype html><html><body><div id="root"><section><main role="main"><div id="thread" style="position:fixed;inset:0">` +
+    msgs.map((m, i) => `<div role="row" style="height:40px"><div dir="auto">${m}</div></div>`).join("") + `</div></main></section></div></body></html>`;
+  for (const url of ["https://www.instagram.com/direct/t/1/", "https://www.instagram.com/direct/inbox/"]) {
+    const { ctx, page } = await load(html, url);
+    await page.waitForTimeout(400);
+    assert.equal(await page.$$eval("[role=row]", (rs) => rs.filter((r) => r.getBoundingClientRect().height === 40).length), 5, url);
+    assert.ok((await h(page, "#thread")) > 600, url);
+    await ctx.close();
+  }
+});
+
+test("a sheet that merely offers 'Turn on notifications' is left alone", async () => {
+  const html = REAL.replace("</body>", '<div role="dialog" id="mute" style="position:fixed;bottom:0;left:0;right:0;height:200px;z-index:5"><button>Mute</button><button>Turn on notifications</button><button>Not now</button></div></body>');
+  const { ctx, page } = await load(html, "https://www.instagram.com/someone/");
+  await page.waitForTimeout(400);
+  assert.equal(await h(page, "#mute"), 200);
+  await ctx.close();
+});
+
+test("+ falls back to Instagram's bottom-bar + when the header has none", async () => {
+  const html = REAL.replace(/<a href="#" role="link" id="plus">[\s\S]*?<\/a>/, "")
+    .replace(/(<a[^>]*href="\/direct\/inbox\/")/, '<a href="#" id="barplus"><svg aria-label="New post"></svg></a>$1');
+  const { ctx, page } = await load(html, "https://www.instagram.com/");
+  await page.waitForTimeout(400);
+  const got = await page.evaluate(() => { let id = null; document.addEventListener("click", (e) => { id = e.target.closest("a").id; e.preventDefault(); }, true); return [window.__instahushAction("create"), id]; });
+  assert.deepEqual(got, ["clicked", "barplus"]);
   await ctx.close();
 });
 
