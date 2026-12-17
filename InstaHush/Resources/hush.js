@@ -123,11 +123,21 @@
   // page structure (posts, main, nav, header, tabs). Instagram wraps the whole page
   // in a <section>, so closest("section") would hide everything.
   var STRUCTURE = "article, main, nav, header, [role='main'], [role='tablist'], [role='navigation']";
+  function isHuge(el) {
+    var view = el.ownerDocument && el.ownerDocument.defaultView;
+    if (!view || !el.getBoundingClientRect) return false;
+    var h = el.getBoundingClientRect().height;
+    return h > 0 && h > (view.innerHeight || 800) * 0.8;
+  }
+
   function suggestedBlockOf(el, stopAt) {
     var cur = el;
     while (cur.parentElement && cur.parentElement !== stopAt) {
       var p = cur.parentElement;
       if (p.matches(STRUCTURE) || p.querySelector(STRUCTURE)) break;
+      // Never hide something most of a screen tall: a suggestions strip is short,
+      // so a block that big is the feed itself (Instagram doesn't always use <article>).
+      if (isHuge(p)) break;
       cur = p;
     }
     return cur;
@@ -384,7 +394,15 @@
 
     if (goHomeIfBlocked()) return;
     ensureStyle();
-    new win.MutationObserver(schedule).observe(doc.documentElement, { childList: true, subtree: true });
+    // MutationObserver callbacks run before the next paint, so scanning right here
+    // means hidden things (e.g. reels in the feed after switching tabs) never flash.
+    // Our own changes (end card, style tag) are made with the observer paused so
+    // they don't trigger another scan.
+    var observer = new win.MutationObserver(function () {
+      observer.disconnect();
+      try { run(); } finally { observer.observe(doc.documentElement, { childList: true, subtree: true }); }
+    });
+    observer.observe(doc.documentElement, { childList: true, subtree: true });
     if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", run);
     else run();
 

@@ -25,6 +25,9 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes: [fetch]
+        NSPhotoLibraryUsageDescription: Choose photos and videos to post or send on Instagram.
+        NSCameraUsageDescription: Take a photo or video to post or send on Instagram.
+        NSMicrophoneUsageDescription: Record sound for videos you post or send on Instagram.
         BGTaskSchedulerPermittedIdentifiers: [com.instahush.app.refresh]
     settings:
       base:

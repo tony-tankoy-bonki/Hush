@@ -12,10 +12,10 @@ struct SettingsView: View {
                     VStack(spacing: 10) {
                         Image("AppIconPreview")
                             .resizable()
-                            .frame(width: 72, height: 72)
-                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .frame(width: 96, height: 96)
+                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                             .overlay(
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                RoundedRectangle(cornerRadius: 22, style: .continuous)
                                     .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
                             )
                             .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
