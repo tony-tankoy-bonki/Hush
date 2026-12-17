@@ -36,7 +36,7 @@ Each line shows the step, then **the expected result**. Mark each one Pass, Fail
 - [ ] Turn hideReels OFF and repeat one path. **The reel plays.**
 
 ## 3b. Things friends send you (from someone who does NOT use InstaHush), all hiding on
-- [ ] Ask a friend to DM you a reel. **It shows in the chat and plays on its own when tapped. Swiping does not lead into the Reels feed.**
+- [ ] Ask a friend to DM you a reel. **It shows in the chat and plays once when tapped, then you are back in the chat. Swiping up also takes you back to the chat, never into the Reels feed.**
 - [ ] A post and a carousel post. **They show and open.**
 - [ ] Someone's story, and a reply to your story. **Both show in the chat and the story opens and plays, even with Hide Stories on.**
 - [ ] Reply to the story and react to the reel from inside the app. **Your reply arrives for your friend in the normal Instagram app.**
