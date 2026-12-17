@@ -24,6 +24,8 @@ struct ContentView: View {
                         .accessibilityHidden(tabs.selected != tab)
                 }
             }
+            // Behind every tab: the app's own background, never white.
+            .background(Color(uiColor: .systemBackground))
             .onAppear { tabs.syncRoots(settings: store.settings) }
             .onChange(of: tabs.opened) { _ in tabs.syncRoots(settings: store.settings) }
             .onChange(of: tabs.state) { _ in tabs.syncRoots(settings: store.settings) }
