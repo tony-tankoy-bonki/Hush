@@ -60,6 +60,7 @@ final class SettingsStore: ObservableObject {
     init() {
         var s = HushSettings.load()
         s.hideReels = true // Reels are always hidden; there is no switch for them.
+        s.limitFeed = false // tony removed "Stop the feed after N posts" (17 Dec).
         settings = s
     }
 }

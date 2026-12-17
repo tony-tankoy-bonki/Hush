@@ -45,12 +45,6 @@ struct SettingsView: View {
 
                 Section {
                     row("Only show people I follow", "person.2", $store.settings.followingFeed)
-                    row("Stop the feed after a while", "hand.raised", $store.settings.limitFeed)
-                    if store.settings.limitFeed {
-                        Stepper(value: $store.settings.feedLimit, in: 5...100, step: 5) {
-                            Label("Stop after \(store.settings.feedLimit) posts", systemImage: "number")
-                        }
-                    }
                 } header: {
                     Text("Feed")
                 } footer: {
