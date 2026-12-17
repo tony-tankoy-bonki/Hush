@@ -73,6 +73,10 @@ jobs:
           xcrun simctl launch booted com.instahush.app --show-alerts-prompt
           sleep 6
           xcrun simctl io booted screenshot screenshots/alerts-prompt.png
+          xcrun simctl terminate booted com.instahush.app
+          xcrun simctl launch booted com.instahush.app --preview-tabs
+          sleep 8
+          xcrun simctl io booted screenshot screenshots/tabs.png
       - name: Package simulator app (for Appetize.io) and Chrome test script
         run: |
           (cd simbuild/Build/Products/Debug-iphonesimulator && zip -qry "$GITHUB_WORKSPACE/Hush-simulator.zip" InstaHush.app)
