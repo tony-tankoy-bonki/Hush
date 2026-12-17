@@ -90,7 +90,7 @@
       ".__ih-empty { position: fixed; left: 0; right: 0; top: 50%; transform: translateY(-50%); z-index: 1;" +
       " display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 40px; text-align: center;" +
       " font: 15px -apple-system, system-ui, sans-serif; color: inherit; pointer-events: none; }\n" +
-      ".__ih-empty svg { margin-bottom: 6px; }\n" +
+      ".__ih-empty svg { width: 72px !important; height: 72px !important; flex: none !important; margin-bottom: 6px; }\n" +
       ".__ih-empty b { font-size: 20px; font-weight: 600; }\n" +
       ".__ih-empty span { opacity: 0.6; line-height: 1.4; max-width: 280px; }\n" +
       ".__ih-empty a { pointer-events: auto; text-decoration: none; }\n" +
