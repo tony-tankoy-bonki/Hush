@@ -36,6 +36,7 @@ struct SettingsView: View {
                 Section {
                     row("Hide Explore", "safari", $store.settings.hideExplore)
                     row("Hide suggested posts", "person.2.badge.plus", $store.settings.hideSuggested)
+                    row("Hide ads", "megaphone", $store.settings.hideAds)
                     row("Hide Stories", "circle.dashed", $store.settings.hideStories)
                 } header: {
                     Text("Hide")

@@ -16,7 +16,8 @@
     limitFeed: false,
     feedLimit: 20,
     hideStories: false,
-    followingFeed: true
+    followingFeed: true,
+    hideAds: true
   };
 
   var SUGGESTED_TEXT = [
@@ -100,6 +101,20 @@
     return false;
   }
 
+  // Ads carry a small "Sponsored" (or "Ad") label under the account name.
+  // GUESS: matches Instagram's current English web labels.
+  var AD_LABELS = ["sponsored", "ad", "paid partnership"];
+  function isSponsored(article) {
+    var spans = article.querySelectorAll("span, a, div");
+    for (var i = 0; i < spans.length; i++) {
+      var el = spans[i];
+      if (el.children.length > 1) continue;
+      var t = (el.textContent || "").trim().toLowerCase();
+      if (AD_LABELS.indexOf(t) !== -1) return true;
+    }
+    return false;
+  }
+
   function hide(el) {
     if (el && el.classList && !el.classList.contains("__ih-hidden")) el.classList.add("__ih-hidden");
   }
@@ -150,6 +165,7 @@
       var a = articles[i];
       var hideIt = false;
       if (s.hideSuggested && hasSuggestedLabel(a)) hideIt = true;
+      if (s.hideAds && isSponsored(a)) hideIt = true;
       if (suggestedStart && (suggestedStart.compareDocumentPosition(a) & 4)) hideIt = true; // 4 = FOLLOWING
       // Feed posts that are Reels link to /reel/ID. Only in the feed: on /reel/ID
       // itself (a reel someone sent you) the article IS the reel you opened.
