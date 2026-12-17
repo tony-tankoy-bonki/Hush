@@ -270,6 +270,60 @@ test("in the app, Instagram's title text isn't rewritten (it upsets Instagram's 
   await ctx.close();
 });
 
+test("tony's phone (17 Dec 18:47): the + menu opens over the caught-up page, right under the Hush bar's +", async () => {
+  const html = REAL.replace("</body>", `<script>
+    document.getElementById("plus").addEventListener("click", (e) => {
+      e.preventDefault();
+      // Like Instagram: a full-screen catcher layer holding a small menu placed under the + link.
+      const r = e.currentTarget.getBoundingClientRect();
+      document.body.insertAdjacentHTML("beforeend", '<div id="layer" style="position:fixed;inset:0;z-index:10"><div id="menu" role="menu" style="position:absolute;width:120px;height:90px;background:#222"><div id="post" role="menuitem">Post</div><div role="menuitem">Story</div></div></div>');
+      const m = document.getElementById("menu");
+      m.style.top = (r.bottom + 2) + "px"; m.style.left = Math.max(8, r.right - 120) + "px";
+    });</script></body>`);
+  const { ctx, page } = await load(html, "https://www.instagram.com/");
+  await page.waitForTimeout(1800);
+  await page.evaluate(() => window.__instahushAction("create"));
+  await page.waitForTimeout(300);
+  assert.notEqual(await page.$("#__ih-empty"), null, "caught-up page stays (no blank screen behind the menu)");
+  const m = await page.$eval("#menu", (e) => { const r = e.getBoundingClientRect(); return { top: r.top, right: r.right }; });
+  assert.ok(m.top <= 6, "menu right under the Hush bar, not 46px down: " + m.top);
+  // The Hush bar's + is centred 116pt from the right; the menu ends near it.
+  assert.ok(Math.abs((375 - m.right) - (116 - 34)) <= 30, "menu under the Hush bar's +: right edge " + m.right);
+  const hit = await page.evaluate(() => { const r = document.getElementById("post").getBoundingClientRect(); return document.elementFromPoint(r.x + 5, r.y + 5).id; });
+  assert.equal(hit, "post", "Post can be tapped");
+  await ctx.close();
+});
+
+test("tony's phone (18:51, suggestions on): the pinned Suggested | More accounts tabs leave no gap under the Hush bar", async () => {
+  const html = REAL.replace('<div role="tablist" id="tabs"', '<div id="stick" style="position:sticky;top:45px;z-index:1"><div role="tablist" id="tabs"')
+    .replace(/(<div role="tablist" id="tabs"[\s\S]*?<\/div>)/, "$1</div>");
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 667 }, colorScheme: "dark" });
+  const page = await ctx.newPage();
+  await page.route("https://www.instagram.com/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: html }));
+  await page.addInitScript(`window.__instahush = { hideSuggested: false }; window.__instahushNative = true;`);
+  await page.addInitScript(SRC);
+  await page.goto("https://www.instagram.com/");
+  await page.waitForTimeout(400);
+  await page.evaluate(() => window.scrollTo(0, 400));
+  await page.waitForTimeout(200);
+  assert.equal(await page.$eval("#stick", (e) => Math.round(e.getBoundingClientRect().top)), 0, "tabs pinned at the top, no gap");
+  await ctx.close();
+});
+
+test("leaving the feed (heart), Instagram's feed header never flashes while the page changes", async () => {
+  const { ctx, page } = await load(REAL, "https://www.instagram.com/");
+  await page.waitForTimeout(400);
+  const seen = await page.evaluate(async () => {
+    history.pushState({}, "", "/notifications/");
+    document.body.appendChild(document.createElement("i")); // a page change, header still there
+    await new Promise((r) => setTimeout(r, 50));
+    const e = document.getElementById("nav");
+    return getComputedStyle(e).opacity;
+  });
+  assert.equal(seen, "0", "header stays hidden until Instagram removes it");
+  await ctx.close();
+});
+
 test("with no + on the page, the action says so (the app then opens the feed and asks again)", async () => {
   const { ctx, page } = await load(BASE.replace(/<a href="\/create\/">[\s\S]*?<\/a>/, ""), "https://www.instagram.com/");
   await page.waitForTimeout(300);

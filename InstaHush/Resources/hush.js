@@ -67,6 +67,11 @@
     return rules;
   }
 
+  // Hush bar: settings, heart and + are 44pt buttons from 6pt off the right
+  // edge, so its + is centred 116pt from the right. Instagram's + (48pt link,
+  // measured on tony's account) is centred 68pt from the right. Both are laid
+  // out from the right, so one shift fits every iPhone width.
+  var PLUS_SHIFT = 48;
   function buildCSS(s) {
     var rules = linkRules(s);
     if (s.hideStories) {
@@ -109,8 +114,14 @@
     // Taken out of the page and made invisible, but not display:none: Instagram
     // only opens its + menu for a control that has a real box on screen. It
     // sits at the top, right under the Hush bar's own +.
+    // It sits just above the screen, nudged left so Instagram's + lines up with
+    // the Hush bar's +: its menu then opens right under the Hush bar's +.
     if (s.nativeTabs) css += "html.__ih-in .__ih-igheader { position: fixed !important; top: 0 !important; left: 0 !important;" +
-      " right: 0 !important; margin: 0 !important; opacity: 0 !important; pointer-events: none !important; z-index: -1 !important; }\n" +
+      " right: 0 !important; margin: 0 !important; opacity: 0 !important; pointer-events: none !important; z-index: -1 !important;" +
+      " transform: translate(-" + PLUS_SHIFT + "px, -100%) !important; }\n" +
+      // Things Instagram pins under its own header (the Suggested | More
+      // accounts tabs) move up to the top, or they leave a gap.
+      "html.__ih-in .__ih-top0 { top: 0 !important; }\n" +
       // Instagram keeps room (margin) under the page for its bottom bar, which the app hides.
       "html.__ih-in .__ih-tabbox + *, html.__ih-in *:has(+ .__ih-tabbox) { margin-bottom: 0 !important; }\n";
     // Bottom tabs: the current one is indigo, colour fades on change.
@@ -198,17 +209,19 @@
     return false;
   }
 
-  // Something of Instagram's open over the page: a dialog, sheet or menu, or a
-  // big layer pinned over the page (e.g. the + flow).
+  // Something big of Instagram's open over the page: a sheet or dialog, or a
+  // pinned layer with a photo or picker (the + flow). A small menu (the +
+  // "Post / Story" menu) doesn't count: it is drawn above the caught-up page
+  // anyway, and stepping aside for it left a blank screen behind the menu.
   function dialogOpen(doc) {
-    var d = doc.querySelectorAll("[role='dialog'], [aria-modal='true'], dialog[open], [role='menu'], [role='listbox']");
+    var view = doc.defaultView;
+    var vw = (view && view.innerWidth) || 0, vh = (view && view.innerHeight) || 0;
+    var d = doc.querySelectorAll("[role='dialog'], [aria-modal='true'], dialog[open]");
     for (var i = 0; i < d.length; i++) {
       if (d[i].closest(".__ih-hidden, #__ih-empty")) continue;
       var r = d[i].getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) return true;
+      if (r.width > 0 && r.height > 0 && (!vw || !vh || r.width * r.height >= vw * vh * 0.2)) return true;
     }
-    var view = doc.defaultView;
-    var vw = (view && view.innerWidth) || 0, vh = (view && view.innerHeight) || 0;
     if (!vw || !vh || !view.getComputedStyle || !doc.body) return false;
     var layers = doc.querySelectorAll("body > *, body > * > *");
     for (var j = 0; j < layers.length; j++) {
@@ -218,7 +231,7 @@
       var pos = view.getComputedStyle(el).position;
       if (pos !== "fixed" && pos !== "absolute") continue;
       var b = el.getBoundingClientRect();
-      if (b.width * b.height > vw * vh * 0.3 && (el.textContent || "").trim().length + el.querySelectorAll("img, video, canvas, input, button").length > 0) return true;
+      if (b.width * b.height > vw * vh * 0.3 && el.querySelector("img, video, canvas, input:not([type='file'])")) return true;
     }
     return false;
   }
@@ -834,7 +847,13 @@
   function markIgHeader(doc, s) {
     var old = doc.querySelectorAll(".__ih-igheader");
     var keep = [];
-    if (s.nativeTabs && isFeedPage(doc)) {
+    if (s.nativeTabs && !isFeedPage(doc)) {
+      // Leaving the feed (e.g. heart): Instagram keeps the feed header for a
+      // moment; keep it hidden so it doesn't flash.
+      for (var q = 0; q < old.length; q++) {
+        if (old[q].isConnected && (old[q].querySelector(CREATE_SEL) || old[q].__ihSpacer)) keep.push(old[q]);
+      }
+    } else if (s.nativeTabs) {
       var row = igHeaderRow(doc);
       if (row) {
         // Take the whole header (title too) and the wrappers holding its
@@ -856,12 +875,39 @@
           if ((sb.textContent || "").trim() || sb.querySelector("a, img, svg, video, button, input, [role]")) continue;
           var h = sb.getBoundingClientRect().height;
           // Once hidden a spacer measures 0: keep the one we already hid.
-          if ((h > 0 && h <= 120) || sb.classList.contains("__ih-igheader")) keep.push(sb);
+          if ((h > 0 && h <= 120) || sb.classList.contains("__ih-igheader")) { sb.__ihSpacer = true; keep.push(sb); }
         }
       }
     }
     for (var o = 0; o < old.length; o++) if (keep.indexOf(old[o]) === -1) old[o].classList.remove("__ih-igheader");
     for (var k = 0; k < keep.length; k++) if (!keep[k].classList.contains("__ih-igheader")) keep[k].classList.add("__ih-igheader");
+    markPinnedUnderHeader(doc, s, keep.length > 0);
+  }
+
+  // Instagram pins some blocks (the Suggested | More accounts tabs) just
+  // under its own header, e.g. sticky with top: 45px. With that header gone
+  // they'd stop 45px down and leave a gap under the Hush bar.
+  function markPinnedUnderHeader(doc, s, headerHidden) {
+    var old = doc.querySelectorAll(".__ih-top0");
+    var keep = [];
+    var view = doc.defaultView;
+    if (headerHidden && view && view.getComputedStyle) {
+      var starts = doc.querySelectorAll("main [role='tablist'], [role='main'] [role='tablist']");
+      for (var i = 0; i < starts.length; i++) {
+        var cur = starts[i];
+        for (var k = 0; k < 5 && cur && !cur.matches("main, [role='main'], body"); k++) {
+          var cs = view.getComputedStyle(cur);
+          if (cs.position === "sticky" || cs.position === "fixed") {
+            var top = cur.classList.contains("__ih-top0") ? cur.__ihTop : parseFloat(cs.top);
+            if (top >= 30 && top <= 70) { cur.__ihTop = top; keep.push(cur); }
+            break;
+          }
+          cur = cur.parentElement;
+        }
+      }
+    }
+    for (var o = 0; o < old.length; o++) if (keep.indexOf(old[o]) === -1) old[o].classList.remove("__ih-top0");
+    for (var n = 0; n < keep.length; n++) if (!keep[n].classList.contains("__ih-top0")) keep[n].classList.add("__ih-top0");
   }
 
   // The Hush bar's + and heart: tap Instagram's own control (so its own flow
