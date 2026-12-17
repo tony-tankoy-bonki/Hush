@@ -41,3 +41,7 @@ No push notifications, and some posting features are missing on the website. Tha
 Project is generated with [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen && xcodegen generate && open InstaHush.xcodeproj`.
 
 Tests: `npm install --no-save jsdom@24 && node --test Tests/js/*.test.js` for the hide rules, and the `InstaHushTests` Xcode target for URL blocking. CI runs both.
+
+## License
+
+© 2026 tony-tankoy-bonki. All rights reserved. The source is public so you can read it, but it is not open source: you may not copy, modify, redistribute or publish it, or build apps from it, without written permission. See [LICENSE](LICENSE).

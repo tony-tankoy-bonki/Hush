@@ -81,7 +81,7 @@ struct SettingsView: View {
                         Label("Reload Instagram", systemImage: "arrow.clockwise")
                     }
                 } footer: {
-                    Text("Free, no account, no tracking. You log in on instagram.com itself and nothing leaves your phone. Web Instagram has no push notifications and limited posting.")
+                    Text("Free, no account, no tracking. You log in on instagram.com itself and nothing leaves your phone. Web Instagram has no push notifications and limited posting.\n\n© 2026 Hush. All rights reserved.")
                 }
             }
             .animation(.default, value: store.settings)
