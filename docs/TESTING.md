@@ -1,9 +1,9 @@
-# InstaHush manual test plan (on device)
+# Hush manual test plan (on device)
 
 Run this after you sideload a build onto a real iPhone. Note the iOS version, the device model, the build hash and the date.
 Defaults under test: hideReels, allowSingleReels, hideExplore, hideSuggested and followingFeed on. limitFeed (20) and hideStories off.
 
-Automated tests: `node --test Tests/js/*.test.js` (needs `npm install --no-save jsdom@24`), `node --test Tests/layout/*.test.js` (real-browser alignment check, needs `playwright` + `npx playwright install webkit`) and the XCTests in `Tests/InstaHushTests` (run by CI on macOS).
+Automated tests: `node --test Tests/js/*.test.js` (needs `npm install --no-save jsdom@24`), `node --test Tests/layout/*.test.js` (real-browser alignment check, needs `playwright` + `npx playwright install webkit`) and the XCTests in `Tests/HushTests` (run by CI on macOS).
 Each line shows the step, then **the expected result**. Mark each one Pass, Fail or N/A.
 
 ## 0. Alignment (check on every screen you visit)
@@ -35,7 +35,7 @@ Each line shows the step, then **the expected result**. Mark each one Pass, Fail
 - [ ] Explore → search (/explore/search/). **Search still works; the Explore grid does not show.**
 - [ ] Turn hideReels OFF and repeat one path. **The reel plays.**
 
-## 3b. Things friends send you (from someone who does NOT use InstaHush), all hiding on
+## 3b. Things friends send you (from someone who does NOT use Hush), all hiding on
 - [ ] Ask a friend to DM you a reel. **It shows in the chat and plays once when tapped, then you are back in the chat. Swiping up also takes you back to the chat, never into the Reels feed.**
 - [ ] A post and a carousel post. **They show and open.**
 - [ ] Someone's story, and a reply to your story. **Both show in the chat and the story opens and plays, even with Hide Stories on.**
@@ -72,16 +72,16 @@ Each line shows the step, then **the expected result**. Mark each one Pass, Fail
 
 ## 9. Regression and sanity
 - [ ] Memory and CPU: scroll the feed for 2 minutes. **No obvious jank or heat** (the MutationObserver stays cheap).
-- [ ] Check the console with Safari Web Inspector on the Mac (if the app is inspectable). **No InstaHush JS errors. Exactly one style#instahush-style.**
+- [ ] Check the console with Safari Web Inspector on the Mac (if the app is inspectable). **No Hush JS errors. Exactly one style#__ih-style.**
 
 ---
 
 # XCUITest outline (needs a Mac with Xcode; does not run on Linux)
 
-Target `InstaHushUITests`. Launch with `app.launchArguments += ["-uitest"]` plus env `IH_SETTINGS_JSON` to set settings. The app should read that and maybe use a test account from `IH_TEST_USER` / `IH_TEST_PASS` in the scheme env (never commit these).
+Target `HushUITests`. Launch with `app.launchArguments += ["-uitest"]` plus env `IH_SETTINGS_JSON` to set settings. The app should read that and maybe use a test account from `IH_TEST_USER` / `IH_TEST_PASS` in the scheme env (never commit these).
 
 ```swift
-final class InstaHushUITests: XCTestCase {
+final class HushUITests: XCTestCase {
     let app = XCUIApplication()
     var web: XCUIElement { app.webViews.firstMatch }
 
@@ -106,4 +106,4 @@ final class InstaHushUITests: XCTestCase {
     func testOfflineShowsFallback()             // needs a network stub or a manual step; assert the offline view label
 }
 ```
-Notes: IG's DOM is obfuscated, so query by accessible text or labels only. These tests run against live instagram.com and will be flaky. Run them nightly, not as a merge gate. Logic you can test without a device lives in the `InstaHushCore` SwiftPM tests.
+Notes: IG's DOM is obfuscated, so query by accessible text or labels only. These tests run against live instagram.com and will be flaky. Run them nightly, not as a merge gate. Logic you can test without a device lives in the `HushCore` SwiftPM tests.

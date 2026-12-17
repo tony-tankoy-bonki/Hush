@@ -1,4 +1,4 @@
-// InstaHush hide rules. Injected at document start into instagram.com.
+// Hush hide rules. Injected at document start into instagram.com.
 // Settings come from window.__instahush (set by the app before this file runs).
 // Live updates: the app calls window.__instahushApply(newSettings).
 //

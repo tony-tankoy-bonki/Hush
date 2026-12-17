@@ -27,6 +27,6 @@ window.__instahush = {
   feedLimit: 20
 };
 HDR
-  cat InstaHush/Resources/hush.js
+  cat Hush/Resources/hush.js
 } > "$OUT"
 echo "wrote $OUT"

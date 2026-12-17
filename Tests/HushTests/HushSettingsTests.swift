@@ -1,9 +1,9 @@
 import XCTest
-@testable import InstaHush
+@testable import Hush
 
 final class HushSettingsTests: XCTestCase {
     private var defaults: UserDefaults!
-    private let suite = "InstaHushTests.HushSettings"
+    private let suite = "HushTests.HushSettings"
 
     override func setUp() {
         super.setUp()

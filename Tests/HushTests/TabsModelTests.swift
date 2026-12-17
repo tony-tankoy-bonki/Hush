@@ -1,5 +1,5 @@
 import XCTest
-@testable import InstaHush
+@testable import Hush
 
 final class TabsModelTests: XCTestCase {
     private let settings = HushSettings()

@@ -1,4 +1,4 @@
-// Things friends send you in DMs (people who don't use InstaHush) must still open,
+// Things friends send you in DMs (people who don't use Hush) must still open,
 // with every hiding option on. Fixtures are hand-built approximations of Instagram
 // mobile web; replace with saved real HTML when possible.
 const test = require("node:test");
@@ -6,10 +6,10 @@ const assert = require("node:assert");
 const path = require("node:path");
 const fs = require("node:fs");
 const { JSDOM } = require("jsdom");
-const hush = require("../../InstaHush/Resources/hush.js");
+const hush = require("../../Hush/Resources/hush.js");
 
 const SRC = fs
-  .readFileSync(path.join(__dirname, "../../InstaHush/Resources/hush.js"), "utf8")
+  .readFileSync(path.join(__dirname, "../../Hush/Resources/hush.js"), "utf8")
   .replace('typeof module !== "undefined" && module.exports', "false");
 
 // Everything that hides something is on. allowSingleReels keeps its default (on).

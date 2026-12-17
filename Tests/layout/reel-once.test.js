@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const pw = require("playwright");
 
-const SRC = fs.readFileSync(path.join(__dirname, "../../InstaHush/Resources/hush.js"), "utf8");
+const SRC = fs.readFileSync(path.join(__dirname, "../../Hush/Resources/hush.js"), "utf8");
 const FIX = (f) => fs.readFileSync(path.join(__dirname, "../js/fixtures", f), "utf8");
 const PAGES = [
   [/\/reel\//, FIX("reel.html")],
