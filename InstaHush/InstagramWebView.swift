@@ -175,7 +175,7 @@ struct InstagramWebView: UIViewRepresentable {
             guard Self.shouldCrossFade(from: lastPath, to: path), cover == nil, !webView.isLoading,
                   let shot = webView.snapshotView(afterScreenUpdates: false) else { return }
             addCover(shot, to: webView)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.uncover(duration: 0.22) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in self?.uncover(duration: 0.16) }
         }
 
         private func addCover(_ shot: UIView, to webView: WKWebView) {
