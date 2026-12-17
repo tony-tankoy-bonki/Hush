@@ -102,10 +102,13 @@
       ".__ih-empty a { text-decoration: none; }\n" +
       ".__ih-btn { margin-top: 14px; background: #5856D6; color: #fff !important; font-weight: 600;" +
       " padding: 11px 28px; border-radius: 10px; }\n" +
-      ".__ih-link { color: #6C6AE6 !important; font-weight: 600; padding: 8px; }\n";
+      // Indigo at >= 4.5:1 on the page background, light and dark.
+      ".__ih-link { color: #5856D6 !important; font-weight: 600; padding: 8px; }\n" +
+      "@media (prefers-color-scheme: dark) { .__ih-link { color: #A5A3F3 !important; } }\n";
     css +=
       ".__ih-endcard { padding: 40px 24px; text-align: center; font: 15px -apple-system, sans-serif;" +
-      " color: #8e8e8e; }\n.__ih-endcard b { display: block; font-size: 18px; color: inherit; margin-bottom: 6px; }\n";
+      " color: #737373; }\n.__ih-endcard b { display: block; font-size: 18px; color: inherit; margin-bottom: 6px; }\n" +
+      "@media (prefers-color-scheme: dark) { .__ih-endcard { color: #A8A8A8; } }\n";
     // The app draws its own tab bar once you're logged in; hide Instagram's.
     // Hide the whole fixed bar (its background and top line too), not just the
     // row of icons, or an empty strip is left above the app's bar.
@@ -124,6 +127,8 @@
       "html.__ih-in .__ih-top0 { top: 0 !important; }\n" +
       "html.__ih-in .__ih-top0[style*='--ih-shift'] { top: 0 !important; margin-top: var(--ih-shift) !important; }\n" +
       "html.__ih-in .__ih-tabspace { padding-top: var(--ih-tabspace) !important; }\n" +
+      // The first post moved up to close a gap Instagram keeps above it.
+      "html.__ih-in .__ih-pull { margin-top: var(--ih-pull) !important; }\n" +
       // Instagram keeps room (margin) under the page for its bottom bar, which the app hides.
       "html.__ih-in .__ih-tabbox + *, html.__ih-in *:has(+ .__ih-tabbox) { margin-bottom: 0 !important; }\n";
     // Bottom tabs: the current one is indigo, colour fades on change.
@@ -671,6 +676,8 @@
     safe(function () { collapseFeedGap(doc, articles); });
     lateHides = false;
     unhideStale(doc, false);
+    // After blocks that fill in again have come back, so it never covers them.
+    safe(function () { pullFirstPostUp(doc, articles); });
     safe(function () { updateEmptyState(doc, s, articles); });
   }
 
@@ -684,6 +691,9 @@
     if (el.nodeType === 3) return /\S/.test(el.nodeValue);
     if (el.nodeType !== 1) return false;
     if (el.classList.contains("__ih-hidden")) return false;
+    // Hidden by our CSS rules (e.g. the stories tray with Hide Stories on).
+    var view = el.ownerDocument && el.ownerDocument.defaultView;
+    if (view && view.getComputedStyle && view.getComputedStyle(el).display === "none") return false;
     if (/^(IMG|VIDEO|CANVAS|SVG|INPUT|BUTTON|TEXTAREA|IFRAME)$/i.test(el.tagName)) return true;
     for (var c = el.firstChild; c; c = c.nextSibling) if (showsSomething(c)) return true;
     return false;
@@ -691,24 +701,109 @@
 
   // On the feed, a block above the first post that is left empty once we hide
   // stories or suggestions (Instagram keeps its height) becomes a big blank gap.
-  function collapseFeedGap(doc, articles) {
-    if (!isFeedPage(doc)) return;
+  function firstPost(doc, articles) {
+    if (!isFeedPage(doc)) return null;
     var main = doc.querySelector("main");
     var first = null;
     for (var i = 0; i < articles.length; i++) if (!articles[i].classList.contains("__ih-hidden")) { first = articles[i]; break; }
-    if (!main || !first || !main.contains(first)) return;
+    if (!main || !first || !main.contains(first)) return null;
+    return { main: main, first: first };
+  }
+
+  function scrollTop(doc) {
+    var view = doc.defaultView || doc.ownerDocument && doc.ownerDocument.defaultView;
+    var se = (doc.ownerDocument || doc).scrollingElement;
+    return (view && view.scrollY) || (se && se.scrollTop) || 0;
+  }
+
+  function collapseFeedGap(doc, articles) {
+    var f = firstPost(doc, articles);
+    if (!f) return;
+    var main = f.main, first = f.first;
+    var atTop = scrollTop(doc) < 40;
+    var emptiedBy = ".__ih-hidden, " + linkRules(curSettings).concat("a[href^='/stories/']").join(", ");
     for (var node = first; node && node !== main; node = node.parentElement) {
       for (var sib = node.previousElementSibling; sib; sib = sib.previousElementSibling) {
         if (sib.id === "__ih-empty" || sib.tagName === "STYLE" || sib.tagName === "SCRIPT") continue;
-        // Only a block emptied by what we hid: never a bare spacer (a recycled
-        // feed keeps one above the first post), and judge it by its contents,
-        // not by our own mark, so a stories tray that fills in later comes back.
-        if (!sib.firstElementChild || !sib.querySelector(".__ih-hidden, " + linkRules(curSettings).concat("a[href^='/stories/']").join(", "))) continue;
+        // At the top of the feed any empty block above the first post (an
+        // emptied or never-filled stories tray, a placeholder Instagram keeps
+        // its height for) collapses. Once you have scrolled, a recycled feed
+        // keeps a bare spacer above the first post: hiding that would make the
+        // feed jump, so then only blocks we already collapsed, or ones emptied
+        // by what we hid, go. Judged by contents, not our own mark, so a tray
+        // that fills in later comes back.
+        if (!atTop && !sib.classList.contains("__ih-hidden") &&
+            (!sib.firstElementChild || !sib.querySelector(emptiedBy))) continue;
         var has = false;
         for (var c = sib.firstChild; c; c = c.nextSibling) if (showsSomething(c)) { has = true; break; }
         if (!has) hide(sib);
       }
     }
+  }
+
+  // Whatever else still holds space above the first post (padding Instagram
+  // keeps for its stories tray or header, a box we can't see into): at the top
+  // of the feed, with nothing visible in that space, move the feed column up
+  // so the post starts right under the Hush bar. Measured only at the top, so
+  // a recycled feed never jumps mid-scroll; anything that later shows up
+  // above the post (a stories tray filling in) undoes it.
+  function pullFirstPostUp(doc, articles) {
+    var f = firstPost(doc, articles);
+    var old = doc.querySelectorAll(".__ih-pull");
+    var col = null;
+    if (f) {
+      col = f.first;
+      while (col.parentElement && col.parentElement !== f.main) col = col.parentElement;
+    }
+    // Off the feed, or a different column: nothing stays pulled.
+    for (var i = 0; i < old.length; i++) if (old[i] !== col) unpull(old[i]);
+    if (!col) return;
+    var first = f.first;
+    var root = (doc.ownerDocument || doc).documentElement;
+    var view = doc.defaultView;
+    if (!root || !root.classList.contains("__ih-in") || !view || typeof doc.elementFromPoint !== "function") {
+      if (col.classList.contains("__ih-pull")) unpull(col);
+      return;
+    }
+    var scrolled = scrollTop(doc);
+    var pulled = col.classList.contains("__ih-pull");
+    // A pinned strip (Suggested for you | More accounts) needs the room above
+    // the post: never pull under it.
+    if (doc.querySelector(".__ih-top0, .__ih-tabspace") || dialogOpen(doc)) {
+      if (pulled) unpull(col);
+      return;
+    }
+    // Once you've scrolled, leave things as they are: measuring mid-scroll
+    // would move the feed under your finger.
+    if (scrolled !== 0) return;
+    var r = first.getBoundingClientRect();
+    var xs = [r.left + 12, (r.left + r.right) / 2, r.right - 12];
+    var clear = function (bottom) {
+      for (var y = 2; y < bottom; y += 12) {
+        for (var k = 0; k < xs.length; k++) {
+          var hit = doc.elementFromPoint(xs[k], y);
+          if (!hit || hit.contains(first) || first.contains(hit) || hit.closest(".__ih-hidden")) continue;
+          if (showsSomething(hit)) return false;
+        }
+      }
+      return true;
+    };
+    if (pulled) {
+      // Still right at the top with nothing over it: keep it.
+      if (Math.abs(r.top) <= 1 && clear(3)) return;
+      unpull(col);
+      r = first.getBoundingClientRect();
+    }
+    var top = r.top;
+    if (top <= 4 || top > view.innerHeight * 0.5 || !clear(top)) return;
+    var margin = parseFloat(view.getComputedStyle(col).marginTop) || 0;
+    col.style.setProperty("--ih-pull", Math.round(margin - top) + "px");
+    col.classList.add("__ih-pull");
+  }
+
+  function unpull(el) {
+    el.classList.remove("__ih-pull");
+    el.style.removeProperty("--ih-pull");
   }
 
 
@@ -890,8 +985,17 @@
         }
       }
     }
-    for (var o = 0; o < old.length; o++) if (keep.indexOf(old[o]) === -1) old[o].classList.remove("__ih-igheader");
-    for (var k = 0; k < keep.length; k++) if (!keep[k].classList.contains("__ih-igheader")) keep[k].classList.add("__ih-igheader");
+    for (var o = 0; o < old.length; o++) {
+      if (keep.indexOf(old[o]) !== -1) continue;
+      old[o].classList.remove("__ih-igheader");
+      // Only take off an aria-hidden we put there ourselves.
+      if (old[o].__ihAria) { old[o].removeAttribute("aria-hidden"); delete old[o].__ihAria; }
+    }
+    for (var k = 0; k < keep.length; k++) {
+      if (!keep[k].classList.contains("__ih-igheader")) keep[k].classList.add("__ih-igheader");
+      // Invisible, so VoiceOver mustn't read it either (the Hush bar has its own + and heart).
+      if (keep[k].getAttribute("aria-hidden") !== "true") { keep[k].setAttribute("aria-hidden", "true"); keep[k].__ihAria = true; }
+    }
     markPinnedUnderHeader(doc, s, keep.length > 0);
   }
 
@@ -913,7 +1017,6 @@
         for (var k = 0; k < 5 && cur && !cur.matches("main, [role='main'], body"); k++) {
           var cs = view.getComputedStyle(cur);
           if (cs.position === "sticky" || cs.position === "fixed") {
-            var top = cur.classList.contains("__ih-top0") ? cur.__ihTop : parseFloat(cs.top);
             // Standalone strips can be fixed or sticky. A shared bar can
             // also change into a standalone strip without replacing its node.
             var shift = 0;
@@ -924,6 +1027,15 @@
               if (off >= 30 && off <= 70) {
                 shift = -Math.round(off);
               }
+            }
+            var top = cur.classList.contains("__ih-top0") ? cur.__ihTop : parseFloat(cs.top);
+            if (!shift && cur.classList.contains("__ih-top0")) {
+              // The cached top can be stale: a bar kept for its shift (top 0)
+              // may since have become a strip pinned under the header. Read
+              // its real top without our rule (class changes aren't observed).
+              cur.classList.remove("__ih-top0");
+              top = parseFloat(view.getComputedStyle(cur).top);
+              cur.classList.add("__ih-top0");
             }
             if (shift || (top >= 30 && top <= 70)) {
               cur.__ihTop = top;
@@ -1089,7 +1201,14 @@
     }
   }
 
+  function onInstagram(win) {
+    var host = String((win.location && win.location.hostname) || "").toLowerCase();
+    return host === "instagram.com" || /\.instagram\.com$/.test(host);
+  }
+
   function install(win) {
+    // Only ever on Instagram (the app's web view can open other sites).
+    if (!onInstagram(win)) return;
     // Injected twice (e.g. a reload race)? Re-apply settings instead of stacking hooks.
     if (typeof win.__instahushApply === "function") {
       win.__instahushApply(win.__instahush);
@@ -1114,7 +1233,12 @@
         styleEl = doc.createElement("style");
         styleEl.id = "__ih-style";
       }
-      styleEl.textContent = buildCSS(s);
+      // Rewriting the same CSS still makes the page restyle: only write changes.
+      var css = buildCSS(s);
+      if (styleEl.__ihCSS !== css) {
+        styleEl.textContent = css;
+        styleEl.__ihCSS = css;
+      }
       if (!styleEl.parentNode) (doc.head || doc.documentElement).appendChild(styleEl);
     }
 
@@ -1162,7 +1286,12 @@
       // In a chat, whatever friends send stays (see fixSharedReelLinks).
       doc.documentElement.classList.toggle("__ih-chat", /^\/direct\//.test(win.location.pathname || ""));
       ensureStyle();
-      if (doc.body) scan(doc, s);
+      if (!doc.body) return;
+      var wasIn = doc.documentElement.classList.contains("__ih-in");
+      scan(doc, s);
+      // Logging in (or out) switches the rules that hide Instagram's header, so
+      // what was measured before (e.g. room under the tabs) is stale: measure again.
+      if (doc.documentElement.classList.contains("__ih-in") !== wasIn) scan(doc, s);
     }
 
     function schedule() {
@@ -1213,7 +1342,16 @@
     // they don't trigger another scan.
     // characterData: Instagram can change "Following" back to "For you" in place.
     var OBSERVE = { childList: true, subtree: true, characterData: true };
-    var observer = new win.MutationObserver(function () {
+    // Typing in a text box (e.g. a chat) changes only the box: no rescan.
+    var EDITABLE = "[contenteditable]:not([contenteditable='false']), textarea, input";
+    function inEditable(n) {
+      var el = n && (n.nodeType === 1 ? n : n.parentElement);
+      return !!(el && el.closest && el.closest(EDITABLE));
+    }
+    var observer = new win.MutationObserver(function (records) {
+      var typing = records.length > 0;
+      for (var r = 0; r < records.length && typing; r++) typing = inEditable(records[r].target);
+      if (typing) return;
       observer.disconnect();
       if (!win.location || !doc.documentElement) return;
       try { run(); } finally { observer.observe(doc.documentElement, OBSERVE); }
@@ -1229,9 +1367,21 @@
       if (!goHomeIfBlocked()) run();
     };
     win.__instahushAction = function (kind) { return runAction(doc, kind); };
+    // The app calls this when you switch away from this tab: nothing keeps
+    // playing (or using battery) out of sight.
+    win.__instahushPause = function () { return pauseMedia(doc); };
   }
 
-  var api = { pageState: pageState, runAction: runAction, EMPTY_DELAY_MS: EMPTY_DELAY_MS, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
+  function pauseMedia(doc) {
+    var media = doc.querySelectorAll("video, audio");
+    var n = 0;
+    for (var i = 0; i < media.length; i++) {
+      if (!media[i].paused) { try { media[i].pause(); n++; } catch (e) {} }
+    }
+    return n;
+  }
+
+  var api = { pageState: pageState, pauseMedia: pauseMedia, runAction: runAction, EMPTY_DELAY_MS: EMPTY_DELAY_MS, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else if (root && root.document) install(root);
 })(typeof window !== "undefined" ? window : this);

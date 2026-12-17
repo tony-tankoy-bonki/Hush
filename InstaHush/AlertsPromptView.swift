@@ -2,13 +2,28 @@ import SwiftUI
 
 /// Our own screen that explains message alerts before iOS shows its permission pop-up.
 /// Shown once, after the user has logged in, so the iOS pop-up appears over this
-/// clean screen instead of over Instagram's busy page.
+/// clean screen instead of over the busy web page.
 struct AlertsPromptView: View {
     @EnvironmentObject var store: SettingsStore
     @Environment(\.dismiss) private var dismiss
     static let shownKey = "alertsPromptShown"
+    /// Brand indigo #5856D6 in light and dark mode, so white text on it keeps a
+    /// 5.6:1 contrast (the lighter dark-mode accent is too pale for white text).
+    private static let indigo = Color(red: 0x58 / 255, green: 0x56 / 255, blue: 0xD6 / 255)
 
     var body: some View {
+        // Scrolls at the largest text sizes; fills the screen otherwise.
+        GeometryReader { geo in
+            ScrollView {
+                content
+                    .frame(maxWidth: .infinity, minHeight: geo.size.height)
+            }
+        }
+        .background(Color(.systemBackground))
+        .onAppear { UserDefaults.standard.set(true, forKey: Self.shownKey) }
+    }
+
+    private var content: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 24)
             ZStack(alignment: .topTrailing) {
@@ -23,7 +38,7 @@ struct AlertsPromptView: View {
                     .foregroundStyle(Color.white)
                     .font(.system(size: 16, weight: .semibold))
                     .frame(width: 34, height: 34)
-                    .background(Color.hush, in: Circle())
+                    .background(Self.indigo, in: Circle())
                     .overlay(Circle().strokeBorder(Color(.systemBackground), lineWidth: 3))
                     .offset(x: 12, y: -12)
             }
@@ -38,6 +53,7 @@ struct AlertsPromptView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 28)
             .padding(.horizontal, 32)
 
@@ -53,20 +69,24 @@ struct AlertsPromptView: View {
                 } label: {
                     Text("Turn on alerts")
                         .font(.headline)
+                        .foregroundStyle(Color.white)
+                        .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity, minHeight: 50)
                 }
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.roundedRectangle(radius: 14))
+                .tint(Self.indigo)
 
-                Button("Not now") { dismiss() }
-                    .font(.body.weight(.medium))
-                    .frame(minHeight: 44)
+                Button("Not now") {
+                    // Declining here turns message alerts off, so no background checks run.
+                    store.settings.messageAlerts = false
+                    dismiss()
+                }
+                .font(.body.weight(.medium))
+                .frame(minHeight: 44)
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 16)
         }
-        .frame(maxWidth: .infinity)
-        .background(Color(.systemBackground))
-        .onAppear { UserDefaults.standard.set(true, forKey: Self.shownKey) }
     }
 }

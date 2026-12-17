@@ -398,3 +398,115 @@ test("the DM inbox (chat links, no <main>) is never hidden", async () => {
   assert.equal(await page.$eval("#page", (e) => e.classList.contains("__ih-tabbar")), false);
   await ctx.close();
 });
+
+for (const position of ["fixed", "sticky"]) test(`a shared fixed bar that becomes a standalone ${position} strip moves to the top at once`, async () => {
+  // Same start as the PC check: one fixed bar with the header row and the tabs.
+  const html = REAL.replace(/<div role="tablist" id="tabs"[\s\S]*?<\/div>/, "").replace('<nav id="nav" style="position:relative;height:45px"><div style="position:relative;height:45px">', '<div id="pin" style="position:fixed;top:0;left:0;right:0;height:88px;z-index:1"><nav id="nav"><div>')
+    .replace('<header id="real" style="position:fixed;top:0;left:0;right:0;height:44px;display:flex;z-index:1">', '<header id="real" style="height:44px;display:flex">')
+    .replace('</div></header></div></nav><main role="main"><div>', '</div></header></div></nav><div role="tablist" id="tabs2" style="position:absolute;top:44px;left:0;right:0;height:44px"><a role="tab" href="#s">Suggested for you</a><a role="tab" href="#m">More accounts</a></div></div><main role="main" style="padding-top:88px"><div>');
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 667 }, colorScheme: "dark" });
+  const page = await ctx.newPage();
+  await page.route("https://www.instagram.com/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: html }));
+  await page.addInitScript(`window.__instahush = { hideSuggested: false }; window.__instahushNative = true;`);
+  await page.addInitScript(SRC);
+  await page.goto("https://www.instagram.com/");
+  await page.waitForTimeout(400);
+  assert.equal(await page.$eval("#tabs2", (e) => Math.round(e.getBoundingClientRect().top)), 0, "shared bar: tabs at the top");
+  // Instagram re-renders: the header row gets its own fixed bar and the old
+  // bar keeps only the tabs, pinned 45px down (under the header). One change,
+  // then nothing else on the page changes.
+  await page.evaluate((pos) => {
+    const pin = document.getElementById("pin"), nav = document.getElementById("nav"), tabs = document.getElementById("tabs2");
+    nav.style.cssText = "position:fixed;top:0;left:0;right:0;height:44px";
+    pin.parentNode.insertBefore(nav, pin);
+    pin.style.position = pos;
+    pin.style.top = "45px";
+    pin.style.height = "44px";
+    tabs.style.top = "0px";
+    const tall = document.createElement("div");
+    tall.style.height = "2000px";
+    document.querySelector("main").appendChild(tall);
+  }, position);
+  await page.waitForTimeout(200);
+  await page.evaluate(() => window.scrollTo(0, 300));
+  await page.waitForTimeout(100);
+  assert.equal(await page.$eval("#pin", (e) => Math.round(e.getBoundingClientRect().top)), 0, "standalone strip pinned at the top, no 45px gap");
+  await ctx.close();
+});
+
+test("Instagram's hidden header row is hidden from VoiceOver too", async () => {
+  const { ctx, page } = await load(BASE, "https://www.instagram.com/");
+  await page.waitForTimeout(400);
+  const marked = await page.evaluate(() => {
+    window.__ihMarked = [...document.querySelectorAll(".__ih-igheader")];
+    return window.__ihMarked.map((e) => e.getAttribute("aria-hidden"));
+  });
+  assert.ok(marked.length > 0, "header row hidden");
+  assert.ok(marked.every((a) => a === "true"), "aria-hidden on every hidden header part: " + marked);
+  const after = await page.evaluate(() => {
+    window.__instahushNative = false;
+    window.__instahushApply({});
+    return [document.querySelectorAll(".__ih-igheader").length, window.__ihMarked.map((e) => e.getAttribute("aria-hidden"))];
+  });
+  assert.equal(after[0], 0, "header row shown again outside the app");
+  assert.ok(after[1].every((a) => a === null), "aria-hidden taken off again: " + after[1]);
+  await ctx.close();
+});
+
+test("Instagram's own aria-hidden on a header part is left alone", async () => {
+  const html = BASE.replace('<div class="hdr" id="hdr">', '<div class="hdr" id="hdr" aria-hidden="true">');
+  const { ctx, page } = await load(html, "https://www.instagram.com/");
+  await page.waitForTimeout(400);
+  assert.ok(await page.$eval("#hdr", (e) => !!e.closest(".__ih-igheader")));
+  await page.evaluate(() => { window.__instahushNative = false; window.__instahushApply({}); });
+  assert.equal(await page.$eval("#hdr", (e) => e.getAttribute("aria-hidden")), "true");
+  await ctx.close();
+});
+
+function contrast(a, b) {
+  const lum = (c) => {
+    const [r, g, bl] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+// Text colour (with the element's opacity) and the colour behind it, as RGB.
+const colours = (page, sel) => page.$eval(sel, (e) => {
+  const rgb = (s) => { const m = s.match(/[\d.]+/g).map(Number); return { c: m.slice(0, 3), a: m.length > 3 ? m[3] : 1 }; };
+  let bg = null;
+  for (let x = e; x && !bg; x = x.parentElement) { const b = rgb(getComputedStyle(x).backgroundColor); if (b.a > 0) bg = b.c; }
+  bg = bg || [255, 255, 255];
+  let op = 1;
+  for (let x = e; x; x = x.parentElement) op *= Number(getComputedStyle(x).opacity);
+  const fg = rgb(getComputedStyle(e).color);
+  const a = fg.a * op;
+  return { fg: fg.c.map((v, i) => Math.round(v * a + bg[i] * (1 - a))), bg };
+});
+
+for (const scheme of ["light", "dark"]) test(`caught-up text meets 4.5:1 contrast (${scheme})`, async () => {
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 667 }, colorScheme: scheme });
+  const page = await ctx.newPage();
+  let body = BASE;
+  await page.route("https://www.instagram.com/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body }));
+  await page.addInitScript(`window.__instahush = {}; window.__instahushNative = false;`);
+  await page.addInitScript(SRC);
+  await page.goto("https://www.instagram.com/");
+  await page.waitForSelector("#__ih-empty", { timeout: 4000 });
+  for (const sel of ["#__ih-empty .__ih-link", "#__ih-empty span", "#__ih-empty b", "#__ih-empty .__ih-btn"]) {
+    const { fg, bg } = await colours(page, sel);
+    const r = contrast(fg, bg);
+    assert.ok(r >= 4.5, `${sel} ${fg} on ${bg}: ${r.toFixed(2)}`);
+  }
+  body = BASE.replace(/<div id="list">[\s\S]*?<\/div>\s*<\/div>\s*<\/main>/,
+    '<div id="list">' + [1, 2, 3].map((i) => `<article><img alt="" style="width:300px;height:300px"><span>post ${i}</span></article>`).join("") + "</div></div></main>");
+  await page.addInitScript(`window.__instahush = { limitFeed: true, feedLimit: 1 };`);
+  await page.goto("https://www.instagram.com/?feed");
+  await page.waitForSelector("#__ih-endcard", { timeout: 4000 });
+  for (const sel of ["#__ih-endcard", "#__ih-endcard b"]) {
+    const { fg, bg } = await colours(page, sel);
+    const r = contrast(fg, bg);
+    assert.ok(r >= 4.5, `${sel} ${fg} on ${bg}: ${r.toFixed(2)}`);
+  }
+  await ctx.close();
+});

@@ -27,13 +27,15 @@ struct InstaHushApp: App {
                 case .active:
                     MessageAlerts.shared.clearBadge()
                 case .background:
-                    if enabled { MessageAlerts.shared.scheduleRefresh() }
+                    Task { await MessageAlerts.shared.scheduleRefreshIfAllowed(enabled: enabled) }
                 default: break
                 }
             }
             .backgroundTask(.appRefresh(MessageAlerts.refreshTaskID)) {
-                MessageAlerts.shared.scheduleRefresh() // keep the chain going
-                await MessageAlerts.shared.check(enabled: HushSettings.load().messageAlerts)
+                // Keep the chain going only while alerts are on and permitted.
+                let enabled = HushSettings.load().messageAlerts
+                await MessageAlerts.shared.scheduleRefreshIfAllowed(enabled: enabled)
+                await MessageAlerts.shared.check(enabled: enabled)
             }
     }
 }

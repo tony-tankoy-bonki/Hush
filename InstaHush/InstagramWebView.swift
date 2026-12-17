@@ -56,6 +56,11 @@ struct InstagramWebView: UIViewRepresentable {
     let controller: WebController
     let settings: HushSettings
     var startURL: URL? = nil
+    /// False for tabs in the background. The view stays in the window (only
+    /// see-through), never isHidden: WebKit drops a hidden view's drawing and
+    /// shows a blank frame when it comes back, a flash on every tab switch.
+    /// Background tabs pause their videos instead (hush.js).
+    var isActive: Bool = true
     var onState: ((PageState) -> Void)? = nil
 
     static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1"
@@ -72,6 +77,12 @@ struct InstagramWebView: UIViewRepresentable {
         context.coordinator.installScripts(settings: settings)
 
         let webView = WKWebView(frame: .zero, configuration: config)
+        // No white flash: until Instagram draws its page (a new tab, a reload,
+        // a page change) the app's own background shows through, black in dark
+        // mode, instead of WebKit's default white.
+        webView.isOpaque = false
+        webView.backgroundColor = .systemBackground
+        webView.scrollView.backgroundColor = .systemBackground
         // Stable mobile Safari identity, so Instagram serves the normal mobile site.
         webView.customUserAgent = Self.userAgent
         webView.allowsBackForwardNavigationGestures = true
@@ -92,7 +103,10 @@ struct InstagramWebView: UIViewRepresentable {
         webView.addGestureRecognizer(edge)
         context.coordinator.controller = controller
         #if DEBUG
-        // CI installs the synthetic page only in its simulator build.
+        // Debug builds only: under unit tests, or with --offline-preview, load a
+        // local placeholder instead of the live site, so nothing goes online.
+        // Release builds never take this path. foryou.html is used only if it
+        // has been added to the app bundle; otherwise the page is empty.
         if ProcessInfo.processInfo.arguments.contains("--offline-preview") ||
             ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
             let fixture = Bundle.main.url(forResource: "foryou", withExtension: "html")
@@ -106,11 +120,19 @@ struct InstagramWebView: UIViewRepresentable {
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
+        if context.coordinator.wasActive != isActive {
+            context.coordinator.wasActive = isActive
+            // A tab in the background plays nothing (and can't start again
+            // until you come back to it).
+            if !isActive { webView.evaluateJavaScript("window.__instahushPause && window.__instahushPause()") }
+            webView.setAllMediaPlaybackSuspended(!isActive)
+        }
         context.coordinator.apply(settings, to: webView)
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, UIGestureRecognizerDelegate {
         weak var controller: WebController?
+        var wasActive = true
 
         @objc func edgeSwiped(_ g: UIScreenEdgePanGestureRecognizer) {
             guard g.state == .ended, let wv = g.view as? WKWebView, !wv.canGoBack,
@@ -172,10 +194,12 @@ struct InstagramWebView: UIViewRepresentable {
 
         func installScripts(settings: HushSettings) {
             contentController.removeAllUserScripts()
-            // CI screenshots (--preview-tabs) show the logged-in look without logging in.
-            let preview = ProcessInfo.processInfo.arguments.contains("--preview-tabs") ? " window.__instahushPreview = true;" : ""
-            var prelude = "window.__instahush = \(settings.json); window.__instahushNative = true;" + preview
+            var prelude = "window.__instahush = \(settings.json); window.__instahushNative = true;"
             #if DEBUG
+            // Debug builds only: --preview-tabs shows the logged-in look without logging in.
+            if ProcessInfo.processInfo.arguments.contains("--preview-tabs") {
+                prelude += " window.__instahushPreview = true;"
+            }
             if ProcessInfo.processInfo.arguments.contains("--preview-suggestions") {
                 prelude += " window.__instahush.hideSuggested = false;"
             }

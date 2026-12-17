@@ -17,12 +17,15 @@ struct ContentView: View {
                 ForEach(tabs.opened) { tab in
                     InstagramWebView(controller: tabs.controller(tab), settings: store.settings,
                                      startURL: tabs.startURL(tab, settings: store.settings),
+                                     isActive: tabs.selected == tab,
                                      onState: tabs.update)
                         .opacity(tabs.selected == tab ? 1 : 0)
                         .allowsHitTesting(tabs.selected == tab)
                         .accessibilityHidden(tabs.selected != tab)
                 }
             }
+            // Behind every tab: the app's own background, never white.
+            .background(Color(uiColor: .systemBackground))
             .onAppear { tabs.syncRoots(settings: store.settings) }
             .onChange(of: tabs.opened) { _ in tabs.syncRoots(settings: store.settings) }
             .onChange(of: tabs.state) { _ in tabs.syncRoots(settings: store.settings) }
@@ -33,10 +36,12 @@ struct ContentView: View {
         }
         .ignoresSafeArea(.container, edges: tabs.showBar ? [] : .bottom)
             .onAppear {
-                // Used by CI to screenshot these screens.
+                #if DEBUG
+                // Debug builds only: open these screens directly for screenshots.
                 let args = ProcessInfo.processInfo.arguments
                 if args.contains("--show-settings") { showSettings = true }
                 if args.contains("--show-alerts-prompt") { showAlertsPrompt = true }
+                #endif
             }
             .onReceive(NotificationCenter.default.publisher(for: .hushPageLoaded)) { _ in maybeAskForAlerts() }
             .onChange(of: phase) { p in if p == .active { maybeAskForAlerts() } }

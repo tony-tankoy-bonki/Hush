@@ -143,10 +143,32 @@ test("empty space left above the first post is collapsed, real content stays", a
   await tick();
   const $ = (id) => w.document.getElementById(id);
   assert.ok(hidden($("tray")), "stories tray left empty by hiding collapses");
-  assert.ok(!hidden($("spacer")), "a bare spacer (recycled feed) is never collapsed, or the feed would jump");
+  assert.ok(hidden($("spacer")), "at the top of the feed an empty block above the first post collapses (IMG_0480 gap)");
   assert.ok(!hidden($("spinner")), "something visible stays");
   assert.ok(!hidden($("p1")));
   assert.ok(!hidden($("after")), "nothing after the first post is touched");
+});
+
+test("once scrolled, a bare spacer (recycled feed) is never collapsed, or the feed would jump", async () => {
+  const w = page(`<main><div id="list"><article id="p5"><span>friend</span></article></div></main>`, {});
+  await tick();
+  Object.defineProperty(w, "scrollY", { configurable: true, get: () => 3100 });
+  const sp = w.document.createElement("div");
+  sp.id = "spacer";
+  w.document.getElementById("list").prepend(sp);
+  await tick();
+  assert.ok(!hidden(sp));
+});
+
+test("pauseMedia stops playing videos when the app leaves a tab", () => {
+  const dom = new JSDOM(`<video id="a"></video><video id="b"></video><audio id="c"></audio>`);
+  let paused = 0;
+  for (const el of dom.window.document.querySelectorAll("video, audio")) {
+    Object.defineProperty(el, "paused", { configurable: true, value: el.id === "b" });
+    el.pause = () => { paused++; };
+  }
+  assert.equal(hush.pauseMedia(dom.window.document), 2);
+  assert.equal(paused, 2, "only the ones playing");
 });
 
 test("a stories tray that starts empty and fills in later is shown (Hide Stories off)", async () => {
@@ -306,4 +328,52 @@ test("fresh logged-in load: the whole app root is never taken for the tab bar (b
     assert.ok(!el.classList.contains("__ih-tabbar") && !el.classList.contains("__ih-tabbox"), id + " not taken as the tab bar");
   }
   assert.ok(!w.document.querySelector("main").closest(".__ih-tabbar, .__ih-tabbox, .__ih-hidden"), "page content never inside a hidden bar");
+});
+
+test("only runs on instagram.com and its subdomains", () => {
+  for (const url of ["https://example.com/", "https://notinstagram.com/", "https://instagram.com.evil.example/", "https://www.facebook.com/"]) {
+    const w = page("<main><article id='s'><span>Suggested for you</span></article></main>", {}, url);
+    assert.equal(w.document.getElementById("__ih-style"), null, url + ": no style");
+    assert.equal(typeof w.__instahushApply, "undefined", url + ": no hooks");
+  }
+  for (const url of ["https://instagram.com/", "https://www.instagram.com/", "https://help.instagram.com/"]) {
+    const w = page("<main></main>", {}, url);
+    assert.ok(w.document.getElementById("__ih-style"), url + ": style injected");
+    assert.equal(typeof w.__instahushApply, "function", url);
+  }
+});
+
+test("the style tag is only rewritten when the CSS changes", async () => {
+  const w = page("<main><article><span>post</span></article></main>", {});
+  await tick();
+  const style = w.document.getElementById("__ih-style");
+  const records = [];
+  new w.MutationObserver((m) => records.push(...m)).observe(style, { childList: true, characterData: true, subtree: true });
+  w.document.querySelector("main").appendChild(w.document.createElement("div"));
+  await tick();
+  w.__instahushApply({});
+  await tick();
+  assert.equal(records.length, 0, "unchanged CSS is not written again");
+  w.__instahushApply({ hideStories: true });
+  await tick();
+  assert.ok(records.length > 0, "changed CSS is written");
+  assert.match(style.textContent, /a\[href\^="\/stories\/"\]/);
+});
+
+test("typing in a text box doesn't rescan the page", async () => {
+  const w = page(`<main><div contenteditable="true" id="ed"><p>hi</p></div><textarea id="ta"></textarea><input id="in"></main>`, {});
+  await tick();
+  const d = w.document;
+  let calls = 0;
+  const orig = d.querySelectorAll;
+  d.querySelectorAll = function () { calls++; return orig.apply(this, arguments); };
+  d.querySelector("#ed p").firstChild.data = "hello"; // characterData inside the editor
+  const p = d.createElement("p"); p.textContent = "second line";
+  d.getElementById("ed").appendChild(p); // childList inside the editor
+  d.getElementById("ta").textContent = "draft";
+  await tick();
+  assert.equal(calls, 0, "no scan while typing");
+  d.querySelector("main").appendChild(d.createElement("div"));
+  await tick();
+  assert.ok(calls > 0, "other page changes still scan");
 });
