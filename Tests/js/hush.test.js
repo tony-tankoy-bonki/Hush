@@ -97,3 +97,14 @@ test("single reel plays once and swiping to the next goes back", async () => {
   v.dispatchEvent(new w.Event("ended"));
   assert.equal(backs, 2);
 });
+
+test("sponsored posts are hidden, and shown again when Hide ads is off", async () => {
+  const w = page(`<main><article id="ad"><header><span>brand</span><span>Sponsored</span></header></article>
+    <article id="ok"><span>friend</span><span>Adventure time</span></article></main>`, {});
+  await tick();
+  const $ = (id) => w.document.getElementById(id);
+  assert.ok(hidden($("ad")));
+  assert.ok(!hidden($("ok")));
+  w.__instahushApply({ hideAds: false });
+  assert.ok(!hidden($("ad")));
+});

@@ -67,7 +67,7 @@ final class HushSettingsTests: XCTestCase {
     func testJSONHasEveryKeyHushJSReads() throws {
         let obj = try JSONSerialization.jsonObject(with: Data(HushSettings().json.utf8)) as! [String: Any]
         for key in ["hideReels", "allowSingleReels", "hideExplore", "hideSuggested",
-                    "limitFeed", "feedLimit", "hideStories", "followingFeed"] {
+                    "limitFeed", "feedLimit", "hideStories", "followingFeed", "hideAds"] {
             XCTAssertNotNil(obj[key], key)
         }
     }

@@ -14,6 +14,7 @@ Not affiliated with Instagram or Meta.
 | Play reels friends send me (one video, no swiping to the next) | On |
 | Hide Explore (search still works) | On |
 | Hide suggested posts and accounts | On |
+| Hide ads (sponsored posts) | On |
 | Hide Stories | Off |
 | Open on Following, newest first | On |
 | Stop the feed after N posts | Off (20 posts when on) |
