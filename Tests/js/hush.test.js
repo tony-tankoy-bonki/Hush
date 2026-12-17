@@ -162,3 +162,18 @@ test("the tab for the current page is marked active", async () => {
   assert.ok(!$("home").classList.contains("__ih-active"));
   assert.match(hush.buildCSS(hush.DEFAULTS), /__ih-active svg \{ color: #5856D6/);
 });
+
+test("empty space left above the first post is collapsed, real content stays", async () => {
+  const w = page(`<main><div id="wrap">
+      <div id="tray"><div style="height:200px"></div></div>
+      <div id="sugg"><span>Suggested for you</span><a href="/x/">x</a></div>
+      <div id="spinner"><svg></svg></div>
+      <div id="posts"><article id="p1"><span>friend</span></article><div id="after"></div></article></div>
+    </div></main>`, {});
+  await tick();
+  const $ = (id) => w.document.getElementById(id);
+  assert.ok(hidden($("tray")), "empty block above the first post collapses");
+  assert.ok(!hidden($("spinner")), "something visible stays");
+  assert.ok(!hidden($("p1")));
+  assert.ok(!hidden($("after")), "nothing after the first post is touched");
+});

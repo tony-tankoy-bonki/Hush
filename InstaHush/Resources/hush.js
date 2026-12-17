@@ -310,7 +310,35 @@
     markActiveTab(doc);
     updateEndCard(doc, s, limitHit, articles);
     relabelFeedHeader(doc, s);
+    collapseFeedGap(doc, articles);
     updateEmptyState(doc, s, articles);
+  }
+
+  // True if el shows anything: visible text, a picture, video or control.
+  // Things we hid don't count.
+  function showsSomething(el) {
+    if (el.nodeType === 3) return /\S/.test(el.nodeValue);
+    if (el.nodeType !== 1) return false;
+    if (el.classList.contains("__ih-hidden")) return false;
+    if (/^(IMG|VIDEO|CANVAS|SVG|INPUT|BUTTON|TEXTAREA|IFRAME)$/i.test(el.tagName)) return true;
+    for (var c = el.firstChild; c; c = c.nextSibling) if (showsSomething(c)) return true;
+    return false;
+  }
+
+  // On the feed, a block above the first post that is left empty once we hide
+  // stories or suggestions (Instagram keeps its height) becomes a big blank gap.
+  function collapseFeedGap(doc, articles) {
+    if (!isFeedPage(doc)) return;
+    var main = doc.querySelector("main");
+    var first = null;
+    for (var i = 0; i < articles.length; i++) if (!articles[i].classList.contains("__ih-hidden")) { first = articles[i]; break; }
+    if (!main || !first || !main.contains(first)) return;
+    for (var node = first; node && node !== main; node = node.parentElement) {
+      for (var sib = node.previousElementSibling; sib; sib = sib.previousElementSibling) {
+        if (sib.id === "__ih-empty" || sib.tagName === "STYLE" || sib.tagName === "SCRIPT") continue;
+        if (!showsSomething(sib)) hide(sib);
+      }
+    }
   }
 
 
