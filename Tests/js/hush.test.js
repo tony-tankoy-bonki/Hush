@@ -307,3 +307,51 @@ test("fresh logged-in load: the whole app root is never taken for the tab bar (b
   }
   assert.ok(!w.document.querySelector("main").closest(".__ih-tabbar, .__ih-tabbox, .__ih-hidden"), "page content never inside a hidden bar");
 });
+
+test("only runs on instagram.com and its subdomains", () => {
+  for (const url of ["https://example.com/", "https://notinstagram.com/", "https://instagram.com.evil.example/", "https://www.facebook.com/"]) {
+    const w = page("<main><article id='s'><span>Suggested for you</span></article></main>", {}, url);
+    assert.equal(w.document.getElementById("__ih-style"), null, url + ": no style");
+    assert.equal(typeof w.__instahushApply, "undefined", url + ": no hooks");
+  }
+  for (const url of ["https://instagram.com/", "https://www.instagram.com/", "https://help.instagram.com/"]) {
+    const w = page("<main></main>", {}, url);
+    assert.ok(w.document.getElementById("__ih-style"), url + ": style injected");
+    assert.equal(typeof w.__instahushApply, "function", url);
+  }
+});
+
+test("the style tag is only rewritten when the CSS changes", async () => {
+  const w = page("<main><article><span>post</span></article></main>", {});
+  await tick();
+  const style = w.document.getElementById("__ih-style");
+  const records = [];
+  new w.MutationObserver((m) => records.push(...m)).observe(style, { childList: true, characterData: true, subtree: true });
+  w.document.querySelector("main").appendChild(w.document.createElement("div"));
+  await tick();
+  w.__instahushApply({});
+  await tick();
+  assert.equal(records.length, 0, "unchanged CSS is not written again");
+  w.__instahushApply({ hideStories: true });
+  await tick();
+  assert.ok(records.length > 0, "changed CSS is written");
+  assert.match(style.textContent, /a\[href\^="\/stories\/"\]/);
+});
+
+test("typing in a text box doesn't rescan the page", async () => {
+  const w = page(`<main><div contenteditable="true" id="ed"><p>hi</p></div><textarea id="ta"></textarea><input id="in"></main>`, {});
+  await tick();
+  const d = w.document;
+  let calls = 0;
+  const orig = d.querySelectorAll;
+  d.querySelectorAll = function () { calls++; return orig.apply(this, arguments); };
+  d.querySelector("#ed p").firstChild.data = "hello"; // characterData inside the editor
+  const p = d.createElement("p"); p.textContent = "second line";
+  d.getElementById("ed").appendChild(p); // childList inside the editor
+  d.getElementById("ta").textContent = "draft";
+  await tick();
+  assert.equal(calls, 0, "no scan while typing");
+  d.querySelector("main").appendChild(d.createElement("div"));
+  await tick();
+  assert.ok(calls > 0, "other page changes still scan");
+});

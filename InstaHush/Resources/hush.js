@@ -102,10 +102,13 @@
       ".__ih-empty a { text-decoration: none; }\n" +
       ".__ih-btn { margin-top: 14px; background: #5856D6; color: #fff !important; font-weight: 600;" +
       " padding: 11px 28px; border-radius: 10px; }\n" +
-      ".__ih-link { color: #6C6AE6 !important; font-weight: 600; padding: 8px; }\n";
+      // Indigo at >= 4.5:1 on the page background, light and dark.
+      ".__ih-link { color: #5856D6 !important; font-weight: 600; padding: 8px; }\n" +
+      "@media (prefers-color-scheme: dark) { .__ih-link { color: #A5A3F3 !important; } }\n";
     css +=
       ".__ih-endcard { padding: 40px 24px; text-align: center; font: 15px -apple-system, sans-serif;" +
-      " color: #8e8e8e; }\n.__ih-endcard b { display: block; font-size: 18px; color: inherit; margin-bottom: 6px; }\n";
+      " color: #737373; }\n.__ih-endcard b { display: block; font-size: 18px; color: inherit; margin-bottom: 6px; }\n" +
+      "@media (prefers-color-scheme: dark) { .__ih-endcard { color: #A8A8A8; } }\n";
     // The app draws its own tab bar once you're logged in; hide Instagram's.
     // Hide the whole fixed bar (its background and top line too), not just the
     // row of icons, or an empty strip is left above the app's bar.
@@ -890,8 +893,17 @@
         }
       }
     }
-    for (var o = 0; o < old.length; o++) if (keep.indexOf(old[o]) === -1) old[o].classList.remove("__ih-igheader");
-    for (var k = 0; k < keep.length; k++) if (!keep[k].classList.contains("__ih-igheader")) keep[k].classList.add("__ih-igheader");
+    for (var o = 0; o < old.length; o++) {
+      if (keep.indexOf(old[o]) !== -1) continue;
+      old[o].classList.remove("__ih-igheader");
+      // Only take off an aria-hidden we put there ourselves.
+      if (old[o].__ihAria) { old[o].removeAttribute("aria-hidden"); delete old[o].__ihAria; }
+    }
+    for (var k = 0; k < keep.length; k++) {
+      if (!keep[k].classList.contains("__ih-igheader")) keep[k].classList.add("__ih-igheader");
+      // Invisible, so VoiceOver mustn't read it either (the Hush bar has its own + and heart).
+      if (keep[k].getAttribute("aria-hidden") !== "true") { keep[k].setAttribute("aria-hidden", "true"); keep[k].__ihAria = true; }
+    }
     markPinnedUnderHeader(doc, s, keep.length > 0);
   }
 
@@ -913,7 +925,6 @@
         for (var k = 0; k < 5 && cur && !cur.matches("main, [role='main'], body"); k++) {
           var cs = view.getComputedStyle(cur);
           if (cs.position === "sticky" || cs.position === "fixed") {
-            var top = cur.classList.contains("__ih-top0") ? cur.__ihTop : parseFloat(cs.top);
             // Standalone strips can be fixed or sticky. A shared bar can
             // also change into a standalone strip without replacing its node.
             var shift = 0;
@@ -924,6 +935,15 @@
               if (off >= 30 && off <= 70) {
                 shift = -Math.round(off);
               }
+            }
+            var top = cur.classList.contains("__ih-top0") ? cur.__ihTop : parseFloat(cs.top);
+            if (!shift && cur.classList.contains("__ih-top0")) {
+              // The cached top can be stale: a bar kept for its shift (top 0)
+              // may since have become a strip pinned under the header. Read
+              // its real top without our rule (class changes aren't observed).
+              cur.classList.remove("__ih-top0");
+              top = parseFloat(view.getComputedStyle(cur).top);
+              cur.classList.add("__ih-top0");
             }
             if (shift || (top >= 30 && top <= 70)) {
               cur.__ihTop = top;
@@ -1089,7 +1109,14 @@
     }
   }
 
+  function onInstagram(win) {
+    var host = String((win.location && win.location.hostname) || "").toLowerCase();
+    return host === "instagram.com" || /\.instagram\.com$/.test(host);
+  }
+
   function install(win) {
+    // Only ever on Instagram (the app's web view can open other sites).
+    if (!onInstagram(win)) return;
     // Injected twice (e.g. a reload race)? Re-apply settings instead of stacking hooks.
     if (typeof win.__instahushApply === "function") {
       win.__instahushApply(win.__instahush);
@@ -1114,7 +1141,12 @@
         styleEl = doc.createElement("style");
         styleEl.id = "__ih-style";
       }
-      styleEl.textContent = buildCSS(s);
+      // Rewriting the same CSS still makes the page restyle: only write changes.
+      var css = buildCSS(s);
+      if (styleEl.__ihCSS !== css) {
+        styleEl.textContent = css;
+        styleEl.__ihCSS = css;
+      }
       if (!styleEl.parentNode) (doc.head || doc.documentElement).appendChild(styleEl);
     }
 
@@ -1162,7 +1194,12 @@
       // In a chat, whatever friends send stays (see fixSharedReelLinks).
       doc.documentElement.classList.toggle("__ih-chat", /^\/direct\//.test(win.location.pathname || ""));
       ensureStyle();
-      if (doc.body) scan(doc, s);
+      if (!doc.body) return;
+      var wasIn = doc.documentElement.classList.contains("__ih-in");
+      scan(doc, s);
+      // Logging in (or out) switches the rules that hide Instagram's header, so
+      // what was measured before (e.g. room under the tabs) is stale: measure again.
+      if (doc.documentElement.classList.contains("__ih-in") !== wasIn) scan(doc, s);
     }
 
     function schedule() {
@@ -1213,7 +1250,16 @@
     // they don't trigger another scan.
     // characterData: Instagram can change "Following" back to "For you" in place.
     var OBSERVE = { childList: true, subtree: true, characterData: true };
-    var observer = new win.MutationObserver(function () {
+    // Typing in a text box (e.g. a chat) changes only the box: no rescan.
+    var EDITABLE = "[contenteditable]:not([contenteditable='false']), textarea, input";
+    function inEditable(n) {
+      var el = n && (n.nodeType === 1 ? n : n.parentElement);
+      return !!(el && el.closest && el.closest(EDITABLE));
+    }
+    var observer = new win.MutationObserver(function (records) {
+      var typing = records.length > 0;
+      for (var r = 0; r < records.length && typing; r++) typing = inEditable(records[r].target);
+      if (typing) return;
       observer.disconnect();
       if (!win.location || !doc.documentElement) return;
       try { run(); } finally { observer.observe(doc.documentElement, OBSERVE); }
