@@ -676,6 +676,8 @@
     safe(function () { collapseFeedGap(doc, articles); });
     lateHides = false;
     unhideStale(doc, false);
+    // After blocks that fill in again have come back, so it never covers them.
+    safe(function () { pullFirstPostUp(doc, articles); });
     safe(function () { updateEmptyState(doc, s, articles); });
   }
 
@@ -699,15 +701,26 @@
 
   // On the feed, a block above the first post that is left empty once we hide
   // stories or suggestions (Instagram keeps its height) becomes a big blank gap.
-  function collapseFeedGap(doc, articles) {
-    if (!isFeedPage(doc)) return;
+  function firstPost(doc, articles) {
+    if (!isFeedPage(doc)) return null;
     var main = doc.querySelector("main");
     var first = null;
     for (var i = 0; i < articles.length; i++) if (!articles[i].classList.contains("__ih-hidden")) { first = articles[i]; break; }
-    if (!main || !first || !main.contains(first)) return;
+    if (!main || !first || !main.contains(first)) return null;
+    return { main: main, first: first };
+  }
+
+  function scrollTop(doc) {
     var view = doc.defaultView || doc.ownerDocument && doc.ownerDocument.defaultView;
     var se = (doc.ownerDocument || doc).scrollingElement;
-    var atTop = ((view && view.scrollY) || (se && se.scrollTop) || 0) < 40;
+    return (view && view.scrollY) || (se && se.scrollTop) || 0;
+  }
+
+  function collapseFeedGap(doc, articles) {
+    var f = firstPost(doc, articles);
+    if (!f) return;
+    var main = f.main, first = f.first;
+    var atTop = scrollTop(doc) < 40;
     var emptiedBy = ".__ih-hidden, " + linkRules(curSettings).concat("a[href^='/stories/']").join(", ");
     for (var node = first; node && node !== main; node = node.parentElement) {
       for (var sib = node.previousElementSibling; sib; sib = sib.previousElementSibling) {
@@ -726,7 +739,6 @@
         if (!has) hide(sib);
       }
     }
-    pullFirstPostUp(doc, main, first, atTop);
   }
 
   // Whatever else still holds space above the first post (padding Instagram
@@ -735,31 +747,55 @@
   // so the post starts right under the Hush bar. Measured only at the top, so
   // a recycled feed never jumps mid-scroll; anything that later shows up
   // above the post (a stories tray filling in) undoes it.
-  function pullFirstPostUp(doc, main, first, atTop) {
-    var col = first;
-    while (col.parentElement && col.parentElement !== main) col = col.parentElement;
+  function pullFirstPostUp(doc, articles) {
+    var f = firstPost(doc, articles);
     var old = doc.querySelectorAll(".__ih-pull");
-    for (var i = 0; i < old.length; i++) if (old[i] !== col) unpull(old[i]);
-    var root = (doc.ownerDocument || doc).documentElement;
-    if (!root || !root.classList.contains("__ih-in")) { if (col.classList.contains("__ih-pull")) unpull(col); return; }
-    var view = doc.defaultView;
-    if (!atTop || !view || typeof doc.elementFromPoint !== "function") return;
-    var top = first.getBoundingClientRect().top;
-    if (col.classList.contains("__ih-pull")) {
-      if (Math.abs(top) <= 1) return;
-      unpull(col);
-      top = first.getBoundingClientRect().top;
+    var col = null;
+    if (f) {
+      col = f.first;
+      while (col.parentElement && col.parentElement !== f.main) col = col.parentElement;
     }
-    if (top <= 4 || top > view.innerHeight * 0.5 || dialogOpen(doc)) return;
+    // Off the feed, or a different column: nothing stays pulled.
+    for (var i = 0; i < old.length; i++) if (old[i] !== col) unpull(old[i]);
+    if (!col) return;
+    var first = f.first;
+    var root = (doc.ownerDocument || doc).documentElement;
+    var view = doc.defaultView;
+    if (!root || !root.classList.contains("__ih-in") || !view || typeof doc.elementFromPoint !== "function") {
+      if (col.classList.contains("__ih-pull")) unpull(col);
+      return;
+    }
+    var scrolled = scrollTop(doc);
+    var pulled = col.classList.contains("__ih-pull");
+    // A pinned strip (Suggested for you | More accounts) needs the room above
+    // the post: never pull under it.
+    if (doc.querySelector(".__ih-top0, .__ih-tabspace") || dialogOpen(doc)) {
+      if (pulled) unpull(col);
+      return;
+    }
+    // Once you've scrolled, leave things as they are: measuring mid-scroll
+    // would move the feed under your finger.
+    if (scrolled !== 0) return;
     var r = first.getBoundingClientRect();
     var xs = [r.left + 12, (r.left + r.right) / 2, r.right - 12];
-    for (var y = 2; y < top; y += 12) {
-      for (var k = 0; k < xs.length; k++) {
-        var hit = doc.elementFromPoint(xs[k], y);
-        if (!hit || hit.contains(first) || hit.closest(".__ih-hidden")) continue;
-        if (showsSomething(hit)) return;
+    var clear = function (bottom) {
+      for (var y = 2; y < bottom; y += 12) {
+        for (var k = 0; k < xs.length; k++) {
+          var hit = doc.elementFromPoint(xs[k], y);
+          if (!hit || hit.contains(first) || first.contains(hit) || hit.closest(".__ih-hidden")) continue;
+          if (showsSomething(hit)) return false;
+        }
       }
+      return true;
+    };
+    if (pulled) {
+      // Still right at the top with nothing over it: keep it.
+      if (Math.abs(r.top) <= 1 && clear(3)) return;
+      unpull(col);
+      r = first.getBoundingClientRect();
     }
+    var top = r.top;
+    if (top <= 4 || top > view.innerHeight * 0.5 || !clear(top)) return;
     var margin = parseFloat(view.getComputedStyle(col).marginTop) || 0;
     col.style.setProperty("--ih-pull", Math.round(margin - top) + "px");
     col.classList.add("__ih-pull");

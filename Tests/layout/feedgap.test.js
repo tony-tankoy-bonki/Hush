@@ -139,3 +139,47 @@ test("scrolling back to the top keeps a closed gap closed", async () => {
   assert.equal(await top(p, "#p1"), 0);
   await ctx.close();
 });
+
+test("small scrolls near the top never snap the feed back (review, 17 Dec)", async () => {
+  const posts = [1, 2, 3, 4].map((i) => post("p" + i, "u" + i)).join("");
+  const { ctx, page: p } = await load(page(`<div style="padding-top:130px"><div>${posts}</div></div>`));
+  await settle(p);
+  assert.equal(await top(p, "#p1"), 0);
+  for (const y of [10, 20, 30, 39, 60]) {
+    await p.evaluate((y) => window.scrollTo(0, y), y);
+    await settle(p);
+    assert.equal(await top(p, "#p1"), -y, "post stays where you scrolled it at " + y);
+  }
+  await p.evaluate(() => window.scrollTo(0, 0));
+  await settle(p);
+  assert.equal(await top(p, "#p1"), 0, "back at the top: no gap");
+  await ctx.close();
+});
+
+test("a pinned strip that shows up later never covers the first post", async () => {
+  const { ctx, page: p } = await load(page(GAPS["padding on the feed column"]), { hideSuggested: false });
+  await settle(p);
+  assert.equal(await top(p, "#p1"), 0);
+  await p.evaluate(() => {
+    const s = document.createElement("div");
+    s.id = "strip";
+    s.style.cssText = "position:fixed;top:0;left:0;right:0;height:44px;z-index:2;background:#000";
+    s.innerHTML = '<div style="display:flex"><a role="tab" href="#">Suggested for you</a><a role="tab" href="#">More accounts</a></div>';
+    document.querySelector("main").prepend(s);
+  });
+  await settle(p);
+  const strip = await p.$eval("#strip", (e) => e.getBoundingClientRect().bottom);
+  assert.ok(strip > 0, "strip shows (Hide suggestions off)");
+  assert.ok(await top(p, "#p1") >= strip, "post header is below the strip, not under it");
+  await ctx.close();
+});
+
+test("leaving the feed drops the pull", async () => {
+  const { ctx, page: p } = await load(page(GAPS["padding on the feed column"]));
+  await settle(p);
+  assert.equal(await p.$$eval(".__ih-pull", (e) => e.length), 1);
+  await p.evaluate(() => history.pushState({}, "", "/someone/"));
+  await settle(p);
+  assert.equal(await p.$$eval(".__ih-pull", (e) => e.length), 0);
+  await ctx.close();
+});

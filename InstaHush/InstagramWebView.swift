@@ -122,8 +122,10 @@ struct InstagramWebView: UIViewRepresentable {
     func updateUIView(_ webView: WKWebView, context: Context) {
         if context.coordinator.wasActive != isActive {
             context.coordinator.wasActive = isActive
-            // A tab going to the background stops its videos and sound.
+            // A tab in the background plays nothing (and can't start again
+            // until you come back to it).
             if !isActive { webView.evaluateJavaScript("window.__instahushPause && window.__instahushPause()") }
+            webView.setAllMediaPlaybackSuspended(!isActive)
         }
         context.coordinator.apply(settings, to: webView)
     }
