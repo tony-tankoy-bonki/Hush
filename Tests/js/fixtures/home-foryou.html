@@ -18,6 +18,12 @@
   .row { height: 100%; display: flex; justify-content: space-around; align-items: center; }
   svg { width: 24px; height: 24px; display: block; }
   article { height: 500px; }
+  /* Instagram's dark mode: black background, light text, dark grey borders. */
+  @media (prefers-color-scheme: dark) {
+    body { background: #000; color: #f5f5f5; }
+    header, .bar { background: #000; border-color: #262626; }
+    svg rect { fill: #f5f5f5; }
+  }
   header > div { display: flex; align-items: center; gap: 16px; }
   header svg { width: 24px; height: 24px; }
   header [data-fixture="feed-switcher"] svg { width: 12px; height: 12px; }
