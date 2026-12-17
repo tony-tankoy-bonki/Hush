@@ -285,6 +285,12 @@ test("tony's phone (17 Dec 18:47): the + menu opens over the caught-up page, rig
   await page.evaluate(() => window.__instahushAction("create"));
   await page.waitForTimeout(300);
   assert.notEqual(await page.$("#__ih-empty"), null, "caught-up page stays (no blank screen behind the menu)");
+  await page.evaluate(() => {
+    document.getElementById("layer").setAttribute("role", "dialog");
+    document.body.appendChild(document.createElement("i"));
+  });
+  await page.waitForTimeout(200);
+  assert.ok(await page.$("#__ih-empty"), "a dialog backdrop with a compact menu keeps the card");
   const m = await page.$eval("#menu", (e) => { const r = e.getBoundingClientRect(); return { top: r.top, right: r.right }; });
   assert.ok(m.top <= 6, "menu right under the Hush bar, not 46px down: " + m.top);
   // The Hush bar's + is centred 116pt from the right; the menu ends near it.
@@ -294,8 +300,8 @@ test("tony's phone (17 Dec 18:47): the + menu opens over the caught-up page, rig
   await ctx.close();
 });
 
-test("tony's phone (18:51, suggestions on): the pinned Suggested | More accounts tabs leave no gap under the Hush bar", async () => {
-  const html = REAL.replace('<div role="tablist" id="tabs"', '<div id="stick" style="position:sticky;top:45px;z-index:1"><div role="tablist" id="tabs"')
+for (const position of ["sticky", "fixed"]) test(`Standalone ${position} suggestion tabs leave no gap under Hush`, async () => {
+  const html = REAL.replace('<div role="tablist" id="tabs"', `<div id="stick" style="position:${position};top:45px;z-index:1"><div role="tablist" id="tabs"`)
     .replace(/(<div role="tablist" id="tabs"[\s\S]*?<\/div>)/, "$1</div>");
   const ctx = await browser.newContext({ viewport: { width: 375, height: 667 }, colorScheme: "dark" });
   const page = await ctx.newPage();
@@ -307,6 +313,9 @@ test("tony's phone (18:51, suggestions on): the pinned Suggested | More accounts
   await page.evaluate(() => window.scrollTo(0, 400));
   await page.waitForTimeout(200);
   assert.equal(await page.$eval("#stick", (e) => Math.round(e.getBoundingClientRect().top)), 0, "tabs pinned at the top, no gap");
+  await page.evaluate(() => document.body.appendChild(document.createElement("i")));
+  await page.waitForTimeout(200);
+  assert.equal(await page.$eval("#stick", e => Math.round(e.getBoundingClientRect().top)), 0);
   await ctx.close();
 });
 
