@@ -27,11 +27,10 @@ struct ContentView: View {
                     .tint(Color.hush)
                     .presentationDetents([.large])
             }
-            .sheet(isPresented: $showSettings) {
+            .fullScreenCover(isPresented: $showSettings) {
                 SettingsView(onReload: { web.reload() })
                     .environmentObject(store)
                     .tint(Color.hush)
-                    .presentationDetents([.medium, .large])
             }
     }
 

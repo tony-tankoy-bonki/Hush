@@ -17,7 +17,7 @@
     feedLimit: 20,
     hideStories: false,
     followingFeed: true,
-    hideAds: true
+    hideAds: false // off: hiding Instagram's ads is the likeliest App Store / Meta objection
   };
 
   var SUGGESTED_TEXT = [
@@ -102,6 +102,11 @@
     css +=
       ".__ih-endcard { padding: 40px 24px; text-align: center; font: 15px -apple-system, sans-serif;" +
       " color: #8e8e8e; }\n.__ih-endcard b { display: block; font-size: 18px; color: inherit; margin-bottom: 6px; }\n";
+    // Bottom tabs: the current one is indigo, colour fades on change.
+    css +=
+      ".__ih-navrow a svg { transition: color 0.2s ease-out; }\n" +
+      ".__ih-navrow a.__ih-active svg { color: #5856D6 !important; }\n" +
+      "@media (prefers-color-scheme: dark) { .__ih-navrow a.__ih-active svg { color: #A5A3F3 !important; } }\n";
     // Section switch: the page content fades in. The tab bar and header stay put.
     css +=
       "@keyframes __ih-fadein { from { opacity: 0; } to { opacity: 1; } }\n" +
@@ -302,6 +307,7 @@
 
     fixSharedReelLinks(doc, s);
     collapseNavSlots(doc, s);
+    markActiveTab(doc);
     updateEndCard(doc, s, limitHit, articles);
     relabelFeedHeader(doc, s);
     updateEmptyState(doc, s, articles);
@@ -352,6 +358,19 @@
       if ((slot.textContent || "").trim().length > 30) continue;
       hide(slot);
       row.classList.add("__ih-navrow");
+    }
+  }
+
+  // The tab for the page you're on turns Hush indigo (fading, see buildCSS).
+  function firstSegment(path) { return (String(path || "").split("/")[1] || ""); }
+  function markActiveTab(doc) {
+    var here = firstSegment(doc.location ? doc.location.pathname : "");
+    var links = doc.querySelectorAll(".__ih-navrow a[href]");
+    for (var i = 0; i < links.length; i++) {
+      var href = links[i].getAttribute("href");
+      var there;
+      try { there = firstSegment(new URL(href, "https://www.instagram.com/").pathname); } catch (e) { continue; }
+      links[i].classList.toggle("__ih-active", there === here);
     }
   }
 

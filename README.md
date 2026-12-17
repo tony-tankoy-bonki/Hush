@@ -11,13 +11,12 @@ Not affiliated with Instagram or Meta.
 | Setting | Default |
 |---|---|
 | Reels (Reels tab, profile Reels tab, the endless Reels feed, reels in your home feed) | Always hidden |
-| Play reels friends send me (one video, no swiping to the next) | On |
-| Hide Explore (search still works) | On |
+| Play reels friends send me (plays once, then back to the chat) | On |
+| Hide the Explore page (search still works) | On |
 | Hide suggested posts and accounts | On |
-| Hide ads (sponsored posts) | On |
-| Hide Stories | Off |
-| Open on Following, newest first | On |
-| Stop the feed after N posts | Off (20 posts when on) |
+| Hide the Stories bar | Off |
+| Only show people I follow (newest first) | On |
+| Stop the feed after a while (N posts) | Off (20 posts when on) |
 
 Tap the settings button on the right of the Hush bar at the top to change them.
 

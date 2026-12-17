@@ -98,9 +98,10 @@ test("single reel plays once and swiping to the next goes back", async () => {
   assert.equal(backs, 2);
 });
 
-test("sponsored posts are hidden, and shown again when Hide ads is off", async () => {
+test("ads stay by default; hidden only if hideAds is set (no switch in the app)", async () => {
   const w = page(`<main><article id="ad"><header><span>brand</span><span>Sponsored</span></header></article>
-    <article id="ok"><span>friend</span><span>Adventure time</span></article></main>`, {});
+    <article id="ok"><span>friend</span><span>Adventure time</span></article></main>`, { hideAds: true });
+  assert.equal(hush.DEFAULTS.hideAds, false);
   await tick();
   const $ = (id) => w.document.getElementById(id);
   assert.ok(hidden($("ad")));
@@ -143,4 +144,21 @@ test("switching sections fades the page in, same page does not", async () => {
   w.history.pushState({}, "", "/reels/");
   assert.ok(!html.classList.contains("__ih-nav"), "blocked path, no fade");
   assert.match(hush.buildCSS(hush.DEFAULTS), /prefers-reduced-motion: no-preference[\s\S]*__ih-nav main/);
+});
+
+test("the tab for the current page is marked active", async () => {
+  const bar = `<nav><div id="r"><div><a id="home" href="/"><svg></svg></a></div><div><a href="/explore/"><svg></svg></a></div>
+    <div><a href="/reels/"><svg></svg></a></div><div><a id="dm" href="/direct/inbox/"><svg></svg></a></div>
+    <div><a id="me" href="/tony/"><svg></svg></a></div></div></nav>`;
+  const w = page(`<main></main>${bar}`, {});
+  await tick();
+  const $ = (id) => w.document.getElementById(id);
+  assert.ok($("r").classList.contains("__ih-navrow"));
+  assert.ok($("home").classList.contains("__ih-active"));
+  assert.ok(!$("dm").classList.contains("__ih-active"));
+  w.history.pushState({}, "", "/direct/t/123/");
+  await tick();
+  assert.ok($("dm").classList.contains("__ih-active"));
+  assert.ok(!$("home").classList.contains("__ih-active"));
+  assert.match(hush.buildCSS(hush.DEFAULTS), /__ih-active svg \{ color: #5856D6/);
 });

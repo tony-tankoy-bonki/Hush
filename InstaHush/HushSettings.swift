@@ -12,7 +12,7 @@ struct HushSettings: Codable, Equatable {
     var hideStories = false
     var followingFeed = true
     var messageAlerts = true
-    var hideAds = true
+    var hideAds = false // no switch for it (App Store / Meta risk)
 
     /// Where the app opens. GUESS: ?variant=following shows only accounts you follow, newest first.
     var homeURL: URL {

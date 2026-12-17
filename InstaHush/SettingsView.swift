@@ -34,28 +34,27 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    row("Hide Explore", "safari", $store.settings.hideExplore)
+                    row("Hide the Explore page", "safari", $store.settings.hideExplore)
                     row("Hide suggested posts", "person.2.badge.plus", $store.settings.hideSuggested)
-                    row("Hide ads", "megaphone", $store.settings.hideAds)
-                    row("Hide Stories", "circle.dashed", $store.settings.hideStories)
+                    row("Hide the Stories bar", "circle.dashed", $store.settings.hideStories)
                 } header: {
                     Text("Hide")
                 } footer: {
-                    Text("Reels are always hidden.")
+                    Text("Reels are always hidden. Stories friends send you still open.")
                 }
 
                 Section {
-                    row("Open on Following", "clock.arrow.circlepath", $store.settings.followingFeed)
-                    row("Stop the feed", "hand.raised", $store.settings.limitFeed)
+                    row("Only show people I follow", "person.2", $store.settings.followingFeed)
+                    row("Stop the feed after a while", "hand.raised", $store.settings.limitFeed)
                     if store.settings.limitFeed {
                         Stepper(value: $store.settings.feedLimit, in: 5...100, step: 5) {
-                            Label("After \(store.settings.feedLimit) posts", systemImage: "number")
+                            Label("Stop after \(store.settings.feedLimit) posts", systemImage: "number")
                         }
                     }
                 } header: {
                     Text("Feed")
                 } footer: {
-                    Text("Following shows only accounts you follow, newest first.")
+                    Text("Your feed shows posts from people you follow, newest first.")
                 }
 
                 Section("App icon") {
@@ -63,7 +62,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    row("Message alerts", "bell.badge", $store.settings.messageAlerts)
+                    row("Tell me about new messages", "bell.badge", $store.settings.messageAlerts)
                         .onChange(of: store.settings.messageAlerts) { on in
                             if on { Task { await MessageAlerts.shared.requestPermission() } }
                         }
@@ -71,7 +70,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Messages")
                 } footer: {
-                    Text("Alerts can arrive 15 minutes to a few hours late, because Instagram doesn't send instant alerts to other apps. A reel a friend sends plays on its own, with no swiping to the next.")
+                    Text("Message alerts can arrive 15 minutes to a few hours late, because Instagram doesn't send instant alerts to other apps. A reel a friend sends plays once, then takes you back to the chat.")
                 }
 
                 Section {
