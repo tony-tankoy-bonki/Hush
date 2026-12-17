@@ -220,6 +220,13 @@
     var d = doc.querySelectorAll("[role='dialog'], [aria-modal='true'], dialog[open]");
     for (var i = 0; i < d.length; i++) {
       if (d[i].closest(".__ih-hidden, #__ih-empty")) continue;
+      // A full-screen dismissal surface can wrap a compact Post/Story menu.
+      // Keep the card under it, but yield to real editors and media pickers.
+      var menu = d[i].querySelector("[role='menu']");
+      if (menu && vw && vh && !d[i].querySelector("img, video, canvas, input:not([type='file']), textarea, [contenteditable='true']")) {
+        var mr = menu.getBoundingClientRect();
+        if (mr.width > 0 && mr.height > 0 && mr.width * mr.height < vw * vh * 0.2) continue;
+      }
       var r = d[i].getBoundingClientRect();
       if (r.width > 0 && r.height > 0 && (!vw || !vh || r.width * r.height >= vw * vh * 0.2)) return true;
     }
@@ -902,15 +909,22 @@
           var cs = view.getComputedStyle(cur);
           if (cs.position === "sticky" || cs.position === "fixed") {
             var top = cur.classList.contains("__ih-top0") ? cur.__ihTop : parseFloat(cs.top);
-            if (cs.position === "sticky" && top >= 30 && top <= 70) { cur.__ihTop = top; keep.push(cur); }
+            // Standalone strips can be fixed or sticky. A shared bar can
+            // also change into a standalone strip without replacing its node.
+            var shift = 0;
             // Or one fixed bar holding Instagram's (invisible) header row and,
             // under it, the tabs: shift the bar up by the header's height.
             if (cs.position === "fixed" && cur.querySelector(".__ih-igheader, " + CREATE_SEL)) {
               var off = starts[i].getBoundingClientRect().top - cur.getBoundingClientRect().top;
               if (off >= 30 && off <= 70) {
-                cur.style.setProperty("--ih-shift", "-" + Math.round(off) + "px");
-                keep.push(cur);
+                shift = -Math.round(off);
               }
+            }
+            if (shift || (top >= 30 && top <= 70)) {
+              cur.__ihTop = top;
+              if (shift) cur.style.setProperty("--ih-shift", shift + "px");
+              else cur.style.removeProperty("--ih-shift");
+              keep.push(cur);
             }
             break;
           }
@@ -918,7 +932,12 @@
         }
       }
     }
-    for (var o = 0; o < old.length; o++) if (keep.indexOf(old[o]) === -1) old[o].classList.remove("__ih-top0");
+    for (var o = 0; o < old.length; o++) {
+      if (keep.indexOf(old[o]) !== -1) continue;
+      old[o].classList.remove("__ih-top0");
+      old[o].style.removeProperty("--ih-shift");
+      delete old[o].__ihTop;
+    }
     for (var n = 0; n < keep.length; n++) if (!keep[n].classList.contains("__ih-top0")) keep[n].classList.add("__ih-top0");
   }
 
