@@ -24,7 +24,7 @@ struct SettingsView: View {
                         VStack(spacing: 2) {
                             Text("Hush")
                                 .font(.title3.weight(.semibold))
-                            Text("Instagram, without the endless scroll")
+                            Text("A calmer way to use social")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }
@@ -80,7 +80,7 @@ struct SettingsView: View {
                         onReload()
                         dismiss()
                     } label: {
-                        Label("Reload Instagram", systemImage: "arrow.clockwise")
+                        Label("Reload page", systemImage: "arrow.clockwise")
                     }
                 } footer: {
                     Text("Sign in directly with Instagram. Hush doesn’t require a separate account. Instagram receives your requests, including inbox checks when message alerts are enabled.\n\n© 2026 Hush. All rights reserved.")

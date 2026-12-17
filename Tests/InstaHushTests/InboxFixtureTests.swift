@@ -118,7 +118,7 @@ final class InboxFixtureTests: XCTestCase {
         XCTAssertEqual(ib.viewerID, Self.viewer, "falls back to pk_id")
         let t = try XCTUnwrap(ib.threads.first)
         XCTAssertEqual(t.lastItemID, "i-min", "falls back to items[0]")
-        XCTAssertEqual(t.title, "Instagram", "no users, no title")
+        XCTAssertEqual(t.title, "New message", "no users, no title")
         XCTAssertFalse(t.isUnread, "no read markers: treated as read rather than guessed")
     }
 

@@ -36,7 +36,7 @@ enum InboxParser {
             let sender = idString(item["user_id"]) ?? ""
             let users = (t["users"] as? [[String: Any]]) ?? []
             let title = (t["thread_title"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-                ?? (users.first?["username"] as? String) ?? "Instagram"
+                ?? (users.first?["username"] as? String) ?? "New message"
 
             // Unread: the newest message isn't ours, and either Instagram flags the thread
             // unread or our last-seen marker isn't on the newest message.

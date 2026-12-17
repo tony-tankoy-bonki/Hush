@@ -29,8 +29,12 @@ final class TabsModel: ObservableObject {
     /// Tabs whose page has been created (created on first visit).
     @Published private(set) var opened: [HushTab] = [.home]
     @Published private(set) var state = PageState()
-    /// CI screenshots show the bar without logging in.
+    #if DEBUG
+    /// Debug builds: --preview-tabs shows the bar without logging in.
     let forceBar = ProcessInfo.processInfo.arguments.contains("--preview-tabs")
+    #else
+    let forceBar = false
+    #endif
     private var controllers: [HushTab: WebController] = [:]
     private var pendingStart: [HushTab: URL] = [:]
 
@@ -118,6 +122,8 @@ final class TabsModel: ObservableObject {
     func update(_ new: PageState) {
         DispatchQueue.main.async {
             if new.loggedOut {
+                // Logged out: drop the old account's alert history, badge and alerts.
+                if !self.state.loggedOut { MessageAlerts.shared.resetAfterLogout() }
                 self.state = PageState(loggedOut: true)
                 self.routes = [:]
                 UserDefaults.standard.removeObject(forKey: Self.profileKey)
