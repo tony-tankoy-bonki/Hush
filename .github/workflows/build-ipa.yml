@@ -36,7 +36,8 @@ jobs:
       - run: npm install --no-save playwright@1.63.0
       - run: node --test Tests/layout/*.test.js
 
-  build:
+  # The three Mac jobs run side by side; publish waits for all of them.
+  unit-tests:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -50,6 +51,15 @@ jobs:
           xcodebuild test -project InstaHush.xcodeproj -scheme InstaHush \
             -destination "platform=iOS Simulator,name=$SIM" CODE_SIGNING_ALLOWED=NO | tail -30
           exit ${PIPESTATUS[0]}
+
+  screenshots:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
       - name: Smoke test in simulator (launch and screenshot)
         run: |
           SIM=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [0-9]+[^(]*' | sed 's/ *$//')
@@ -106,8 +116,20 @@ jobs:
         if: always()
         with:
           name: screenshots
-          path: screenshots/
+          path: |
+            screenshots/
+            Hush-simulator.zip
+            hush.user.js
           if-no-files-found: ignore
+
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
       - name: Build for device (unsigned)
         run: |
           xcodebuild -project InstaHush.xcodeproj -scheme InstaHush -configuration Release \
@@ -124,17 +146,29 @@ jobs:
         with:
           name: InstaHush-ipa
           path: InstaHush.ipa
+
+  publish:
+    needs: [js-tests, layout-tests, unit-tests, screenshots, build]
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
       - name: Publish "latest" download (main only)
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          ls -R out | head -50
           gh release delete latest --cleanup-tag -y || true
-          gh release create latest InstaHush.ipa Hush-simulator.zip hush.user.js screenshots/*.png --prerelease \
+          gh release create latest out/InstaHush-ipa/InstaHush.ipa out/screenshots/Hush-simulator.zip \
+            out/screenshots/hush.user.js out/screenshots/screenshots/*.png --prerelease \
             --target "$GITHUB_SHA" --title "Latest build" \
             --notes "Built automatically from ${GITHUB_SHA::7}. Download InstaHush.ipa and add it in AltStore."
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: InstaHush.ipa
+          files: out/InstaHush-ipa/InstaHush.ipa
