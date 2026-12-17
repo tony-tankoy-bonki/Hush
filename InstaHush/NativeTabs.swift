@@ -43,7 +43,14 @@ final class TabsModel: ObservableObject {
         // A tapped message alert opens that chat in Messages.
         if let url = MessageAlerts.shared.takePendingURL() { openInMessages(url) }
         MessageAlerts.shared.openURL = { [weak self] url in self?.openInMessages(url) }
+        tabObserver = NotificationCenter.default.addObserver(forName: .hushOpenTab, object: nil, queue: .main) { [weak self] note in
+            guard let self, let raw = note.object as? String, let tab = HushTab(rawValue: raw), self.isEnabled(tab) else { return }
+            if !self.opened.contains(tab) { self.opened.append(tab) }
+            self.selected = tab
+        }
     }
+    private var tabObserver: NSObjectProtocol?
+    deinit { if let o = tabObserver { NotificationCenter.default.removeObserver(o) } }
 
     var showBar: Bool { state.loggedIn || forceBar }
 
@@ -90,6 +97,7 @@ final class TabsModel: ObservableObject {
             var merged = new
             // Keep the last known profile if this page didn't show it.
             if merged.profilePath.isEmpty { merged.profilePath = self.state.profilePath }
+            if merged.background.isEmpty { merged.background = self.state.background }
             // Some pages (a chat) have no Instagram tab bar; only a login form
             // means you're logged out.
             merged.loggedIn = new.loggedIn || (self.state.loggedIn && !new.loggedOut)
@@ -101,6 +109,14 @@ final class TabsModel: ObservableObject {
     }
 
     func reloadSelected() { controller(selected).reload() }
+
+    /// The Hush bar's + (new post) and heart (activity) run Instagram's own
+    /// controls in the Home tab, so they behave exactly like Instagram's.
+    func instagramAction(_ kind: String, settings: HushSettings) {
+        UISelectionFeedbackGenerator().selectionChanged()
+        if selected != .home { selected = .home }
+        controller(.home).runAction(kind)
+    }
 
     private func openInMessages(_ url: URL) {
         DispatchQueue.main.async {

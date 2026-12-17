@@ -48,13 +48,15 @@ test("empty Following feed: rows gone, header and tabs stay, card alone, Home in
   assert.ok(card.top >= header, "header (Following, +, heart) stays above the card");
   assert.ok(card.top - header <= 1, "card starts right under the header");
   assert.ok(!/rgba\(.*, 0\)$/.test(card.bg) && card.bg !== "transparent", "card is solid: " + card.bg);
-  // Whatever Instagram still shows can't show through: the card is on top everywhere.
+  // Whatever Instagram still shows can't show through: only its tab bar (and
+  // anything it opens, like the + flow) is drawn over the card.
   const onTop = await page.evaluate((c) => {
     const pts = [];
     for (let y = c.top + 5; y < c.bottom - 5; y += 40) for (const x of [10, 187, 365]) pts.push([x, y]);
-    return pts.every(([x, y]) => { const el = document.elementFromPoint(x, y); return el && el.closest("#__ih-empty"); });
+    return pts.map(([x, y]) => [x, y, document.elementFromPoint(x, y)]).filter(([, , el]) => !(el && el.closest("#__ih-empty, #barbox")))
+      .map(([x, y, el]) => x + "," + y + ":" + (el ? el.id || el.tagName + "." + el.className : "none"));
   }, card);
-  assert.ok(onTop, "card covers everything under the header");
+  assert.deepEqual(onTop, [], "card covers everything under the header");
   const text = await page.$eval("#__ih-empty b", (e) => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; });
   assert.ok(text > card.top + 100 && text < card.bottom - 100, "message sits in the middle");
 
@@ -83,7 +85,7 @@ test("with the app's own tab bar, Instagram's whole bar is gone: no strip, no li
   await page.waitForTimeout(100);
   const box = await page.$eval("#barbox", (e) => { const r = e.getBoundingClientRect(); return r.height; });
   assert.equal(box, 0, "Instagram's fixed bar (background and top line) collapsed");
-  assert.equal(await visible(page, "#top"), 1, "header still there");
+  assert.equal(await page.$eval("#top", (e) => getComputedStyle(e).opacity + getComputedStyle(e).pointerEvents + getComputedStyle(e).position), "0nonefixed", "Instagram's header row hidden: its + and heart are in the Hush bar");
   // Nothing pinned to the bottom of the screen is left visible.
   const pinned = await page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => {
     const cs = getComputedStyle(e), r = e.getBoundingClientRect();

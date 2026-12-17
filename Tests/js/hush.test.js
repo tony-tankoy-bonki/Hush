@@ -134,17 +134,27 @@ test("empty feed shows the all-caught-up screen after a moment, not on the login
 
 test("empty space left above the first post is collapsed, real content stays", async () => {
   const w = page(`<main><div id="wrap">
-      <div id="tray"><div style="height:200px"></div></div>
+      <div id="spacer" style="height:3000px"></div>
+      <div id="tray"><div style="height:200px"><a href="/stories/pal/1/"></a></div></div>
       <div id="sugg"><span>Suggested for you</span><a href="/x/">x</a></div>
       <div id="spinner"><svg></svg></div>
       <div id="posts"><article id="p1"><span>friend</span></article><div id="after"></div></article></div>
-    </div></main>`, {});
+    </div></main>`, { hideStories: true });
   await tick();
   const $ = (id) => w.document.getElementById(id);
-  assert.ok(hidden($("tray")), "empty block above the first post collapses");
+  assert.ok(hidden($("tray")), "stories tray left empty by hiding collapses");
+  assert.ok(!hidden($("spacer")), "a bare spacer (recycled feed) is never collapsed, or the feed would jump");
   assert.ok(!hidden($("spinner")), "something visible stays");
   assert.ok(!hidden($("p1")));
   assert.ok(!hidden($("after")), "nothing after the first post is touched");
+});
+
+test("a stories tray that starts empty and fills in later is shown (Hide Stories off)", async () => {
+  const w = page(`<main><div id="tray"><div class="ph"></div></div><article id="p1"><span>friend</span></article></main>`, {});
+  await tick();
+  w.document.querySelector("#tray .ph").innerHTML = '<a href="/stories/pal/1/"><img alt=""></a>';
+  await tick();
+  assert.ok(!hidden(w.document.getElementById("tray")), "tray visible once it has stories");
 });
 
 // Modeled on the logged-in Following feed from tony's screen recording (17 Dec):
@@ -221,7 +231,9 @@ test("app tab bar: page reports login and profile, hides Instagram's bar only wh
   assert.ok(!w.document.querySelector("#bar").matches("html.__ih-in .__ih-tabbar") ||
     !/__ih-tabbox \{ display: none/.test(w.document.getElementById("__ih-style").textContent));
   const st = hush.pageState(w.document);
-  assert.deepEqual(st, { loggedIn: true, loggedOut: false, profile: "/tonybxy/" });
+  assert.equal(st.loggedIn, true);
+  assert.equal(st.loggedOut, false);
+  assert.equal(st.profile, "/tonybxy/");
 
   const dom = new JSDOM(`<!doctype html><html><head></head><body>${FOLLOWING_PAGE(2)}</body></html>`,
     { url: "https://www.instagram.com/", runScripts: "outside-only", pretendToBeVisual: true });
@@ -281,4 +293,17 @@ test("app tab bar: preview flag (CI screenshots) gives the logged-in look", asyn
   n.eval(SRC.replace("typeof module !== \"undefined\" && module.exports", "false"));
   await tick();
   assert.ok(n.document.documentElement.classList.contains("__ih-in"));
+});
+
+test("fresh logged-in load: the whole app root is never taken for the tab bar (blank page bug)", async () => {
+  // Found on tony's account: the app root had few links and no height yet, so it
+  // was marked as the tab bar and hidden, leaving a blank screen.
+  const w = page(`<div id="mount"><header><a href="/">Instagram</a></header><main><div>Loading</div></main>
+    <div id="bar"><a href="/explore/">e</a><a href="/direct/inbox/">d</a><a href="/me/">p</a></div></div>`, {});
+  await tick();
+  for (const id of ["mount"]) {
+    const el = w.document.getElementById(id);
+    assert.ok(!el.classList.contains("__ih-tabbar") && !el.classList.contains("__ih-tabbox"), id + " not taken as the tab bar");
+  }
+  assert.ok(!w.document.querySelector("main").closest(".__ih-tabbar, .__ih-tabbox, .__ih-hidden"), "page content never inside a hidden bar");
 });

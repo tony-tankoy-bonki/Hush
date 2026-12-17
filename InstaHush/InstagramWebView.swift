@@ -10,6 +10,24 @@ final class WebController: ObservableObject {
 
     func load(_ url: URL) { webView?.load(URLRequest(url: url)) }
 
+    /// "create" or "activity": taps Instagram's own control (see runAction in
+    /// hush.js). Instagram's + only exists on the feed, so when the page has
+    /// none, go to the feed and try again while it renders (about 6s at most).
+    /// A new tap cancels any earlier retry, so + is never tapped twice.
+    private var actionGen = 0
+    func runAction(_ kind: String) {
+        actionGen += 1
+        runAction(kind, attempt: 0, gen: actionGen)
+    }
+    private func runAction(_ kind: String, attempt: Int, gen: Int) {
+        guard gen == actionGen, kind == "create" || kind == "activity", let wv = webView else { return }
+        wv.evaluateJavaScript("window.__instahushAction ? window.__instahushAction('\(kind)') : 'missing'") { [weak self] result, _ in
+            guard let self, gen == self.actionGen, (result as? String) ?? "missing" == "missing", attempt < 15 else { return }
+            if attempt == 0, let root = self.rootURL { wv.load(URLRequest(url: root)) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.runAction(kind, attempt: attempt + 1, gen: gen) }
+        }
+    }
+
     /// Tapping the tab you're already on: back to its first page, or to the
     /// top if you're already there (like any iPhone app).
     func goToRoot(_ root: URL) {
@@ -28,7 +46,10 @@ struct PageState: Equatable {
     var profilePath = ""
     /// The page shows Instagram's login form.
     var loggedOut = false
+    /// Instagram's page background, e.g. "rgb(12, 16, 20)" (reported, not used yet).
+    var background = ""
 }
+
 
 struct InstagramWebView: UIViewRepresentable {
     let controller: WebController
@@ -111,9 +132,15 @@ struct InstagramWebView: UIViewRepresentable {
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let body = message.body as? [String: Any] else { return }
+            // The caught-up screen's Messages button: switch to the Messages tab.
+            if let tab = body["openTab"] as? String {
+                NotificationCenter.default.post(name: .hushOpenTab, object: tab)
+                return
+            }
             let state = PageState(loggedIn: body["loggedIn"] as? Bool ?? false,
                                   profilePath: body["profile"] as? String ?? "",
-                                  loggedOut: body["loggedOut"] as? Bool ?? false)
+                                  loggedOut: body["loggedOut"] as? Bool ?? false,
+                                  background: body["background"] as? String ?? "")
             onState?(state)
         }
 
@@ -199,4 +226,6 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
 extension Notification.Name {
     /// Posted when Instagram finishes loading a page (e.g. right after login).
     static let hushPageLoaded = Notification.Name("hushPageLoaded")
+    /// A page asks to switch tab (object: the tab's raw value, e.g. "messages").
+    static let hushOpenTab = Notification.Name("hushOpenTab")
 }
