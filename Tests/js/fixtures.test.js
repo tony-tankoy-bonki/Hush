@@ -279,3 +279,16 @@ test("dm: a shared reel never collapses the message row as if it were a tab", as
   const w = await load("dm-thread.html", { allowSingleReels: false });
   assert.ok(!isHidden(q(w, '[data-fixture="msg-reel"] .xavatar')));
 });
+
+// ---------- Ads ----------
+
+test("home: sponsored posts hidden; a post that only mentions 'sponsored' in its caption is not", async () => {
+  const w = await load("home.html", { hideAds: true });
+  assert.ok(isHidden(q(w, '[data-fixture="ad-sponsored"]')));
+  assert.ok(!isHidden(q(w, '[data-fixture="caption-mentions-ad"]')));
+});
+
+test("home: ads show again with Hide Ads off", async () => {
+  const w = await load("home.html", { hideAds: false });
+  assert.ok(!isHidden(q(w, '[data-fixture="ad-sponsored"]')));
+});
