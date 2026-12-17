@@ -44,15 +44,25 @@ async function load(html, url, native = true) {
   await page.goto(url);
   return { ctx, page, errors };
 }
+const gone = (page, sel) => page.evaluate((s) => {
+  const e = document.querySelector(s);
+  if (!e || e.getBoundingClientRect().height === 0) return true;
+  // Or taken out of the page, invisible and untappable (Instagram's header row in the app).
+  for (let x = e; x; x = x.parentElement) {
+    const cs = getComputedStyle(x);
+    if (cs.opacity === "0" && cs.pointerEvents === "none" && cs.position === "fixed") return true;
+  }
+  return false;
+}, sel);
 const h = (page, sel) => page.evaluate((s) => { const e = document.querySelector(s); return e ? e.getBoundingClientRect().height : null; }, sel);
 
 for (const [name, html] of Object.entries(FEEDS)) {
   test(`For you variant: ${name}`, async () => {
     const { ctx, page, errors } = await load(html, "https://www.instagram.com/");
     await page.waitForTimeout(1800);
-    assert.equal(await page.$eval("#hdr .t", (e) => e.textContent.trim()), "Following");
+    assert.equal(await page.$eval("#hdr .t", (e) => e.textContent.trim()), "For you", "text left alone in the app (row is hidden)");
     assert.equal(await page.$eval("#hdr .t", (e) => getComputedStyle(e).visibility), "hidden", "feed title hidden under Hush's bar");
-    assert.equal(await h(page, "#hdr"), 0, "Instagram's header row hidden: + and heart are in the Hush bar");
+    assert.ok(await gone(page, "#hdr"), "Instagram's header row hidden: + and heart are in the Hush bar");
     assert.equal(await h(page, "#tabs"), 0, "strip hidden");
     const rows = await page.$$eval(".r", (rs) => rs.filter((r) => r.getBoundingClientRect().height > 0).length);
     assert.equal(rows, 0, "no account rows visible");
@@ -85,13 +95,14 @@ test("a fixed header row with a spacer holding its height leaves no gap", async 
     .replace('<div role="tablist"', '</div><div role="tablist"');
   const { ctx, page } = await load(html, "https://www.instagram.com/");
   await page.waitForTimeout(1800);
-  assert.equal(await h(page, "#fix"), 0, "fixed header hidden");
-  assert.equal(await h(page, "#spacer"), 0, "its spacer hidden too");
+  assert.ok(await gone(page, "#fix"), "fixed header hidden");
+  assert.ok(await gone(page, "#spacer"), "its spacer hidden too");
+  assert.equal(await page.$eval("[role=tablist], #list", (e) => e.getBoundingClientRect().top), 0, "nothing holds space at the top");
   for (let k = 0; k < 2; k++) {
     await page.evaluate(() => document.body.appendChild(document.createElement("i")));
     await page.waitForTimeout(200);
-    assert.equal(await h(page, "#spacer"), 0, "spacer stays hidden after the page changes");
-    assert.equal(await h(page, "#fix"), 0);
+    assert.ok(await gone(page, "#spacer"), "spacer stays hidden after the page changes");
+    assert.ok(await gone(page, "#fix"));
   }
   assert.equal(await page.evaluate(() => window.__instahushAction("activity") && document.querySelector('a[href="/notifications/"]') !== null), true);
   await ctx.close();
@@ -115,7 +126,8 @@ const REAL = BASE
 test("real logged-in header: whole row and its 45px wrapper hidden, + and heart still work", async () => {
   const { ctx, page, errors } = await load(REAL, "https://www.instagram.com/");
   await page.waitForTimeout(1800);
-  assert.equal(await h(page, "#nav"), 0, "header and the wrapper holding its height are gone");
+  assert.ok(await gone(page, "#nav"), "header and the wrapper holding its height are gone");
+  assert.ok(await page.$eval("#plus", (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }), "+ keeps a real box (Instagram needs it to open its menu)");
   assert.equal(await page.$eval("main", (e) => Math.round(e.getBoundingClientRect().top)), 0, "feed starts at the top, no gap");
   const clicked = await page.evaluate(() => {
     const got = [];
@@ -210,6 +222,51 @@ test("anything Instagram opens from + is drawn over the caught-up card and can b
     '<div id="flow" style="position:fixed;inset:0;background:#000"><button>Next</button><canvas width="300" height="300" style="width:300px;height:300px"></canvas></div>'); });
   await page.waitForTimeout(300);
   assert.equal(await page.$("#__ih-empty"), null, "card gone while the + flow is open");
+  await ctx.close();
+});
+
+test("activity page: suggested accounts hidden, real activity (Follow Back) stays", async () => {
+  const row = (id, btn) => `<div id="${id}" style="display:flex;height:60px"><a href="/${id}/"><img alt=""></a><span><a href="/${id}/">${id}</a> started following you.</span><button>${btn}</button></div>`;
+  const html = `<!doctype html><html><body><div id="root"><section><main role="main"><div>
+    <div id="act">${row("fan1", "Follow Back")}${row("fan2", "Following")}</div>
+    <div id="sugg"><div id="sh"><span>Suggested for you</span></div>
+    ${[1, 2, 3].map((i) => `<div id="s${i}" style="display:flex;height:60px"><a href="/s${i}/"><img alt=""></a><span><a href="/s${i}/">s${i}</a></span><button>Follow</button></div>`).join("")}
+    <a id="seeall" href="/explore/people/">See all</a></div></div></main></section></div></body></html>`;
+  const { ctx, page } = await load(html, "https://www.instagram.com/notifications/");
+  await page.waitForTimeout(400);
+  assert.equal(await h(page, "#fan1"), 60, "real activity with Follow Back stays");
+  assert.equal(await h(page, "#fan2"), 60);
+  for (const id of ["#s1", "#s2", "#s3", "#seeall", "#sh"]) assert.equal(await h(page, id), 0, id + " hidden");
+  await ctx.close();
+});
+
+test("Instagram's 'Add Instagram to your home screen?' pop-up is dismissed", async () => {
+  const html = REAL.replace("</body>", '<div role="dialog" id="a2hs" style="position:fixed;inset:0;z-index:5"><h2>Add Instagram to your Home screen?</h2><button id="add">Add to Home screen</button><button id="cancel">Cancel</button></div>' +
+    "<script>document.getElementById('cancel').onclick=()=>{window.__c=1;document.getElementById('a2hs').remove();};document.getElementById('add').onclick=()=>{window.__add=1;};</script></body>");
+  const { ctx, page } = await load(html, "https://www.instagram.com/notifications/");
+  await page.waitForTimeout(500);
+  assert.deepEqual(await page.evaluate(() => [window.__c, window.__add, !!document.getElementById("a2hs")]), [1, undefined, false]);
+  await ctx.close();
+});
+
+test("with suggestions switched on, the caught-up screen never covers them", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 667 }, colorScheme: "dark" });
+  const page = await ctx.newPage();
+  await page.route("https://www.instagram.com/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: REAL }));
+  await page.addInitScript(`window.__instahush = { hideSuggested: false }; window.__instahushNative = true;`);
+  await page.addInitScript(SRC);
+  await page.goto("https://www.instagram.com/");
+  await page.waitForTimeout(1800);
+  assert.equal(await page.$("#__ih-empty"), null);
+  assert.ok((await page.$$eval(".r", (rs) => rs.filter((r) => r.getBoundingClientRect().height > 0).length)) > 0, "suggestions visible");
+  await ctx.close();
+});
+
+test("in the app, Instagram's title text isn't rewritten (it upsets Instagram's page); it's hidden instead", async () => {
+  const { ctx, page } = await load(REAL, "https://www.instagram.com/");
+  await page.waitForTimeout(400);
+  assert.equal(await page.$eval("#title", (e) => e.textContent), "For you");
+  assert.ok(await gone(page, "#nav"));
   await ctx.close();
 });
 

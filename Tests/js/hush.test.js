@@ -134,17 +134,27 @@ test("empty feed shows the all-caught-up screen after a moment, not on the login
 
 test("empty space left above the first post is collapsed, real content stays", async () => {
   const w = page(`<main><div id="wrap">
-      <div id="tray"><div style="height:200px"></div></div>
+      <div id="spacer" style="height:3000px"></div>
+      <div id="tray"><div style="height:200px"><a href="/stories/pal/1/"></a></div></div>
       <div id="sugg"><span>Suggested for you</span><a href="/x/">x</a></div>
       <div id="spinner"><svg></svg></div>
       <div id="posts"><article id="p1"><span>friend</span></article><div id="after"></div></article></div>
-    </div></main>`, {});
+    </div></main>`, { hideStories: true });
   await tick();
   const $ = (id) => w.document.getElementById(id);
-  assert.ok(hidden($("tray")), "empty block above the first post collapses");
+  assert.ok(hidden($("tray")), "stories tray left empty by hiding collapses");
+  assert.ok(!hidden($("spacer")), "a bare spacer (recycled feed) is never collapsed, or the feed would jump");
   assert.ok(!hidden($("spinner")), "something visible stays");
   assert.ok(!hidden($("p1")));
   assert.ok(!hidden($("after")), "nothing after the first post is touched");
+});
+
+test("a stories tray that starts empty and fills in later is shown (Hide Stories off)", async () => {
+  const w = page(`<main><div id="tray"><div class="ph"></div></div><article id="p1"><span>friend</span></article></main>`, {});
+  await tick();
+  w.document.querySelector("#tray .ph").innerHTML = '<a href="/stories/pal/1/"><img alt=""></a>';
+  await tick();
+  assert.ok(!hidden(w.document.getElementById("tray")), "tray visible once it has stories");
 });
 
 // Modeled on the logged-in Following feed from tony's screen recording (17 Dec):

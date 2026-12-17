@@ -43,7 +43,14 @@ final class TabsModel: ObservableObject {
         // A tapped message alert opens that chat in Messages.
         if let url = MessageAlerts.shared.takePendingURL() { openInMessages(url) }
         MessageAlerts.shared.openURL = { [weak self] url in self?.openInMessages(url) }
+        tabObserver = NotificationCenter.default.addObserver(forName: .hushOpenTab, object: nil, queue: .main) { [weak self] note in
+            guard let self, let raw = note.object as? String, let tab = HushTab(rawValue: raw), self.isEnabled(tab) else { return }
+            if !self.opened.contains(tab) { self.opened.append(tab) }
+            self.selected = tab
+        }
     }
+    private var tabObserver: NSObjectProtocol?
+    deinit { if let o = tabObserver { NotificationCenter.default.removeObserver(o) } }
 
     var showBar: Bool { state.loggedIn || forceBar }
 

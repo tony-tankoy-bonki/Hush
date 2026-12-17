@@ -62,7 +62,7 @@
       if (!s.allowSingleReels) rules.push('a[href^="/reel/"]');
     }
     if (s.hideExplore) {
-      rules.push('a[href="/explore/"]');
+      rules.push('a[href="/explore/"]', 'a[href^="/explore/people"]');
     }
     return rules;
   }
@@ -73,8 +73,8 @@
       // Only the stories tray. A story someone sends you in DMs (or replies to),
       // and the story page it opens, stay visible.
       rules.push(
-        'html:not(.__ih-viewing-story) a[href^="/stories/"]:not([role="row"] a):not([role="grid"] a)',
-        'html:not(.__ih-viewing-story) div[role="menu"] ul:has(a[href^="/stories/"])'
+        'html:not(.__ih-viewing-story):not(.__ih-chat) a[href^="/stories/"]:not([role="row"] a):not([role="grid"] a)',
+        'html:not(.__ih-viewing-story):not(.__ih-chat) div[role="menu"] ul:has(a[href^="/stories/"])'
       );
     }
     var css = rules.length ? rules.join(",\n") + " { display: none !important; }\n" : "";
@@ -106,7 +106,13 @@
     // row of icons, or an empty strip is left above the app's bar.
     if (s.nativeTabs) css += "html.__ih-in .__ih-tabbar, html.__ih-in .__ih-tabbox { display: none !important; }\n";
     // Option D: Instagram's + and heart live in the Hush bar, so its own header row goes.
-    if (s.nativeTabs) css += "html.__ih-in .__ih-igheader { display: none !important; }\n";
+    // Taken out of the page and made invisible, but not display:none: Instagram
+    // only opens its + menu for a control that has a real box on screen. It
+    // sits at the top, right under the Hush bar's own +.
+    if (s.nativeTabs) css += "html.__ih-in .__ih-igheader { position: fixed !important; top: 0 !important; left: 0 !important;" +
+      " right: 0 !important; margin: 0 !important; opacity: 0 !important; pointer-events: none !important; z-index: -1 !important; }\n" +
+      // Instagram keeps room (margin) under the page for its bottom bar, which the app hides.
+      "html.__ih-in .__ih-tabbox + *, html.__ih-in *:has(+ .__ih-tabbox) { margin-bottom: 0 !important; }\n";
     // Bottom tabs: the current one is indigo, colour fades on change.
     css +=
       ".__ih-tabbar a svg { transition: color 0.2s ease-out; }\n" +
@@ -158,7 +164,9 @@
       var t = (n.nodeValue || "").trim().toLowerCase();
       var el = n.parentElement;
       if (!el || el.closest("article, #__ih-empty, [role='tablist']")) continue;
-      if (t === "for you" && s.hideSuggested) n.nodeValue = n.nodeValue.replace(/for you/i, "Following");
+      // In the app the title is hidden with the whole header row; changing its
+      // text there would only upset Instagram's page (React hydration error).
+      if (t === "for you" && s.hideSuggested && !s.nativeTabs) n.nodeValue = n.nodeValue.replace(/for you/i, "Following");
       // The title block: climb while it doesn't take in the + / heart buttons.
       var block = el;
       while (block.parentElement && block.parentElement !== doc.body &&
@@ -225,7 +233,13 @@
     // big photo or video.
     // Never over an open Instagram sheet (e.g. "Save your login info?"), or
     // its buttons can't be tapped.
-    var show = isFeedPage(doc) && !anyVisible && !loggedOut && !dialogOpen(doc) && !hasVisibleMedia(doc);
+    // With suggestions switched on, a list of accounts to follow is content too.
+    var followShown = false;
+    if (!s.hideSuggested) {
+      var fb = scanText ? scanText.follow : [];
+      for (var f = 0; f < fb.length; f++) if (!fb[f].closest(".__ih-hidden")) { followShown = true; break; }
+    }
+    var show = isFeedPage(doc) && !anyVisible && !followShown && !loggedOut && !dialogOpen(doc) && !hasVisibleMedia(doc);
     if (!show) {
       doc.__ihEmptySince = 0;
       if (card) card.parentNode.removeChild(card);
@@ -247,7 +261,7 @@
       if (view && !doc.__ihEmptyTimer) {
         doc.__ihEmptyTimer = view.setTimeout(function () {
           doc.__ihEmptyTimer = 0;
-          updateEmptyState(doc, s, doc.querySelectorAll("article"));
+          updateEmptyState(doc, curSettings || s, doc.querySelectorAll("article"));
         }, wait + 20);
       }
       return;
@@ -255,6 +269,15 @@
     card = doc.createElement("div");
     card.id = "__ih-empty";
     card.className = "__ih-empty";
+    card.addEventListener("click", function (e) {
+      var a = e.target.closest && e.target.closest("a.__ih-btn");
+      var view = doc.defaultView;
+      var h = view && view.webkit && view.webkit.messageHandlers && view.webkit.messageHandlers.hush;
+      if (!a || !curSettings || !curSettings.nativeTabs || !h) return;
+      // In the app, Messages is its own tab.
+      e.preventDefault();
+      try { h.postMessage({ openTab: "messages" }); } catch (err) {}
+    });
     card.innerHTML = MOON_SVG +
       "<b>You're all caught up</b>" +
       "<span>You've seen the latest posts from people you follow.</span>" +
@@ -286,7 +309,7 @@
     for (var i = 0; i < titles.length; i++) {
       var n = titles[i];
       var el = n.parentElement;
-      if (!el || el.closest("article, .__ih-hidden, #__ih-empty")) continue;
+      if (!el || el.closest("article, .__ih-hidden, .__ih-igheader, #__ih-empty")) continue;
       // Climb to the whole header row (the label's line with + and heart):
       // the tallest short block around the label.
       var b = el.getBoundingClientRect().bottom;
@@ -301,11 +324,20 @@
     return 0;
   }
   function emptyCardParent(doc) {
+    if (doc.__ihCardInBody && doc.body) return doc.body;
     return doc.querySelector("main, [role='main']") || doc.body || doc.documentElement;
   }
   function placeEmptyCard(doc, card) {
     var top = feedHeaderBottom(doc) + "px";
     if (card.style.top !== top) card.style.top = top;
+    // If Instagram's main has a transform (or similar), a fixed card is laid out
+    // inside it and can collapse: then sit in the page body instead.
+    var view = doc.defaultView;
+    if (card.parentNode !== doc.body && doc.body && view && view.innerHeight &&
+        card.getBoundingClientRect().height < view.innerHeight * 0.5) {
+      doc.__ihCardInBody = true;
+      doc.body.appendChild(card);
+    }
     var bg = pageBackground(doc);
     if (card.style.backgroundColor !== bg) card.style.background = bg;
   }
@@ -314,6 +346,7 @@
   // state changed are touched, so the page isn't un-hidden and re-hidden (and
   // re-laid out) on every change Instagram makes.
   var scanId = 0;
+  var curSettings = null;
   // Steps after the mid-scan un-hide (tab strip, nav slots, banner, feed gap)
   // are "late": they're only un-hidden at the end of the scan, so they aren't
   // shown and re-hidden on every scan.
@@ -338,7 +371,9 @@
   var scanText = null;
   // Instagram's own nags: the web "Turn on notifications" pop-up (the app has
   // its own alerts) and the "Use the app" banner.
-  var PROMPT_TEXT = ["turn on notifications", "use the app"];
+  var PROMPT_TEXT = ["turn on notifications", "use the app", "add instagram to your home screen?"];
+  // Instagram web prompts the app replaces: title -> its dismiss button.
+  var PROMPT_DISMISS = { "turn on notifications": "not now", "add instagram to your home screen?": "cancel" };
   function handlePrompts(doc, s) {
     var view = doc.defaultView;
     var vh = (view && view.innerHeight) || 0;
@@ -346,7 +381,7 @@
     for (var i = 0; i < els.length; i++) {
       var el = els[i], t = (el.textContent || "").trim().toLowerCase();
       if (el.closest("[role='row'], [role='grid'], [role='listitem']")) continue;
-      if (t === "turn on notifications") {
+      if (PROMPT_DISMISS[t]) {
         if (el.closest("button, [role='button'], a")) continue; // a title, not a button
         // Only Instagram's own prompt: a dialog titled this, with Turn On and
         // Not Now buttons. Tap Not Now (never hide it: its backdrop would stay).
@@ -354,10 +389,10 @@
         var dlg = el.closest("[role='dialog'], [aria-modal='true'], dialog");
         if (!dlg || dlg.__ihDismissed) continue;
         var btns = dlg.querySelectorAll("button, [role='button']");
-        var notNow = null, turnOn = false;
+        var notNow = null, turnOn = t !== "turn on notifications";
         for (var b = 0; b < btns.length; b++) {
           var bt = (btns[b].textContent || "").trim().toLowerCase();
-          if (bt === "not now") notNow = btns[b];
+          if (bt === PROMPT_DISMISS[t] || bt === "not now") notNow = notNow || btns[b];
           if (bt === "turn on") turnOn = true;
         }
         if (!notNow || !turnOn) continue;
@@ -492,6 +527,7 @@
     // Synchronous, so the page never paints in between.
     scanId++;
     lateHides = false;
+    curSettings = s;
     scanText = indexText(doc);
 
     var articles = doc.querySelectorAll("article");
@@ -545,6 +581,15 @@
         if (el.children.length > 2) continue; // only small label elements
         // A chat message can read "Suggested for you": never hide a chat.
         if (inChat(doc) || el.closest(CHAT_ITEM)) continue;
+        // Activity mixes real notifications and suggestions in one list: hide
+        // only the heading here (the rows after it are handled below).
+        if (/^\/notifications/.test((doc.location && doc.location.pathname) || "")) {
+          var head = el;
+          while (head.parentElement && (head.parentElement.textContent || "").trim().length <= 40 &&
+                 !head.parentElement.querySelector("a[href], button, [role='button']")) head = head.parentElement;
+          hide(head);
+          continue;
+        }
         var section = el.closest("article") || suggestedBlockOf(el, doc.body);
         if (section && section !== doc.body && section.tagName !== "MAIN") hide(section);
       }
@@ -556,6 +601,19 @@
       var btns = scanText.follow;
       for (var b = 0; b < btns.length; b++) {
         if (btns[b].closest("article, header, nav, [role='dialog']")) continue;
+        var row = followRowOf(btns[b], doc.body);
+        if (row) hide(row);
+      }
+    });
+
+    if (s.hideSuggested && /^\/notifications/.test((doc.location && doc.location.pathname) || "")) safe(function () {
+      // Activity: real "started following you" rows have Follow Back buttons and
+      // stay. Account suggestions come after a "Suggested for you" heading.
+      var first = scanText.suggested[0];
+      if (!first) return;
+      var btns = scanText.follow;
+      for (var b = 0; b < btns.length; b++) {
+        if (!(first.compareDocumentPosition(btns[b]) & 4)) continue; // 4 = after it
         var row = followRowOf(btns[b], doc.body);
         if (row) hide(row);
       }
@@ -620,7 +678,13 @@
     for (var node = first; node && node !== main; node = node.parentElement) {
       for (var sib = node.previousElementSibling; sib; sib = sib.previousElementSibling) {
         if (sib.id === "__ih-empty" || sib.tagName === "STYLE" || sib.tagName === "SCRIPT") continue;
-        if (!showsSomething(sib)) hide(sib);
+        // Only a block emptied by what we hid: never a bare spacer (a recycled
+        // feed keeps one above the first post), and judge it by its contents,
+        // not by our own mark, so a stories tray that fills in later comes back.
+        if (!sib.firstElementChild || !sib.querySelector(".__ih-hidden, " + linkRules(curSettings).concat("a[href^='/stories/']").join(", "))) continue;
+        var has = false;
+        for (var c = sib.firstChild; c; c = c.nextSibling) if (showsSomething(c)) { has = true; break; }
+        if (!has) hide(sib);
       }
     }
   }
@@ -630,7 +694,10 @@
   // Point it at /reel/ID/ instead, which plays just that one reel.
   function fixSharedReelLinks(doc, s) {
     if (!s.hideReels || !s.allowSingleReels) return;
-    var links = doc.querySelectorAll('[role="row"] a[href^="/reels/"], [role="grid"] a[href^="/reels/"]');
+    // In a chat every /reels/ link is something a friend sent.
+    var d = doc.ownerDocument || doc;
+    var links = doc.querySelectorAll(inChat(d) ? 'a[href^="/reels/"]' :
+      '[role="row"] a[href^="/reels/"], [role="grid"] a[href^="/reels/"]');
     for (var i = 0; i < links.length; i++) {
       var m = /^\/reels\/([A-Za-z0-9_-]+)\/?/.exec(links[i].getAttribute("href"));
       if (m && m[1] !== "audio") links[i].setAttribute("href", "/reel/" + m[1] + "/");
@@ -812,10 +879,23 @@
       try { el.dispatchEvent(new Ctor(type, o)); } catch (e) {}
     }
     var P = view && view.PointerEvent, M = view && view.MouseEvent;
+    // Instagram's touch path opens the photo picker even for a hidden +.
+    var touchEnd = null;
+    try {
+      var t = new view.Touch({ identifier: 1, target: el, clientX: o.clientX, clientY: o.clientY });
+      var to = { bubbles: true, cancelable: true, composed: true, view: view };
+      el.dispatchEvent(new view.TouchEvent("touchstart", Object.assign({ touches: [t], targetTouches: [t], changedTouches: [t] }, to)));
+      touchEnd = function () { el.dispatchEvent(new view.TouchEvent("touchend", Object.assign({ touches: [], targetTouches: [], changedTouches: [t] }, to))); };
+    } catch (e) {}
     if (P) { o.pointerId = 1; o.pointerType = "touch"; o.isPrimary = true; fire("pointerdown", P); }
     if (M) fire("mousedown", M);
     if (P) fire("pointerup", P);
+    if (touchEnd) try { touchEnd(); } catch (e) {}
     if (M) fire("mouseup", M);
+    // Instagram's + is <a href="#">: don't also jump to "/#" (an extra Back step).
+    if (el.getAttribute && el.getAttribute("href") === "#") {
+      el.addEventListener("click", function (e) { e.preventDefault(); }, { once: true });
+    }
     el.click();
   }
   function runAction(doc, kind) {
@@ -976,6 +1056,8 @@
       playReelOnce();
       var viewingStory = /^\/stories\//.test(win.location.pathname || "");
       doc.documentElement.classList.toggle("__ih-viewing-story", viewingStory);
+      // In a chat, whatever friends send stays (see fixSharedReelLinks).
+      doc.documentElement.classList.toggle("__ih-chat", /^\/direct\//.test(win.location.pathname || ""));
       ensureStyle();
       if (doc.body) scan(doc, s);
     }
