@@ -24,7 +24,8 @@
     "suggested for you",
     "suggested posts",
     "suggested reels",
-    "suggestions for you"
+    "suggestions for you",
+    "more accounts"
   ];
 
   function merge(settings) {
@@ -86,6 +87,17 @@
       " width: auto !important; display: flex !important; justify-content: center !important; align-items: center !important;" +
       " margin-left: 0 !important; margin-right: 0 !important; }\n";
     css +=
+      ".__ih-empty { position: fixed; left: 0; right: 0; top: 50%; transform: translateY(-50%); z-index: 1;" +
+      " display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 40px; text-align: center;" +
+      " font: 15px -apple-system, system-ui, sans-serif; color: inherit; pointer-events: none; }\n" +
+      ".__ih-empty svg { margin-bottom: 6px; }\n" +
+      ".__ih-empty b { font-size: 20px; font-weight: 600; }\n" +
+      ".__ih-empty span { opacity: 0.6; line-height: 1.4; max-width: 280px; }\n" +
+      ".__ih-empty a { pointer-events: auto; text-decoration: none; }\n" +
+      ".__ih-btn { margin-top: 14px; background: #5856D6; color: #fff !important; font-weight: 600;" +
+      " padding: 11px 28px; border-radius: 10px; }\n" +
+      ".__ih-link { color: #6C6AE6 !important; font-weight: 600; padding: 8px; }\n";
+    css +=
       ".__ih-endcard { padding: 40px 24px; text-align: center; font: 15px -apple-system, sans-serif;" +
       " color: #8e8e8e; }\n.__ih-endcard b { display: block; font-size: 18px; color: inherit; margin-bottom: 6px; }\n";
     return css;
@@ -113,6 +125,77 @@
       if (AD_LABELS.indexOf(t) !== -1) return true;
     }
     return false;
+  }
+
+  function hasFollowButton(article) {
+    var btns = article.querySelectorAll("button, div[role='button'], a[role='link'] > div");
+    for (var i = 0; i < btns.length; i++) {
+      if ((btns[i].textContent || "").trim().toLowerCase() === "follow") return true;
+    }
+    return false;
+  }
+
+  // The feed header says "For you"; with suggestions hidden it really is your
+  // following feed, so say so. Only the text node changes, so Instagram's page
+  // code keeps working.
+  function relabelFeedHeader(doc, s) {
+    if (!s.hideSuggested || !isFeedPage(doc)) return;
+    var walker = doc.createTreeWalker(doc.body, 4 /* SHOW_TEXT */);
+    var n, seen = 0;
+    while ((n = walker.nextNode()) && seen < 400) {
+      seen++;
+      if ((n.nodeValue || "").trim().toLowerCase() === "for you" && !(n.parentElement && n.parentElement.closest("article"))) {
+        n.nodeValue = n.nodeValue.replace(/for you/i, "Following");
+        return;
+      }
+    }
+  }
+
+  // When everything left in the feed is hidden, show a calm "all caught up"
+  // screen instead of a blank page.
+  var MOON_SVG = '<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">' +
+    '<defs><linearGradient id="__ih-g" x1="0" y1="0" x2="1" y2="1">' +
+    '<stop offset="0" stop-color="#6C6AE6"/><stop offset="1" stop-color="#504ACC"/></linearGradient>' +
+    '<mask id="__ih-m"><rect width="64" height="64" fill="#fff"/><circle cx="40" cy="22" r="17" fill="#000"/></mask></defs>' +
+    '<circle cx="31" cy="34" r="21" fill="url(#__ih-g)" mask="url(#__ih-m)"/></svg>';
+
+  var EMPTY_DELAY_MS = 1500;
+  function updateEmptyState(doc, s, articles) {
+    var card = doc.getElementById("__ih-empty");
+    var anyVisible = false;
+    for (var i = 0; i < articles.length; i++) if (!articles[i].classList.contains("__ih-hidden")) { anyVisible = true; break; }
+    var loggedOut = !!doc.querySelector('a[href*="/accounts/login"], input[name="password"]');
+    var show = isFeedPage(doc) && !anyVisible && !loggedOut;
+    if (!show) {
+      doc.__ihEmptySince = 0;
+      if (card) card.parentNode.removeChild(card);
+      return;
+    }
+    if (card) return;
+    // Wait until the feed has stayed empty for a moment, so it never flashes
+    // while posts are still loading.
+    var now = Date.now();
+    if (!doc.__ihEmptySince) doc.__ihEmptySince = now;
+    var wait = EMPTY_DELAY_MS - (now - doc.__ihEmptySince);
+    if (wait > 0) {
+      var view = doc.defaultView;
+      if (view && !doc.__ihEmptyTimer) {
+        doc.__ihEmptyTimer = view.setTimeout(function () {
+          doc.__ihEmptyTimer = 0;
+          updateEmptyState(doc, s, doc.querySelectorAll("article"));
+        }, wait + 20);
+      }
+      return;
+    }
+    card = doc.createElement("div");
+    card.id = "__ih-empty";
+    card.className = "__ih-empty";
+    card.innerHTML = MOON_SVG +
+      "<b>You're all caught up</b>" +
+      "<span>You've seen the latest posts from people you follow.</span>" +
+      '<a class="__ih-btn" href="/direct/inbox/">Messages</a>' +
+      '<a class="__ih-link" href="/">Refresh</a>';
+    (doc.body || doc.documentElement).appendChild(card);
   }
 
   function hide(el) {
@@ -175,6 +258,9 @@
       var a = articles[i];
       var hideIt = false;
       if (s.hideSuggested && hasSuggestedLabel(a)) hideIt = true;
+      // "For you" mixes in posts from accounts you don't follow; those show a
+      // Follow button by the name. Hiding them leaves only people you follow.
+      if (s.hideSuggested && isFeedPage(doc) && hasFollowButton(a)) hideIt = true;
       // Only in the feed: a reel or post a friend sends you stays visible even if
       // it's a paid partnership.
       if (s.hideAds && isFeedPage(doc) && isSponsored(a)) hideIt = true;
@@ -210,6 +296,8 @@
     fixSharedReelLinks(doc, s);
     collapseNavSlots(doc, s);
     updateEndCard(doc, s, limitHit, articles);
+    relabelFeedHeader(doc, s);
+    updateEmptyState(doc, s, articles);
   }
 
 
@@ -319,7 +407,7 @@
     // A single reel (e.g. sent in DMs) plays once, then takes you back to where you
     // came from. Swiping toward the next reel also takes you back.
     function onSingleReel() {
-      return /^\/reel\//.test(win.location.pathname || "");
+      return !!win.location && /^\/reel\//.test(win.location.pathname || "");
     }
     function leaveSingleReel() {
       if (win.history.length > 1) win.history.back();
@@ -413,7 +501,7 @@
     };
   }
 
-  var api = { DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
+  var api = { EMPTY_DELAY_MS: EMPTY_DELAY_MS, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else if (root && root.document) install(root);
 })(typeof window !== "undefined" ? window : this);

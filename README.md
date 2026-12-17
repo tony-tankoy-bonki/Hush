@@ -19,7 +19,7 @@ Not affiliated with Instagram or Meta.
 | Open on Following, newest first | On |
 | Stop the feed after N posts | Off (20 posts when on) |
 
-Tap the small moon button in the bottom-left corner to change them.
+Tap the settings button on the right of the Hush bar at the top to change them.
 
 ## Install on your iPhone (no Mac needed)
 

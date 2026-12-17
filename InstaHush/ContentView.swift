@@ -8,23 +8,11 @@ struct ContentView: View {
     @StateObject private var web = WebController()
 
     var body: some View {
-        InstagramWebView(controller: web, settings: store.settings)
-            .ignoresSafeArea(.container, edges: .bottom)
-            .overlay(alignment: .bottomLeading) {
-                // GUESS: a small floating button sitting just above Instagram's tab bar.
-                Button { showSettings = true } label: {
-                    Image(systemName: "moon.stars.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Color.hush)
-                        .frame(width: 36, height: 36)
-                        .background(.ultraThinMaterial, in: Circle())
-                        .overlay(Circle().strokeBorder(.primary.opacity(0.08)))
-                        .shadow(color: .black.opacity(0.12), radius: 4, y: 1)
-                }
-                .padding(.leading, 12)
-                .padding(.bottom, 64)
-                .accessibilityLabel("Hush settings")
-            }
+        VStack(spacing: 0) {
+            HushTopBar { showSettings = true }
+            InstagramWebView(controller: web, settings: store.settings)
+        }
+        .ignoresSafeArea(.container, edges: .bottom)
             .onAppear {
                 // Used by CI to screenshot these screens.
                 let args = ProcessInfo.processInfo.arguments

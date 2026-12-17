@@ -108,3 +108,25 @@ test("sponsored posts are hidden, and shown again when Hide ads is off", async (
   w.__instahushApply({ hideAds: false });
   assert.ok(!hidden($("ad")));
 });
+
+test("For you posts from accounts you don't follow are hidden; header says Following", async () => {
+  const w = page(`<header><span>For you</span></header><main>
+    <article id="friend"><span>friend</span></article>
+    <article id="stranger"><span>stranger</span><button>Follow</button></article></main>`, {});
+  await tick();
+  const $ = (id) => w.document.getElementById(id);
+  assert.ok(!hidden($("friend")));
+  assert.ok(hidden($("stranger")));
+  assert.match(w.document.querySelector("header span").textContent, /Following/);
+});
+
+test("empty feed shows the all-caught-up screen after a moment, not on the login page", async () => {
+  const w = page(`<main><div><span>More accounts</span><div>a</div></div></main>`, {});
+  await tick();
+  assert.equal(w.document.getElementById("__ih-empty"), null); // not straight away
+  await new Promise((r) => setTimeout(r, 1700));
+  assert.ok(w.document.getElementById("__ih-empty"));
+  const out = page(`<main><a href="/accounts/login/">Log in</a></main>`, {});
+  await new Promise((r) => setTimeout(r, 1700));
+  assert.equal(out.document.getElementById("__ih-empty"), null);
+});
