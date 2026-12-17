@@ -212,3 +212,62 @@ test("the current tab is marked on every page, even where nothing was hidden", a
 test("Hush no longer fades the page itself (the app cross-fades instead)", () => {
   assert.doesNotMatch(hush.buildCSS(hush.DEFAULTS), /animation/);
 });
+
+test("app tab bar: page reports login and profile, hides Instagram's bar only when logged in", async () => {
+  const sent = [];
+  const w = page(FOLLOWING_PAGE(2), {});
+  await tick();
+  // Without the app's own bar, Instagram's stays.
+  assert.ok(!w.document.querySelector("#bar").matches("html.__ih-in .__ih-tabbar") ||
+    !/__ih-tabbar \{ display: none/.test(w.document.getElementById("__ih-style").textContent));
+  const st = hush.pageState(w.document);
+  assert.deepEqual(st, { loggedIn: true, loggedOut: false, profile: "/tonybxy/" });
+
+  const dom = new JSDOM(`<!doctype html><html><head></head><body>${FOLLOWING_PAGE(2)}</body></html>`,
+    { url: "https://www.instagram.com/", runScripts: "outside-only", pretendToBeVisual: true });
+  const n = dom.window;
+  windows.push(n);
+  n.__instahush = {};
+  n.__instahushNative = true;
+  n.webkit = { messageHandlers: { hush: { postMessage: (m) => sent.push(m) } } };
+  n.eval(SRC.replace("typeof module !== \"undefined\" && module.exports", "false"));
+  await tick();
+  assert.ok(n.document.documentElement.classList.contains("__ih-in"));
+  assert.match(n.document.getElementById("__ih-style").textContent, /html\.__ih-in \.__ih-tabbar \{ display: none/);
+  assert.equal(sent.length, 1, "sent once, not on every scan");
+  assert.equal(sent[0].profile, "/tonybxy/");
+  n.__instahushApply({ hideStories: true });
+  assert.match(n.document.getElementById("__ih-style").textContent, /__ih-tabbar \{ display: none/, "kept after a settings change");
+});
+
+test("logged-out page: no profile, reported as logged out, Instagram's bar stays", () => {
+  const w = page(`<main><a href="/accounts/login/">Log in</a></main>
+    <div id="bar"><div><a href="/"><svg></svg></a></div><div><a href="/direct/inbox/"><svg></svg></a></div><div><a href="/accounts/login/"><svg></svg></a></div></div>`, {});
+  const st = hush.pageState(w.document);
+  assert.equal(st.loggedIn, false);
+  assert.equal(st.loggedOut, true);
+  assert.equal(st.profile, "");
+  assert.ok(!w.document.documentElement.classList.contains("__ih-in"));
+});
+
+test("logged-out tab bar (links through the login page) still gets the indigo tab", async () => {
+  const w = page(`<main><a href="/accounts/login/">Log in</a></main>
+    <div id="bar"><div><a id="home" href="/"><svg></svg></a></div>
+      <div><a id="dm" href="/accounts/login/?next=%2Fdirect%2Finbox%2F"><svg></svg></a></div>
+      <div><a id="me" href="/accounts/login/?next=%2Fprofile%2F"><svg></svg></a></div></div>`, {});
+  await tick();
+  const $ = (id) => w.document.getElementById(id);
+  assert.ok($("bar").classList.contains("__ih-tabbar"));
+  assert.ok($("home").classList.contains("__ih-active"));
+  assert.ok(!$("dm").classList.contains("__ih-active"));
+});
+
+test("unknown tab bar shape: falls back to the bar Hush evened out", async () => {
+  const w = page(`<main></main><nav><div id="row"><div><a id="home" href="/"><svg></svg></a></div>
+    <div><a href="/explore/"><svg></svg></a></div><div><a href="/reels/"><svg></svg></a></div>
+    <div><a href="/inbox-somewhere/"><svg></svg></a></div></div></nav>`, {});
+  await tick();
+  const $ = (id) => w.document.getElementById(id);
+  assert.ok($("row").classList.contains("__ih-tabbar"));
+  assert.ok($("home").classList.contains("__ih-active"));
+});

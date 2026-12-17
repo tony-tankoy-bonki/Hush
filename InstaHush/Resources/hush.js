@@ -100,6 +100,8 @@
     css +=
       ".__ih-endcard { padding: 40px 24px; text-align: center; font: 15px -apple-system, sans-serif;" +
       " color: #8e8e8e; }\n.__ih-endcard b { display: block; font-size: 18px; color: inherit; margin-bottom: 6px; }\n";
+    // The app draws its own tab bar once you're logged in; hide Instagram's.
+    if (s.nativeTabs) css += "html.__ih-in .__ih-tabbar { display: none !important; }\n";
     // Bottom tabs: the current one is indigo, colour fades on change.
     css +=
       ".__ih-tabbar a svg { transition: color 0.2s ease-out; }\n" +
@@ -337,6 +339,7 @@
     fixSharedReelLinks(doc, s);
     collapseNavSlots(doc, s);
     markActiveTab(doc);
+    reportState(doc);
     updateEndCard(doc, s, limitHit, articles);
     relabelFeedHeader(doc, s);
     collapseFeedGap(doc, articles);
@@ -422,16 +425,20 @@
   // The tab bar is found from its Messages link, so it works on every page,
   // not only where Hush hid a tab.
   function firstSegment(path) { return (String(path || "").split("/")[1] || ""); }
+  var HOME_LINK = 'a[href="/"], a[href^="/?"]';
   function findTabBar(doc) {
-    var dms = doc.querySelectorAll('a[href^="/direct/inbox"]');
+    // Logged out, Instagram's links can go through the login page
+    // (/accounts/login/?next=/direct/inbox/), so match "direct" anywhere.
+    var dms = doc.querySelectorAll('a[href*="/direct/"], a[href*="%2Fdirect%2F"]');
     for (var i = 0; i < dms.length; i++) {
       if (dms[i].closest("article, [role='row'], [role='listitem'], [role='dialog']")) continue;
       for (var p = dms[i].parentElement; p && p !== doc.body; p = p.parentElement) {
         if (p.matches("main, [role='main']")) break;
-        if (p.querySelector('a[href="/"]') && p.querySelectorAll("a[href]").length >= 3) return p;
+        if (p.querySelector(HOME_LINK) && p.querySelectorAll("a[href]").length >= 3) return p;
       }
     }
-    return null;
+    // Fallback: the bar we already evened out after hiding tabs.
+    return doc.querySelector(".__ih-navrow");
   }
   function markActiveTab(doc) {
     var old = doc.querySelectorAll(".__ih-tabbar");
@@ -443,10 +450,41 @@
     var links = bar.querySelectorAll("a[href]");
     for (var i = 0; i < links.length; i++) {
       var there;
-      try { there = firstSegment(new URL(links[i].getAttribute("href"), "https://www.instagram.com/").pathname); } catch (e) { continue; }
+      try {
+        var u = new URL(links[i].getAttribute("href"), "https://www.instagram.com/");
+        var next = u.searchParams.get("next");
+        there = firstSegment(next && /^\//.test(next) ? next : u.pathname);
+      } catch (e) { continue; }
       var on = there === here;
       if (links[i].classList.contains("__ih-active") !== on) links[i].classList.toggle("__ih-active", on);
     }
+  }
+
+  // Tell the app whether you're logged in and where your profile is, so it can
+  // show its own tab bar. Sent only when something changes.
+  var NOT_PROFILE = /^(|direct|explore|reels|reel|create|notifications|accounts|stories|p)$/;
+  function pageState(doc) {
+    var loggedOut = !!doc.querySelector('a[href*="/accounts/login"], input[name="password"]');
+    var bar = doc.querySelector(".__ih-tabbar");
+    var profile = "";
+    if (bar) {
+      var links = bar.querySelectorAll("a[href]");
+      for (var i = 0; i < links.length; i++) {
+        var h = links[i].getAttribute("href") || "";
+        if (/^\/[^\/?#]+\/?$/.test(h) && !NOT_PROFILE.test(firstSegment(h))) profile = h;
+      }
+    }
+    return { loggedIn: !loggedOut && !!bar, loggedOut: loggedOut, profile: profile };
+  }
+  function reportState(doc) {
+    var st = pageState(doc);
+    doc.documentElement.classList.toggle("__ih-in", st.loggedIn);
+    var key = st.loggedIn + "|" + st.loggedOut + "|" + st.profile;
+    if (doc.__ihState === key) return;
+    doc.__ihState = key;
+    var view = doc.defaultView;
+    var h = view && view.webkit && view.webkit.messageHandlers && view.webkit.messageHandlers.hush;
+    if (h) try { h.postMessage(st); } catch (e) {}
   }
 
   function updateEndCard(doc, s, limitHit, articles) {
@@ -484,6 +522,7 @@
       return;
     }
     var s = merge(win.__instahush);
+    s.nativeTabs = !!win.__instahushNative;
     var styleEl = null;
     var scheduled = false;
 
@@ -597,12 +636,13 @@
 
     win.__instahushApply = function (next) {
       s = merge(next);
+      s.nativeTabs = !!win.__instahushNative;
       win.__instahush = s;
       if (!goHomeIfBlocked()) run();
     };
   }
 
-  var api = { EMPTY_DELAY_MS: EMPTY_DELAY_MS, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
+  var api = { pageState: pageState, EMPTY_DELAY_MS: EMPTY_DELAY_MS, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else if (root && root.document) install(root);
 })(typeof window !== "undefined" ? window : this);

@@ -3,16 +3,42 @@ import WebKit
 
 final class WebController: ObservableObject {
     weak var webView: WKWebView?
+    /// The tab's first page. A swipe from the left edge with no history left
+    /// (e.g. a chat opened from an alert) goes back here.
+    var rootURL: URL?
     func reload() { webView?.reload() }
+
+    func load(_ url: URL) { webView?.load(URLRequest(url: url)) }
+
+    /// Tapping the tab you're already on: back to its first page, or to the
+    /// top if you're already there (like any iPhone app).
+    func goToRoot(_ root: URL) {
+        guard let wv = webView else { return }
+        if wv.url?.path == root.path {
+            wv.evaluateJavaScript("window.scrollTo({ top: 0, behavior: 'smooth' })")
+        } else {
+            wv.load(URLRequest(url: root))
+        }
+    }
+}
+
+/// What the page tells the app (see reportState in hush.js).
+struct PageState: Equatable {
+    var loggedIn = false
+    var profilePath = ""
+    /// The page shows Instagram's login form.
+    var loggedOut = false
 }
 
 struct InstagramWebView: UIViewRepresentable {
     let controller: WebController
     let settings: HushSettings
+    var startURL: URL? = nil
+    var onState: ((PageState) -> Void)? = nil
 
     static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1"
 
-    func makeCoordinator() -> Coordinator { Coordinator(settings: settings) }
+    func makeCoordinator() -> Coordinator { Coordinator(settings: settings, onState: onState) }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -31,10 +57,19 @@ struct InstagramWebView: UIViewRepresentable {
         webView.uiDelegate = context.coordinator
         context.coordinator.observe(webView)
         controller.webView = webView
-        // A tapped message alert opens that chat.
-        MessageAlerts.shared.openURL = { [weak webView] url in webView?.load(URLRequest(url: url)) }
-        let start = MessageAlerts.shared.takePendingURL() ?? settings.homeURL
-        webView.load(URLRequest(url: start))
+        // Native pull to refresh.
+        let refresh = UIRefreshControl()
+        refresh.addTarget(context.coordinator, action: #selector(Coordinator.pulled(_:)), for: .valueChanged)
+        webView.scrollView.refreshControl = refresh
+        // Swipe back from the left edge works even when there's no page to go
+        // back to: it returns to the tab's first page.
+        let edge = UIScreenEdgePanGestureRecognizer(target: context.coordinator,
+                                                    action: #selector(Coordinator.edgeSwiped(_:)))
+        edge.edges = .left
+        edge.delegate = context.coordinator
+        webView.addGestureRecognizer(edge)
+        context.coordinator.controller = controller
+        webView.load(URLRequest(url: startURL ?? settings.homeURL))
         return webView
     }
 
@@ -42,12 +77,51 @@ struct InstagramWebView: UIViewRepresentable {
         context.coordinator.apply(settings, to: webView)
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, UIGestureRecognizerDelegate {
+        weak var controller: WebController?
+
+        @objc func edgeSwiped(_ g: UIScreenEdgePanGestureRecognizer) {
+            guard g.state == .ended, let wv = g.view as? WKWebView, !wv.canGoBack,
+                  let root = controller?.rootURL, wv.url?.path != root.path else { return }
+            // Only a real swipe, not a touch at the edge.
+            guard g.translation(in: wv).x > 60 || g.velocity(in: wv).x > 500 else { return }
+            wv.load(URLRequest(url: root))
+        }
+
+        // Only steps in when WebKit's own back swipe can't (no history).
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard let wv = g.view as? WKWebView else { return false }
+            return !wv.canGoBack
+        }
+
+        func gestureRecognizer(_ g: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
         let contentController = WKUserContentController()
         private var settings: HushSettings
         private var urlObservation: NSKeyValueObservation?
+        private let onState: ((PageState) -> Void)?
 
-        init(settings: HushSettings) { self.settings = settings }
+        init(settings: HushSettings, onState: ((PageState) -> Void)?) {
+            self.settings = settings
+            self.onState = onState
+            super.init()
+            contentController.add(WeakHandler(self), name: "hush")
+        }
+
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard let body = message.body as? [String: Any] else { return }
+            let state = PageState(loggedIn: body["loggedIn"] as? Bool ?? false,
+                                  profilePath: body["profile"] as? String ?? "",
+                                  loggedOut: body["loggedOut"] as? Bool ?? false)
+            onState?(state)
+        }
+
+        @objc func pulled(_ sender: UIRefreshControl) {
+            (sender.superview?.superview as? WKWebView)?.reload()
+            // Stop the spinner once the reload is under way; the cover fade takes over.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { sender.endRefreshing() }
+        }
 
         private static let hushSource: String = {
             guard let url = Bundle.main.url(forResource: "hush", withExtension: "js"),
@@ -57,7 +131,7 @@ struct InstagramWebView: UIViewRepresentable {
 
         func installScripts(settings: HushSettings) {
             contentController.removeAllUserScripts()
-            let prelude = "window.__instahush = \(settings.json);"
+            let prelude = "window.__instahush = \(settings.json); window.__instahushNative = true;"
             contentController.addUserScript(WKUserScript(source: prelude + "\n" + Self.hushSource,
                                                          injectionTime: .atDocumentStart,
                                                          forMainFrameOnly: true))
@@ -82,22 +156,26 @@ struct InstagramWebView: UIViewRepresentable {
             }
         }
 
-        // Switching section (Home, Messages, a profile...) cross-fades: a picture
-        // of the old screen sits on top while Instagram draws the new one, then
+        // Any move to another page (a tab, a chat, a profile, a post), whether
+        // from Hush's buttons or Instagram's own links, cross-fades: a picture of
+        // the old screen sits on top while Instagram draws the new one, then
         // fades away. The page itself is never dimmed or hidden.
-        private var lastSection: String?
+        private var lastPath: String?
 
-        private static func section(of url: URL) -> String {
-            url.path.split(separator: "/").first.map(String.init) ?? ""
+        static func shouldCrossFade(from old: String?, to new: String) -> Bool {
+            guard let old, old != new else { return false }
+            // Stories change the address every few seconds by themselves.
+            if old.hasPrefix("/stories/") && new.hasPrefix("/stories/") { return false }
+            return true
         }
 
         private func sectionChanged(to url: URL, in webView: WKWebView) {
-            let now = Self.section(of: url)
-            defer { lastSection = now }
-            guard let before = lastSection, before != now, cover == nil, !webView.isLoading,
+            let path = url.path
+            defer { lastPath = path }
+            guard Self.shouldCrossFade(from: lastPath, to: path), cover == nil, !webView.isLoading,
                   let shot = webView.snapshotView(afterScreenUpdates: false) else { return }
             addCover(shot, to: webView)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.uncover(duration: 0.22) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in self?.uncover(duration: 0.16) }
         }
 
         private func addCover(_ shot: UIView, to webView: WKWebView) {
@@ -168,6 +246,15 @@ struct InstagramWebView: UIViewRepresentable {
             }
             return nil
         }
+    }
+}
+
+/// WKUserContentController keeps its handlers alive; this avoids a retain cycle.
+private final class WeakHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+    init(_ target: WKScriptMessageHandler) { self.target = target }
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+        target?.userContentController(c, didReceive: m)
     }
 }
 

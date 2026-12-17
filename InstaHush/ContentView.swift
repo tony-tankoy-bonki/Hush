@@ -5,14 +5,31 @@ struct ContentView: View {
     @State private var showSettings = false
     @State private var showAlertsPrompt = false
     @Environment(\.scenePhase) private var phase
-    @StateObject private var web = WebController()
+    @StateObject private var tabs = TabsModel()
 
     var body: some View {
         VStack(spacing: 0) {
             HushTopBar { showSettings = true }
-            InstagramWebView(controller: web, settings: store.settings)
+            ZStack {
+                ForEach(tabs.opened) { tab in
+                    InstagramWebView(controller: tabs.controller(tab), settings: store.settings,
+                                     startURL: tabs.startURL(tab, settings: store.settings),
+                                     onState: tabs.update)
+                        .opacity(tabs.selected == tab ? 1 : 0)
+                        .allowsHitTesting(tabs.selected == tab)
+                        .accessibilityHidden(tabs.selected != tab)
+                }
+            }
+            .animation(.easeOut(duration: 0.12), value: tabs.selected)
+            .onAppear { tabs.syncRoots(settings: store.settings) }
+            .onChange(of: tabs.opened) { _ in tabs.syncRoots(settings: store.settings) }
+            .onChange(of: tabs.state) { _ in tabs.syncRoots(settings: store.settings) }
+            .onChange(of: store.settings) { _ in tabs.syncRoots(settings: store.settings) }
+            if tabs.showBar {
+                HushTabBar(tabs: tabs, settings: store.settings)
+            }
         }
-        .ignoresSafeArea(.container, edges: .bottom)
+        .ignoresSafeArea(.container, edges: tabs.showBar ? [] : .bottom)
             .onAppear {
                 // Used by CI to screenshot these screens.
                 let args = ProcessInfo.processInfo.arguments
@@ -28,7 +45,7 @@ struct ContentView: View {
                     .presentationDetents([.large])
             }
             .fullScreenCover(isPresented: $showSettings) {
-                SettingsView(onReload: { web.reload() })
+                SettingsView(onReload: { tabs.reloadSelected() })
                     .environmentObject(store)
                     .tint(Color.hush)
             }

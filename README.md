@@ -16,7 +16,6 @@ Not affiliated with Instagram or Meta.
 | Hide suggested posts and accounts | On |
 | Hide the Stories bar | Off |
 | Only show people I follow (newest first) | On |
-| Stop the feed after a while (N posts) | Off (20 posts when on) |
 
 Tap the settings button on the right of the Hush bar at the top to change them.
 
