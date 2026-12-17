@@ -68,3 +68,31 @@ test("on Messages the Messages tab is indigo and nothing is hidden", async () =>
   assert.equal(await page.$eval("#home svg", (s) => getComputedStyle(s).color), "rgb(0, 0, 0)");
   await ctx.close();
 });
+
+test("with the app's own tab bar, Instagram's whole bar is gone: no strip, no line", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 667 } }); // iPhone SE
+  const page = await ctx.newPage();
+  await page.route("https://www.instagram.com/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: PAGE }));
+  await page.addInitScript(`window.__instahush = {}; window.__instahushNative = true;`);
+  await page.addInitScript(SRC);
+  await page.goto("https://www.instagram.com/?variant=following");
+  await page.waitForTimeout(100);
+  const box = await page.$eval("#barbox", (e) => { const r = e.getBoundingClientRect(); return r.height; });
+  assert.equal(box, 0, "Instagram's fixed bar (background and top line) collapsed");
+  assert.equal(await visible(page, "#top"), 1, "header still there");
+  // Nothing pinned to the bottom of the screen is left visible.
+  const pinned = await page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => {
+    const cs = getComputedStyle(e), r = e.getBoundingClientRect();
+    return cs.position === "fixed" && r.height > 0 && r.bottom >= innerHeight - 1 && e.id !== "__ih-empty";
+  }).map((e) => e.id || e.tagName));
+  assert.deepEqual(pinned, []);
+  await ctx.close();
+});
+
+test("logged out (no app bar yet), Instagram's own bar stays", async () => {
+  const { ctx, page } = await open("https://www.instagram.com/");
+  await page.evaluate(() => document.querySelector("main").insertAdjacentHTML("beforeend", '<a href="/accounts/login/">Log in</a>'));
+  await page.waitForTimeout(100);
+  assert.ok((await page.$eval("#barbox", (e) => e.getBoundingClientRect().height)) > 40);
+  await ctx.close();
+});

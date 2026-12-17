@@ -131,7 +131,9 @@ struct InstagramWebView: UIViewRepresentable {
 
         func installScripts(settings: HushSettings) {
             contentController.removeAllUserScripts()
-            let prelude = "window.__instahush = \(settings.json); window.__instahushNative = true;"
+            // CI screenshots (--preview-tabs) show the logged-in look without logging in.
+            let preview = ProcessInfo.processInfo.arguments.contains("--preview-tabs") ? " window.__instahushPreview = true;" : ""
+            let prelude = "window.__instahush = \(settings.json); window.__instahushNative = true;" + preview
             contentController.addUserScript(WKUserScript(source: prelude + "\n" + Self.hushSource,
                                                          injectionTime: .atDocumentStart,
                                                          forMainFrameOnly: true))

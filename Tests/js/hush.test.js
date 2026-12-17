@@ -219,7 +219,7 @@ test("app tab bar: page reports login and profile, hides Instagram's bar only wh
   await tick();
   // Without the app's own bar, Instagram's stays.
   assert.ok(!w.document.querySelector("#bar").matches("html.__ih-in .__ih-tabbar") ||
-    !/__ih-tabbar \{ display: none/.test(w.document.getElementById("__ih-style").textContent));
+    !/__ih-tabbox \{ display: none/.test(w.document.getElementById("__ih-style").textContent));
   const st = hush.pageState(w.document);
   assert.deepEqual(st, { loggedIn: true, loggedOut: false, profile: "/tonybxy/" });
 
@@ -233,11 +233,11 @@ test("app tab bar: page reports login and profile, hides Instagram's bar only wh
   n.eval(SRC.replace("typeof module !== \"undefined\" && module.exports", "false"));
   await tick();
   assert.ok(n.document.documentElement.classList.contains("__ih-in"));
-  assert.match(n.document.getElementById("__ih-style").textContent, /html\.__ih-in \.__ih-tabbar \{ display: none/);
+  assert.match(n.document.getElementById("__ih-style").textContent, /html\.__ih-in \.__ih-tabbar, html\.__ih-in \.__ih-tabbox \{ display: none/);
   assert.equal(sent.length, 1, "sent once, not on every scan");
   assert.equal(sent[0].profile, "/tonybxy/");
   n.__instahushApply({ hideStories: true });
-  assert.match(n.document.getElementById("__ih-style").textContent, /__ih-tabbar \{ display: none/, "kept after a settings change");
+  assert.match(n.document.getElementById("__ih-style").textContent, /__ih-tabbox \{ display: none/, "kept after a settings change");
 });
 
 test("logged-out page: no profile, reported as logged out, Instagram's bar stays", () => {
@@ -270,4 +270,15 @@ test("unknown tab bar shape: falls back to the bar Hush evened out", async () =>
   const $ = (id) => w.document.getElementById(id);
   assert.ok($("row").classList.contains("__ih-tabbar"));
   assert.ok($("home").classList.contains("__ih-active"));
+});
+
+test("app tab bar: preview flag (CI screenshots) gives the logged-in look", async () => {
+  const dom = new JSDOM(`<!doctype html><html><head></head><body><main><a href="/accounts/login/">Log in</a></main></body></html>`,
+    { url: "https://www.instagram.com/", runScripts: "outside-only", pretendToBeVisual: true });
+  const n = dom.window;
+  windows.push(n);
+  n.__instahush = {}; n.__instahushNative = true; n.__instahushPreview = true;
+  n.eval(SRC.replace("typeof module !== \"undefined\" && module.exports", "false"));
+  await tick();
+  assert.ok(n.document.documentElement.classList.contains("__ih-in"));
 });

@@ -101,7 +101,9 @@
       ".__ih-endcard { padding: 40px 24px; text-align: center; font: 15px -apple-system, sans-serif;" +
       " color: #8e8e8e; }\n.__ih-endcard b { display: block; font-size: 18px; color: inherit; margin-bottom: 6px; }\n";
     // The app draws its own tab bar once you're logged in; hide Instagram's.
-    if (s.nativeTabs) css += "html.__ih-in .__ih-tabbar { display: none !important; }\n";
+    // Hide the whole fixed bar (its background and top line too), not just the
+    // row of icons, or an empty strip is left above the app's bar.
+    if (s.nativeTabs) css += "html.__ih-in .__ih-tabbar, html.__ih-in .__ih-tabbox { display: none !important; }\n";
     // Bottom tabs: the current one is indigo, colour fades on change.
     css +=
       ".__ih-tabbar a svg { transition: color 0.2s ease-out; }\n" +
@@ -440,12 +442,30 @@
     // Fallback: the bar we already evened out after hiding tabs.
     return doc.querySelector(".__ih-navrow");
   }
+  // The pinned container around the tab bar: the nearest fixed or sticky
+  // ancestor (a few levels up) that holds no page content.
+  function tabBoxOf(doc, bar) {
+    var view = doc.defaultView;
+    var cur = bar;
+    for (var i = 0; i < 6 && cur && cur !== doc.body; i++) {
+      if (cur.matches("main, article, header, [role='main']") || cur.querySelector("main, article, [role='main']")) break;
+      var pos = view && view.getComputedStyle ? view.getComputedStyle(cur).position : "";
+      if (pos === "fixed" || pos === "sticky") return cur;
+      cur = cur.parentElement;
+    }
+    return bar;
+  }
+
   function markActiveTab(doc) {
     var old = doc.querySelectorAll(".__ih-tabbar");
     var bar = findTabBar(doc);
     for (var o = 0; o < old.length; o++) if (old[o] !== bar) old[o].classList.remove("__ih-tabbar");
+    var oldBox = doc.querySelectorAll(".__ih-tabbox");
+    var box = bar ? tabBoxOf(doc, bar) : null;
+    for (var ob = 0; ob < oldBox.length; ob++) if (oldBox[ob] !== box) oldBox[ob].classList.remove("__ih-tabbox");
     if (!bar) return;
     bar.classList.add("__ih-tabbar");
+    if (box && !box.classList.contains("__ih-tabbox")) box.classList.add("__ih-tabbox");
     var here = firstSegment(doc.location ? doc.location.pathname : "");
     var links = bar.querySelectorAll("a[href]");
     for (var i = 0; i < links.length; i++) {
@@ -478,7 +498,8 @@
   }
   function reportState(doc) {
     var st = pageState(doc);
-    doc.documentElement.classList.toggle("__ih-in", st.loggedIn);
+    var view0 = doc.defaultView;
+    doc.documentElement.classList.toggle("__ih-in", st.loggedIn || !!(view0 && view0.__instahushPreview));
     var key = st.loggedIn + "|" + st.loggedOut + "|" + st.profile;
     if (doc.__ihState === key) return;
     doc.__ihState = key;
