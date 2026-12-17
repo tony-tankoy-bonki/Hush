@@ -79,6 +79,7 @@
     }
     var css = rules.length ? rules.join(",\n") + " { display: none !important; }\n" : "";
     css += ".__ih-hidden { display: none !important; }\n";
+    css += ".__ih-feedtitle { visibility: hidden !important; }\n";
     // A bar (bottom nav, profile tabs) that lost items: share the width out evenly
     // so the remaining icons stay centred and equally spaced, with no empty slot.
     css +=
@@ -160,16 +161,28 @@
     });
   }
 
+  // The feed's "For you" / "Following" title sits right under Hush's own bar
+  // and competes with it, so hide it (and its little menu arrow). Its space is
+  // kept, so + and the heart don't move. Text is relabelled too, in case.
   function relabelFeedHeader(doc, s) {
-    if (!s.hideSuggested || !isFeedPage(doc)) return;
+    if (!isFeedPage(doc)) return;
     var walker = textWalker(doc);
     var n, seen = 0;
     while ((n = walker.nextNode()) && seen < 5000) {
       seen++;
-      if ((n.nodeValue || "").trim().toLowerCase() === "for you" && !(n.parentElement && n.parentElement.closest("article"))) {
-        n.nodeValue = n.nodeValue.replace(/for you/i, "Following");
-        return;
-      }
+      var t = (n.nodeValue || "").trim().toLowerCase();
+      if (t !== "for you" && t !== "following") continue;
+      var el = n.parentElement;
+      if (!el || el.closest("article, #__ih-empty, [role='tablist']")) continue;
+      if (t === "for you" && s.hideSuggested) n.nodeValue = n.nodeValue.replace(/for you/i, "Following");
+      // The title block: climb while it doesn't take in the + / heart buttons.
+      var block = el;
+      while (block.parentElement && block.parentElement !== doc.body &&
+             !block.parentElement.querySelector(HEADER_CONTROLS) &&
+             !block.parentElement.matches("main, [role='main'], section, header") &&
+             (block.parentElement.textContent || "").trim().length <= 20) block = block.parentElement;
+      if (!block.classList.contains("__ih-feedtitle")) block.classList.add("__ih-feedtitle");
+      return;
     }
   }
 
@@ -601,13 +614,13 @@
         if (/^\/[^\/?#]+\/?$/.test(h) && !NOT_PROFILE.test(firstSegment(h))) profile = h;
       }
     }
-    return { loggedIn: !loggedOut && !!bar, loggedOut: loggedOut, profile: profile };
+    return { loggedIn: !loggedOut && !!bar, loggedOut: loggedOut, profile: profile, background: pageBackground(doc) };
   }
   function reportState(doc) {
     var st = pageState(doc);
     var view0 = doc.defaultView;
     doc.documentElement.classList.toggle("__ih-in", st.loggedIn || !!(view0 && view0.__instahushPreview));
-    var key = st.loggedIn + "|" + st.loggedOut + "|" + st.profile;
+    var key = st.loggedIn + "|" + st.loggedOut + "|" + st.profile + "|" + st.background;
     if (doc.__ihState === key) return;
     doc.__ihState = key;
     var view = doc.defaultView;

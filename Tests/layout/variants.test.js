@@ -50,6 +50,9 @@ for (const [name, html] of Object.entries(FEEDS)) {
     const { ctx, page, errors } = await load(html, "https://www.instagram.com/");
     await page.waitForTimeout(1800);
     assert.equal(await page.$eval("#hdr .t", (e) => e.textContent.trim()), "Following");
+    assert.equal(await page.$eval("#hdr .t", (e) => getComputedStyle(e).visibility), "hidden", "feed title hidden under Hush's bar");
+    assert.equal(await page.$eval('#hdr a[href="/create/"]', (e) => getComputedStyle(e).visibility), "visible", "+ stays");
+    assert.equal(await page.$eval('#hdr a[href="/notifications/"]', (e) => getComputedStyle(e).visibility), "visible", "heart stays");
     assert.equal(await h(page, "#hdr"), 56, "header kept");
     assert.equal(await h(page, "#tabs"), 0, "strip hidden");
     const rows = await page.$$eval(".r", (rs) => rs.filter((r) => r.getBoundingClientRect().height > 0).length);

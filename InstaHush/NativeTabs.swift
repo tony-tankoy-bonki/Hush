@@ -90,6 +90,7 @@ final class TabsModel: ObservableObject {
             var merged = new
             // Keep the last known profile if this page didn't show it.
             if merged.profilePath.isEmpty { merged.profilePath = self.state.profilePath }
+            if merged.background.isEmpty { merged.background = self.state.background }
             // Some pages (a chat) have no Instagram tab bar; only a login form
             // means you're logged out.
             merged.loggedIn = new.loggedIn || (self.state.loggedIn && !new.loggedOut)

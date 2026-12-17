@@ -30,6 +30,9 @@ for (const [w, h, name] of [[375, 667, "iPhone SE"], [430, 932, "Pro Max"]]) {
     await page.waitForTimeout(100);
 
     assert.equal(await page.$eval("#hdr .t", (e) => e.textContent.trim()), "Following", "header relabelled");
+    assert.equal(await page.$eval("#hdr .t", (e) => getComputedStyle(e).visibility), "hidden", "feed title hidden under Hush's bar");
+    assert.equal(await page.$eval('#hdr a[href="/create/"]', (e) => getComputedStyle(e).visibility), "visible", "+ stays");
+    assert.equal(await page.$eval('#hdr a[href="/notifications/"]', (e) => getComputedStyle(e).visibility), "visible", "heart stays");
     assert.equal(await page.$eval("#tabs", (e) => e.getBoundingClientRect().height), 0, "Suggested/More accounts strip hidden");
     assert.equal(await page.$eval("#barbox", (e) => e.getBoundingClientRect().height), 0, "Instagram's bottom bar gone");
 

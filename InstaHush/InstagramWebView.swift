@@ -28,7 +28,10 @@ struct PageState: Equatable {
     var profilePath = ""
     /// The page shows Instagram's login form.
     var loggedOut = false
+    /// Instagram's page background, e.g. "rgb(12, 16, 20)" (reported, not used yet).
+    var background = ""
 }
+
 
 struct InstagramWebView: UIViewRepresentable {
     let controller: WebController
@@ -113,7 +116,8 @@ struct InstagramWebView: UIViewRepresentable {
             guard let body = message.body as? [String: Any] else { return }
             let state = PageState(loggedIn: body["loggedIn"] as? Bool ?? false,
                                   profilePath: body["profile"] as? String ?? "",
-                                  loggedOut: body["loggedOut"] as? Bool ?? false)
+                                  loggedOut: body["loggedOut"] as? Bool ?? false,
+                                  background: body["background"] as? String ?? "")
             onState?(state)
         }
 
