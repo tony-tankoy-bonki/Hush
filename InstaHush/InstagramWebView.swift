@@ -156,19 +156,23 @@ struct InstagramWebView: UIViewRepresentable {
             }
         }
 
-        // Switching section (Home, Messages, a profile...) cross-fades: a picture
-        // of the old screen sits on top while Instagram draws the new one, then
+        // Any move to another page (a tab, a chat, a profile, a post), whether
+        // from Hush's buttons or Instagram's own links, cross-fades: a picture of
+        // the old screen sits on top while Instagram draws the new one, then
         // fades away. The page itself is never dimmed or hidden.
-        private var lastSection: String?
+        private var lastPath: String?
 
-        private static func section(of url: URL) -> String {
-            url.path.split(separator: "/").first.map(String.init) ?? ""
+        static func shouldCrossFade(from old: String?, to new: String) -> Bool {
+            guard let old, old != new else { return false }
+            // Stories change the address every few seconds by themselves.
+            if old.hasPrefix("/stories/") && new.hasPrefix("/stories/") { return false }
+            return true
         }
 
         private func sectionChanged(to url: URL, in webView: WKWebView) {
-            let now = Self.section(of: url)
-            defer { lastSection = now }
-            guard let before = lastSection, before != now, cover == nil, !webView.isLoading,
+            let path = url.path
+            defer { lastPath = path }
+            guard Self.shouldCrossFade(from: lastPath, to: path), cover == nil, !webView.isLoading,
                   let shot = webView.snapshotView(afterScreenUpdates: false) else { return }
             addCover(shot, to: webView)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.uncover(duration: 0.22) }
