@@ -8,7 +8,12 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+# A newer push to the same pull request replaces its older, unfinished run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   js-tests:
@@ -36,7 +41,7 @@ jobs:
       - run: npm install --no-save playwright@1.63.0
       - run: node --test Tests/layout/*.test.js
 
-  # The three Mac jobs run side by side; publish waits for all of them.
+  # The two Mac jobs run side by side; publish waits for them and the Linux tests.
   unit-tests:
     runs-on: macos-15
     steps:
@@ -51,76 +56,6 @@ jobs:
           xcodebuild test -project InstaHush.xcodeproj -scheme InstaHush \
             -destination "platform=iOS Simulator,name=$SIM" CODE_SIGNING_ALLOWED=NO | tail -30
           exit ${PIPESTATUS[0]}
-
-  screenshots:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install XcodeGen
-        run: brew install xcodegen
-      - name: Generate Xcode project
-        run: xcodegen generate
-      - name: Smoke test in simulator (launch and screenshot)
-        run: |
-          SIM=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [0-9]+[^(]*' | sed 's/ *$//')
-          xcodebuild -project InstaHush.xcodeproj -scheme InstaHush -configuration Debug \
-            -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath simbuild \
-            CODE_SIGNING_ALLOWED=NO build | tail -5
-          xcrun simctl boot "$SIM" || true
-          xcrun simctl bootstatus "$SIM" -b
-          xcrun simctl install booted simbuild/Build/Products/Debug-iphonesimulator/InstaHush.app
-          xcrun simctl launch booted com.instahush.app
-          sleep 25
-          mkdir -p screenshots
-          xcrun simctl io booted screenshot screenshots/launch.png
-          # Still running after 25s = no crash on launch.
-          xcrun simctl spawn booted launchctl list | grep -q com.instahush.app
-          xcrun simctl terminate booted com.instahush.app
-          xcrun simctl launch booted com.instahush.app --show-settings
-          sleep 6
-          xcrun simctl io booted screenshot screenshots/settings.png
-          xcrun simctl terminate booted com.instahush.app
-          xcrun simctl launch booted com.instahush.app --show-alerts-prompt
-          sleep 6
-          xcrun simctl io booted screenshot screenshots/alerts-prompt.png
-          xcrun simctl terminate booted com.instahush.app
-          xcrun simctl launch booted com.instahush.app --preview-tabs
-          sleep 8
-          xcrun simctl io booted screenshot screenshots/tabs.png
-          xcrun simctl shutdown all || true
-      - name: Check smallest and largest iPhones (responsive layout)
-        run: |
-          APP=simbuild/Build/Products/Debug-iphonesimulator/InstaHush.app
-          for PAT in "iPhone SE" "Pro Max"; do
-            UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for r in d for x in d[r] if '$PAT' in x['name']))" || true)
-            if [ -z "$UDID" ]; then echo "no simulator matching $PAT"; continue; fi
-            NAME=$(echo "$PAT" | tr ' ' '-' | tr A-Z a-z)
-            xcrun simctl boot "$UDID" || true
-            xcrun simctl bootstatus "$UDID" -b
-            xcrun simctl install "$UDID" "$APP"
-            xcrun simctl launch "$UDID" com.instahush.app --preview-tabs
-            sleep 15
-            xcrun simctl io "$UDID" screenshot "screenshots/tabs-$NAME.png"
-            xcrun simctl launch --terminate-running-process "$UDID" com.instahush.app --show-settings
-            sleep 6
-            xcrun simctl io "$UDID" screenshot "screenshots/settings-$NAME.png"
-            xcrun simctl shutdown "$UDID"
-          done
-          ls screenshots
-      - name: Package simulator app (for Appetize.io) and Chrome test script
-        run: |
-          (cd simbuild/Build/Products/Debug-iphonesimulator && zip -qry "$GITHUB_WORKSPACE/Hush-simulator.zip" InstaHush.app)
-          sh tools/make-userscript.sh hush.user.js
-          ls -lh Hush-simulator.zip hush.user.js
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: screenshots
-          path: |
-            screenshots/
-            Hush-simulator.zip
-            hush.user.js
-          if-no-files-found: ignore
 
   build:
     runs-on: macos-15
@@ -148,7 +83,9 @@ jobs:
           path: InstaHush.ipa
 
   publish:
-    needs: [js-tests, layout-tests, unit-tests, screenshots, build]
+    permissions:
+      contents: write
+    needs: [js-tests, layout-tests, unit-tests, build]
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -156,16 +93,15 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: out
-      - name: Publish "latest" download (main only)
+      - name: Publish versioned download (main only)
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -R out | head -50
-          gh release delete latest --cleanup-tag -y || true
-          gh release create latest out/InstaHush-ipa/InstaHush.ipa out/screenshots/Hush-simulator.zip \
-            out/screenshots/hush.user.js out/screenshots/screenshots/*.png --prerelease \
-            --target "$GITHUB_SHA" --title "Latest build" \
+          TAG="build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$TAG" out/InstaHush-ipa/InstaHush.ipa --prerelease \
+            --target "$GITHUB_SHA" --title "Hush build $GITHUB_RUN_NUMBER" \
             --notes "Built automatically from ${GITHUB_SHA::7}. Download InstaHush.ipa and add it in AltStore."
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/v')

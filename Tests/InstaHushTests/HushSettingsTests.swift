@@ -16,6 +16,21 @@ final class HushSettingsTests: XCTestCase {
         super.tearDown()
     }
 
+    func testInboxCookieScope() throws {
+        func allowed(_ domain: String, _ path: String) throws -> Bool {
+            let item = try XCTUnwrap(HTTPCookie(properties: [
+                .name: "fixture", .value: "test", .domain: domain, .path: path
+            ]))
+            return MessageAlerts.appliesToInbox(item)
+        }
+        XCTAssertTrue(try allowed(".instagram.com", "/"))
+        XCTAssertTrue(try allowed("www.instagram.com", "/api/v1"))
+        XCTAssertFalse(try allowed("notinstagram.com", "/"))
+        XCTAssertFalse(try allowed("other.instagram.com", "/"))
+        XCTAssertFalse(try allowed(".instagram.com", "/api/v"))
+        XCTAssertFalse(try allowed(".instagram.com", "/accounts"))
+    }
+
     func testDefaults() {
         let s = HushSettings()
         XCTAssertTrue(s.hideReels)

@@ -3,6 +3,7 @@ import WebKit
 
 final class WebController: ObservableObject {
     weak var webView: WKWebView?
+    var onRoute: ((URL) -> Void)?
     /// The tab's first page. A swipe from the left edge with no history left
     /// (e.g. a chat opened from an alert) goes back here.
     var rootURL: URL?
@@ -90,6 +91,16 @@ struct InstagramWebView: UIViewRepresentable {
         edge.delegate = context.coordinator
         webView.addGestureRecognizer(edge)
         context.coordinator.controller = controller
+        #if DEBUG
+        // CI installs the synthetic page only in its simulator build.
+        if ProcessInfo.processInfo.arguments.contains("--offline-preview") ||
+            ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            let fixture = Bundle.main.url(forResource: "foryou", withExtension: "html")
+            let html = fixture.flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+            webView.loadHTMLString(html ?? "<main></main>", baseURL: settings.homeURL)
+            return webView
+        }
+        #endif
         webView.load(URLRequest(url: startURL ?? settings.homeURL))
         return webView
     }
@@ -131,7 +142,10 @@ struct InstagramWebView: UIViewRepresentable {
         }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard let body = message.body as? [String: Any] else { return }
+            let origin = message.frameInfo.securityOrigin
+            guard message.frameInfo.isMainFrame, origin.protocol == "https",
+                  ["www.instagram.com", "instagram.com", "m.instagram.com"].contains(origin.host.lowercased()),
+                  let body = message.body as? [String: Any] else { return }
             // The caught-up screen's Messages button: switch to the Messages tab.
             if let tab = body["openTab"] as? String {
                 NotificationCenter.default.post(name: .hushOpenTab, object: tab)
@@ -160,7 +174,12 @@ struct InstagramWebView: UIViewRepresentable {
             contentController.removeAllUserScripts()
             // CI screenshots (--preview-tabs) show the logged-in look without logging in.
             let preview = ProcessInfo.processInfo.arguments.contains("--preview-tabs") ? " window.__instahushPreview = true;" : ""
-            let prelude = "window.__instahush = \(settings.json); window.__instahushNative = true;" + preview
+            var prelude = "window.__instahush = \(settings.json); window.__instahushNative = true;" + preview
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--preview-suggestions") {
+                prelude += " window.__instahush.hideSuggested = false;"
+            }
+            #endif
             contentController.addUserScript(WKUserScript(source: prelude + "\n" + Self.hushSource,
                                                          injectionTime: .atDocumentStart,
                                                          forMainFrameOnly: true))
@@ -179,6 +198,8 @@ struct InstagramWebView: UIViewRepresentable {
                 guard let self, let url = wv.url else { return }
                 if URLBlocker.shouldBlock(url: url, settings: self.settings) {
                     DispatchQueue.main.async { wv.load(URLRequest(url: self.settings.homeURL)) }
+                } else {
+                    DispatchQueue.main.async { [weak self] in self?.controller?.onRoute?(url) }
                 }
             }
         }
