@@ -10,10 +10,16 @@ final class WebController: ObservableObject {
 
     func load(_ url: URL) { webView?.load(URLRequest(url: url)) }
 
-    /// "create" or "activity": see runAction in hush.js.
-    func runAction(_ kind: String) {
-        guard kind == "create" || kind == "activity" else { return }
-        webView?.evaluateJavaScript("window.__instahushAction && window.__instahushAction('\(kind)')")
+    /// "create" or "activity": taps Instagram's own control (see runAction in
+    /// hush.js). Instagram's + only exists on the feed, so when the page has
+    /// none, go to the feed and try again while it renders (about 6s at most).
+    func runAction(_ kind: String, attempt: Int = 0) {
+        guard kind == "create" || kind == "activity", let wv = webView else { return }
+        wv.evaluateJavaScript("window.__instahushAction ? window.__instahushAction('\(kind)') : 'missing'") { [weak self] result, _ in
+            guard let self, (result as? String) ?? "missing" == "missing", attempt < 15 else { return }
+            if attempt == 0, let root = self.rootURL { wv.load(URLRequest(url: root)) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.runAction(kind, attempt: attempt + 1) }
+        }
     }
 
     /// Tapping the tab you're already on: back to its first page, or to the

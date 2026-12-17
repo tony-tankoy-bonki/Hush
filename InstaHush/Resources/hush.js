@@ -188,6 +188,16 @@
     return false;
   }
 
+  function dialogOpen(doc) {
+    var d = doc.querySelectorAll("[role='dialog'], [aria-modal='true'], dialog[open]");
+    for (var i = 0; i < d.length; i++) {
+      if (d[i].closest(".__ih-hidden")) continue;
+      var r = d[i].getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) return true;
+    }
+    return false;
+  }
+
   var EMPTY_DELAY_MS = 1500;
   function updateEmptyState(doc, s, articles) {
     var card = doc.getElementById("__ih-empty");
@@ -196,7 +206,9 @@
     var loggedOut = !!doc.querySelector('a[href*="/accounts/login"], input[name="password"]');
     // Posts aren't always <article>: never cover a page that still shows a
     // big photo or video.
-    var show = isFeedPage(doc) && !anyVisible && !loggedOut && !hasVisibleMedia(doc);
+    // Never over an open Instagram sheet (e.g. "Save your login info?"), or
+    // its buttons can't be tapped.
+    var show = isFeedPage(doc) && !anyVisible && !loggedOut && !dialogOpen(doc) && !hasVisibleMedia(doc);
     if (!show) {
       doc.__ihEmptySince = 0;
       if (card) card.parentNode.removeChild(card);
@@ -287,8 +299,40 @@
   // One pass over the page's visible text per scan finds the Follow buttons,
   // "Suggested for you" labels and the feed title together.
   var scanText = null;
+  // Instagram's own nags: the web "Turn on notifications" pop-up (the app has
+  // its own alerts) and the "Use the app" banner.
+  var PROMPT_TEXT = ["turn on notifications", "use the app"];
+  function handlePrompts(doc, s) {
+    var view = doc.defaultView;
+    var els = scanText ? scanText.prompts : [];
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i], t = (el.textContent || "").trim().toLowerCase();
+      if (t === "turn on notifications") {
+        if (!s.nativeTabs) continue;
+        var dlg = el.closest("[role='dialog'], [aria-modal='true'], dialog");
+        if (!dlg) continue;
+        if (dlg.__ihDismissed === "hidden") { hide(dlg); continue; }
+        if (dlg.__ihDismissed) continue;
+        var btns = dlg.querySelectorAll("button, [role='button']");
+        var notNow = null;
+        for (var b = 0; b < btns.length; b++) if ((btns[b].textContent || "").trim().toLowerCase() === "not now") notNow = btns[b];
+        dlg.__ihDismissed = notNow ? "clicked" : "hidden";
+        if (notNow) notNow.click(); else hide(dlg);
+      } else {
+        // The banner is pinned to the bottom: hide its fixed box only.
+        var cur = el;
+        for (var k = 0; k < 8 && cur && cur !== doc.body; k++) {
+          if (cur.matches("main, article, [role='main']") || cur.querySelector("main, article, [role='main'], .__ih-tabbar")) break;
+          var pos = view && view.getComputedStyle ? view.getComputedStyle(cur).position : "";
+          if (pos === "fixed" || pos === "sticky") { hide(cur); break; }
+          cur = cur.parentElement;
+        }
+      }
+    }
+  }
+
   function indexText(doc) {
-    var out = { follow: [], suggested: [], titles: [] };
+    var out = { follow: [], suggested: [], titles: [], prompts: [] };
     if (!doc.body) return out;
     var walker = doc.createTreeWalker(doc.body, 4 /* SHOW_TEXT */, {
       acceptNode: function (n) {
@@ -311,6 +355,7 @@
         out.suggested.push(el);
       }
       if (t === "for you" || t === "following") out.titles.push(n);
+      if (PROMPT_TEXT.indexOf(t) !== -1) out.prompts.push(el);
     }
     return out;
   }
@@ -319,7 +364,9 @@
   // page structure (posts, main, nav, header, tabs). Instagram wraps the whole page
   // in a <section>, so closest("section") would hide everything.
   var STRUCTURE = "article, main, nav, header, [role='main'], [role='tablist'], [role='navigation']";
-  var HEADER_CONTROLS = 'a[href^="/create"], a[href*="/notifications"], a[href*="/direct/"]';
+  // Logged in, Instagram's + is <a href="#"> with svg[aria-label="Create"].
+  var HEADER_CONTROLS = 'a[href^="/create"], a[href*="/notifications"], a[href*="/direct/"], ' +
+    '[aria-label="Create"], [aria-label="New post"], [aria-label="Notifications"]';
   function isHuge(el) {
     var view = el.ownerDocument && el.ownerDocument.defaultView;
     if (!view || !el.getBoundingClientRect) return false;
@@ -467,6 +514,7 @@
     safe(function () { collapseNavSlots(doc, s); });
     safe(function () { markActiveTab(doc); });
     safe(function () { markIgHeader(doc, s); });
+    safe(function () { handlePrompts(doc, s); });
     safe(function () { reportState(doc); });
     safe(function () { updateEndCard(doc, s, limitHit, articles); });
     safe(function () { relabelFeedHeader(doc, s); });
@@ -608,23 +656,35 @@
   // Instagram's own header row on the feed (+, "For you", heart). In the app
   // these controls are in the Hush bar, so the whole row (and an empty spacer
   // that holds its height, if any) is hidden.
-  var CREATE_LINK = 'a[href^="/create"]';
-  var ACTIVITY_LINK = 'a[href*="/notifications"]';
+  // Real logged-in page (17 Dec): <header> (fixed) holds the title on the left
+  // and, on the right, + (<a href="#"> with svg[aria-label="Create"]) and the
+  // heart (<a href="/notifications/">), inside nav > div wrappers that hold
+  // its height in the page.
+  var CREATE_SEL = 'a[href^="/create"], [aria-label="Create"], [aria-label="New post"]';
+  var ACTIVITY_SEL = 'a[href*="/notifications"], [aria-label="Notifications"]';
+  function controls(doc, sel) {
+    var found = doc.querySelectorAll(sel), out = [], inHeader = [];
+    for (var i = 0; i < found.length; i++) {
+      var el = found[i].closest("a, [role='link'], [role='button'], button") || found[i];
+      if (el.closest("article, [role='dialog'], .__ih-tabbar, .__ih-tabbox")) continue;
+      if (out.indexOf(el) !== -1 || inHeader.indexOf(el) !== -1) continue;
+      (el.closest("header") ? inHeader : out).push(el);
+    }
+    return inHeader.concat(out); // Instagram's header first
+  }
+  var NOT_HEADER = "article, [role='tablist'], main, [role='main'], .__ih-tabbar, .__ih-tabbox, #__ih-empty";
   function igHeaderRow(doc) {
-    var create = doc.querySelectorAll(CREATE_LINK);
+    var create = controls(doc, CREATE_SEL);
     for (var i = 0; i < create.length; i++) {
-      var c = create[i];
-      if (c.closest("article, [role='dialog'], .__ih-tabbar, .__ih-tabbox")) continue;
-      var row = c.parentElement;
-      while (row && row !== doc.body && !row.querySelector(ACTIVITY_LINK)) {
-        if (row.matches("main, [role='main']")) { row = null; break; }
+      var row = create[i].parentElement;
+      while (row && row !== doc.body && !row.querySelector(ACTIVITY_SEL)) {
+        if (row.matches("main, [role='main'], section")) { row = null; break; }
         row = row.parentElement;
       }
-      if (!row || row === doc.body || row.matches("main, [role='main']")) continue;
-      if (row.querySelector("article, [role='tablist'], main, [role='main']")) continue;
-      if (row.querySelectorAll("a[href]").length > 4) continue;
-      var r = row.getBoundingClientRect();
-      if (r.height > 120) continue;
+      if (!row || row === doc.body || row.matches("main, [role='main'], section")) continue;
+      if (row.querySelector(NOT_HEADER)) continue;
+      if (row.querySelectorAll("a[href]").length > 6) continue;
+      if (row.getBoundingClientRect().height > 120) continue;
       return row;
     }
     return null;
@@ -635,15 +695,15 @@
     if (s.nativeTabs && isFeedPage(doc)) {
       var row = igHeaderRow(doc);
       if (row) {
-        var view = doc.defaultView;
+        // Take the whole header (title too) and the wrappers holding its
+        // height: the highest ancestor that is still only the header.
         var box = row;
         var cur = row.parentElement;
-        for (var i = 0; i < 4 && cur && cur !== doc.body; i++) {
-          if (cur.matches("main, [role='main'], section") ||
-              cur.querySelector("article, [role='tablist'], main, [role='main']")) break;
+        for (var i = 0; i < 8 && cur && cur !== doc.body; i++) {
+          if (cur.matches("main, [role='main'], section, body") || cur.querySelector(NOT_HEADER)) break;
+          if (cur.querySelectorAll("a[href]").length > 6) break;
           if (cur.getBoundingClientRect().height > 120) break;
-          var pos = view && view.getComputedStyle ? view.getComputedStyle(cur).position : "";
-          if (pos === "fixed" || pos === "sticky") { box = cur; break; }
+          box = cur;
           cur = cur.parentElement;
         }
         keep.push(box);
@@ -663,17 +723,13 @@
 
   // The Hush bar's + and heart: tap Instagram's own control (so its own flow
   // runs), or open the page directly if this page doesn't have it.
+  // Instagram's + opens the photo picker straight from the feed, so with no +
+  // on this page the app goes to the feed first and asks again ("missing").
   function runAction(doc, kind) {
-    var sel = kind === "create" ? CREATE_LINK : ACTIVITY_LINK;
-    var links = doc.querySelectorAll(sel);
-    for (var i = 0; i < links.length; i++) {
-      if (links[i].closest("article, [role='dialog']")) continue;
-      links[i].click();
-      return "clicked";
-    }
-    var path = kind === "create" ? "/create/select/" : "/notifications/";
-    if (doc.location) doc.location.assign(path);
-    return "opened";
+    var found = controls(doc, kind === "create" ? CREATE_SEL : ACTIVITY_SEL);
+    if (found.length) { found[0].click(); return "clicked"; }
+    if (kind === "activity" && doc.location) { doc.location.assign("/notifications/"); return "opened"; }
+    return "missing";
   }
 
   function markActiveTab(doc) {

@@ -91,11 +91,74 @@ test("a fixed header row with a spacer holding its height leaves no gap", async 
   await ctx.close();
 });
 
-test("off the feed with no + on the page, the Hush bar's + opens Instagram's new post page", async () => {
+// tony's real logged-in header (PC check, 17 Dec 2026, sanitised): title left,
+// + (<a href="#">, opens the photo picker) and heart right, in a fixed <header>
+// inside nav > div wrappers that hold its 45px in the page.
+const REAL = BASE
+  .replace(/<div class="hdr" id="hdr">[\s\S]*?<\/a><\/div>/,
+    '</div></main><span id="x"></span>')
+  .replace('<div id="root"><section><main role="main"><div>',
+    '<div id="root"><section><nav id="nav" style="position:relative;height:45px"><div style="position:relative;height:45px">' +
+    '<header id="real" style="position:fixed;top:0;left:0;right:0;height:44px;display:flex;z-index:1"><div style="display:flex;flex:1;align-items:center;justify-content:space-between;height:44px">' +
+    '<h1><div><div><div role="button" id="title">For you</div><div role="button" style="width:28px;height:28px"><svg></svg></div></div></div></h1>' +
+    '<div style="display:flex;height:48px"><a href="#" role="link" id="plus"><svg aria-label="Create" style="width:24px;height:24px"></svg></a>' +
+    '<div><span><div style="position:relative"><a href="/notifications/" role="link" id="heart"><svg aria-label="Notifications" style="width:24px;height:24px"></svg></a></div></span></div></div>' +
+    '</div></header></div></nav><main role="main"><div>')
+  .replace('</div></main><span id="x"></span>', '');
+
+test("real logged-in header: whole row and its 45px wrapper hidden, + and heart still work", async () => {
+  const { ctx, page, errors } = await load(REAL, "https://www.instagram.com/");
+  await page.waitForTimeout(1800);
+  assert.equal(await h(page, "#nav"), 0, "header and the wrapper holding its height are gone");
+  assert.equal(await page.$eval("main", (e) => Math.round(e.getBoundingClientRect().top)), 0, "feed starts at the top, no gap");
+  const clicked = await page.evaluate(() => {
+    const got = [];
+    document.addEventListener("click", (e) => { const a = e.target.closest("a"); if (a) { got.push(a.id); e.preventDefault(); } }, true);
+    return [window.__instahushAction("create"), window.__instahushAction("activity"), got];
+  });
+  assert.deepEqual(clicked, ["clicked", "clicked", ["plus", "heart"]]);
+  assert.equal(await h(page, "#tabs"), 0, "strip hidden");
+  assert.equal(await page.$eval("#__ih-empty", (e) => e.getBoundingClientRect().top), 0, "card at the top");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("the caught-up card never covers Instagram's 'Save your login info?' sheet", async () => {
+  const html = REAL.replace("</body>", '<div role="dialog" id="sheet" style="position:fixed;bottom:0;left:0;right:0;height:240px;z-index:5"><button id="notnow">Not now</button></div></body>');
+  const { ctx, page } = await load(html, "https://www.instagram.com/");
+  await page.waitForTimeout(1800);
+  assert.equal(await page.$("#__ih-empty"), null, "no card while the sheet is open");
+  const hit = await page.evaluate(() => { const r = document.getElementById("notnow").getBoundingClientRect(); return document.elementFromPoint(r.x + 5, r.y + 5).id; });
+  assert.equal(hit, "notnow", "Not now can be tapped");
+  await page.evaluate(() => document.getElementById("sheet").remove());
+  await page.waitForTimeout(1800);
+  assert.notEqual(await page.$("#__ih-empty"), null, "card comes back once the sheet is closed");
+  await ctx.close();
+});
+
+test("Instagram's 'Turn on notifications' pop-up is dismissed (the app has its own alerts)", async () => {
+  const html = REAL.replace("</body>", '<div role="dialog" id="np" style="position:fixed;inset:0;z-index:5"><h2>Turn on Notifications</h2><span>Know right away when people message you.</span><button id="on">Turn On</button><button id="nn">Not Now</button></div>' +
+    "<script>document.getElementById('nn').onclick=()=>{window.__dismissed=(window.__dismissed||0)+1;document.getElementById('np').remove();};document.getElementById('on').onclick=()=>{window.__turnedOn=1;};</script></body>");
+  const { ctx, page } = await load(html, "https://www.instagram.com/direct/inbox/");
+  await page.waitForTimeout(500);
+  assert.deepEqual(await page.evaluate(() => [window.__dismissed, window.__turnedOn, !!document.getElementById("np")]), [1, undefined, false]);
+  await ctx.close();
+});
+
+test("Instagram's 'Use the app' banner at the bottom is hidden, the profile isn't", async () => {
+  const html = `<!doctype html><html><body><div id="root"><section><main role="main" id="m" style="height:900px"><h2>someone</h2></main>
+    <div id="banner" style="position:fixed;bottom:0;left:0;right:0;height:60px"><div><span>Use the app</span><div role="button">✕</div></div></div></section></div></body></html>`;
+  const { ctx, page } = await load(html, "https://www.instagram.com/someone/");
+  await page.waitForTimeout(400);
+  assert.equal(await h(page, "#banner"), 0, "banner hidden");
+  assert.equal(await h(page, "#m"), 900, "profile untouched");
+  await ctx.close();
+});
+
+test("with no + on the page, the action says so (the app then opens the feed and asks again)", async () => {
   const { ctx, page } = await load(BASE.replace(/<a href="\/create\/">[\s\S]*?<\/a>/, ""), "https://www.instagram.com/");
   await page.waitForTimeout(300);
-  const [req] = await Promise.all([page.waitForRequest((r) => r.url().includes("/create/")), page.evaluate(() => window.__instahushAction("create"))]);
-  assert.match(req.url(), /\/create\/select\/$/);
+  assert.equal(await page.evaluate(() => window.__instahushAction("create")), "missing");
   await ctx.close();
 });
 
