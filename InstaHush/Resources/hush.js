@@ -88,7 +88,7 @@
       " width: auto !important; display: flex !important; justify-content: center !important; align-items: center !important;" +
       " margin-left: 0 !important; margin-right: 0 !important; }\n";
     css +=
-      ".__ih-empty { position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 1000; background: Canvas;" +
+      ".__ih-empty { position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 0; background: Canvas;" +
       " display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 0 40px;" +
       " text-align: center; font: 15px -apple-system, system-ui, sans-serif; color: inherit; }\n" +
       ".__ih-empty svg { width: 72px !important; height: 72px !important; flex: none !important; margin-bottom: 6px; }\n" +
@@ -179,7 +179,9 @@
     '<circle cx="31" cy="34" r="21" fill="url(#__ih-g)" mask="url(#__ih-m)"/></svg>';
 
   function hasVisibleMedia(doc) {
-    var m = doc.querySelectorAll("main img, main video, [role='main'] img, [role='main'] video");
+    // Anywhere on the page: Instagram's + flow (photo preview, canvas) opens
+    // outside <main>.
+    var m = doc.querySelectorAll("img, video, canvas");
     for (var i = 0; i < m.length; i++) {
       if (m[i].closest(".__ih-hidden, #__ih-empty")) continue;
       var r = m[i].getBoundingClientRect();
@@ -188,12 +190,27 @@
     return false;
   }
 
+  // Something of Instagram's open over the page: a dialog, sheet or menu, or a
+  // big layer pinned over the page (e.g. the + flow).
   function dialogOpen(doc) {
-    var d = doc.querySelectorAll("[role='dialog'], [aria-modal='true'], dialog[open]");
+    var d = doc.querySelectorAll("[role='dialog'], [aria-modal='true'], dialog[open], [role='menu'], [role='listbox']");
     for (var i = 0; i < d.length; i++) {
-      if (d[i].closest(".__ih-hidden")) continue;
+      if (d[i].closest(".__ih-hidden, #__ih-empty")) continue;
       var r = d[i].getBoundingClientRect();
       if (r.width > 0 && r.height > 0) return true;
+    }
+    var view = doc.defaultView;
+    var vw = (view && view.innerWidth) || 0, vh = (view && view.innerHeight) || 0;
+    if (!vw || !vh || !view.getComputedStyle || !doc.body) return false;
+    var layers = doc.querySelectorAll("body > *, body > * > *");
+    for (var j = 0; j < layers.length; j++) {
+      var el = layers[j];
+      if (el.id === "__ih-empty" || /^(SCRIPT|STYLE|LINK|META)$/.test(el.tagName)) continue;
+      if (el.classList.contains("__ih-hidden") || el.classList.contains("__ih-tabbox") || el.classList.contains("__ih-igheader")) continue;
+      var pos = view.getComputedStyle(el).position;
+      if (pos !== "fixed" && pos !== "absolute") continue;
+      var b = el.getBoundingClientRect();
+      if (b.width * b.height > vw * vh * 0.3 && (el.textContent || "").trim().length + el.querySelectorAll("img, video, canvas, input, button").length > 0) return true;
     }
     return false;
   }
@@ -238,7 +255,10 @@
       "<span>You've seen the latest posts from people you follow.</span>" +
       '<a class="__ih-btn" href="/direct/inbox/">Messages</a>' +
       '<a class="__ih-link" href="' + (s.followingFeed ? "/?variant=following" : "/") + '">Refresh</a>';
-    (doc.body || doc.documentElement).appendChild(card);
+    // First in the page with z-index 0, so anything Instagram opens on top
+    // (the + flow, menus, sheets) is always drawn above it.
+    var host = doc.body || doc.documentElement;
+    host.insertBefore(card, host.firstChild);
     placeEmptyCard(doc, card);
   }
 

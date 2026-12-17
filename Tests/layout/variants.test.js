@@ -195,6 +195,24 @@ test("+ falls back to Instagram's bottom-bar + when the header has none", async 
   await ctx.close();
 });
 
+test("anything Instagram opens from + is drawn over the caught-up card and can be tapped", async () => {
+  const { ctx, page } = await load(REAL, "https://www.instagram.com/");
+  await page.waitForTimeout(1800);
+  assert.notEqual(await page.$("#__ih-empty"), null);
+  // A small menu (no dialog role) appended to the page: on top of the card, tappable.
+  await page.evaluate(() => document.body.insertAdjacentHTML("beforeend",
+    '<div id="menu" style="position:absolute;top:60px;right:8px;width:160px;height:90px;background:#222"><div id="addvideo" role="button">Add video</div></div>'));
+  await page.waitForTimeout(300);
+  const hit = await page.evaluate(() => { const r = document.getElementById("addvideo").getBoundingClientRect(); return document.elementFromPoint(r.x + 5, r.y + 5).id; });
+  assert.equal(hit, "addvideo", "menu item can be tapped");
+  // A full-screen create flow with a photo preview: the card steps away.
+  await page.evaluate(() => { document.getElementById("menu").remove(); document.body.insertAdjacentHTML("beforeend",
+    '<div id="flow" style="position:fixed;inset:0;background:#000"><button>Next</button><canvas width="300" height="300" style="width:300px;height:300px"></canvas></div>'); });
+  await page.waitForTimeout(300);
+  assert.equal(await page.$("#__ih-empty"), null, "card gone while the + flow is open");
+  await ctx.close();
+});
+
 test("with no + on the page, the action says so (the app then opens the feed and asks again)", async () => {
   const { ctx, page } = await load(BASE.replace(/<a href="\/create\/">[\s\S]*?<\/a>/, ""), "https://www.instagram.com/");
   await page.waitForTimeout(300);
