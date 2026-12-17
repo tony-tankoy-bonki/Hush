@@ -5,29 +5,33 @@ struct HushTopBar: View {
     var onSettings: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Image("AppIconPreview")
                 .resizable()
-                .frame(width: 26, height: 26)
-                .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                .frame(width: 32, height: 32)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
                 .accessibilityHidden(true)
             Text("Hush")
-                .font(.system(size: 20, weight: .semibold, design: .rounded))
+                .font(.system(size: 22, weight: .semibold, design: .rounded))
                 .foregroundStyle(.primary)
             Spacer(minLength: 0)
             Button(action: onSettings) {
                 Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 18, weight: .medium))
+                    .font(.system(size: 20, weight: .medium))
                     .foregroundStyle(Color.hush)
                     .frame(width: 44, height: 44) // full-size tap target
             }
             .accessibilityLabel("Hush settings")
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 6)
-        .frame(height: 44)
+        // Roomier bar: more space at the sides, and a little more below than
+        // above so Instagram's header row (Following, +, heart) sits further down.
+        .padding(.leading, 20)
+        .padding(.trailing, 10)
+        .frame(height: 50)
+        .padding(.top, 4)
+        .padding(.bottom, 10)
         .background(Color(.systemBackground))
         .overlay(alignment: .bottom) {
             Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 0.5)
