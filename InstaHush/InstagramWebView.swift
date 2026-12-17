@@ -78,7 +78,41 @@ struct InstagramWebView: UIViewRepresentable {
             }
         }
 
+        // Full page loads (login, Reload, some links) would flash white. Hold a
+        // picture of the old page over the view, then fade it away once the new
+        // page has started drawing.
+        private weak var cover: UIView?
+
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            guard cover == nil, webView.url != nil,
+                  let shot = webView.snapshotView(afterScreenUpdates: false) else { return }
+            shot.frame = webView.bounds
+            shot.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            shot.isUserInteractionEnabled = false
+            webView.addSubview(shot)
+            cover = shot
+            // Never leave a stale picture up for long.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.uncover() }
+        }
+
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+            // Give the new page a moment to paint its first frame.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.uncover() }
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { uncover() }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { uncover() }
+
+        private func uncover() {
+            guard let shot = cover else { return }
+            cover = nil
+            let reduce = UIAccessibility.isReduceMotionEnabled
+            UIView.animate(withDuration: reduce ? 0 : 0.2, delay: 0, options: [.curveEaseOut, .beginFromCurrentState],
+                           animations: { shot.alpha = 0 }, completion: { _ in shot.removeFromSuperview() })
+        }
+
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            uncover()
             NotificationCenter.default.post(name: .hushPageLoaded, object: nil)
         }
 

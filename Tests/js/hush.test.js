@@ -130,3 +130,17 @@ test("empty feed shows the all-caught-up screen after a moment, not on the login
   await new Promise((r) => setTimeout(r, 1700));
   assert.equal(out.document.getElementById("__ih-empty"), null);
 });
+
+test("switching sections fades the page in, same page does not", async () => {
+  const w = page("<main></main>");
+  const html = w.document.documentElement;
+  w.history.replaceState({}, "", "/?variant=following");
+  assert.ok(!html.classList.contains("__ih-nav"), "same path, no fade");
+  w.history.pushState({}, "", "/direct/inbox/");
+  assert.ok(html.classList.contains("__ih-nav"));
+  await new Promise((r) => setTimeout(r, hush.FADE_MS + 300));
+  assert.ok(!html.classList.contains("__ih-nav"), "class cleared afterwards");
+  w.history.pushState({}, "", "/reels/");
+  assert.ok(!html.classList.contains("__ih-nav"), "blocked path, no fade");
+  assert.match(hush.buildCSS(hush.DEFAULTS), /prefers-reduced-motion: no-preference[\s\S]*__ih-nav main/);
+});

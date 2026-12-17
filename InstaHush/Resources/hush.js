@@ -67,6 +67,8 @@
     return rules;
   }
 
+  var FADE_MS = 180;
+
   function buildCSS(s) {
     var rules = linkRules(s);
     if (s.hideStories) {
@@ -100,6 +102,11 @@
     css +=
       ".__ih-endcard { padding: 40px 24px; text-align: center; font: 15px -apple-system, sans-serif;" +
       " color: #8e8e8e; }\n.__ih-endcard b { display: block; font-size: 18px; color: inherit; margin-bottom: 6px; }\n";
+    // Section switch: the page content fades in. The tab bar and header stay put.
+    css +=
+      "@keyframes __ih-fadein { from { opacity: 0; } to { opacity: 1; } }\n" +
+      "@media (prefers-reduced-motion: no-preference) {\n" +
+      "  html.__ih-nav main, html.__ih-nav .__ih-empty { animation: __ih-fadein " + FADE_MS + "ms ease-out both; }\n}\n";
     return css;
   }
 
@@ -446,6 +453,23 @@
       (win.requestAnimationFrame || function (f) { setTimeout(f, 16); })(run);
     }
 
+    // A short fade when switching sections, so the page doesn't just snap.
+    // The class stays on <html> briefly so the new <main> fades in whenever
+    // Instagram's router actually inserts it.
+    var fadeTimer = null;
+    var lastPath = win.location ? win.location.pathname : "";
+    function fadeIfMoved() {
+      var path = win.location ? win.location.pathname : "";
+      if (path === lastPath) return;
+      lastPath = path;
+      var html = doc.documentElement;
+      html.classList.remove("__ih-nav");
+      void html.offsetWidth; // restart the animation
+      html.classList.add("__ih-nav");
+      if (fadeTimer) clearTimeout(fadeTimer);
+      fadeTimer = setTimeout(function () { html.classList.remove("__ih-nav"); fadeTimer = null; }, FADE_MS + 250);
+    }
+
     // Intercept in-app navigation (Instagram is a single-page app).
     ["pushState", "replaceState"].forEach(function (name) {
       var orig = win.history[name];
@@ -461,11 +485,12 @@
           }
         }
         var r = orig.apply(win.history, arguments);
+        fadeIfMoved();
         schedule();
         return r;
       };
     });
-    win.addEventListener("popstate", function () { if (!goHomeIfBlocked()) schedule(); });
+    win.addEventListener("popstate", function () { if (!goHomeIfBlocked()) { fadeIfMoved(); schedule(); } });
 
     // Catch taps on blocked links before Instagram's router sees them.
     doc.addEventListener("click", function (e) {
@@ -501,7 +526,7 @@
     };
   }
 
-  var api = { EMPTY_DELAY_MS: EMPTY_DELAY_MS, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
+  var api = { FADE_MS: FADE_MS, EMPTY_DELAY_MS: EMPTY_DELAY_MS, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else if (root && root.document) install(root);
 })(typeof window !== "undefined" ? window : this);
