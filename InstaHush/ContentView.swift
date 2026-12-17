@@ -20,7 +20,6 @@ struct ContentView: View {
                         .accessibilityHidden(tabs.selected != tab)
                 }
             }
-            .animation(.easeOut(duration: 0.12), value: tabs.selected)
             .onAppear { tabs.syncRoots(settings: store.settings) }
             .onChange(of: tabs.opened) { _ in tabs.syncRoots(settings: store.settings) }
             .onChange(of: tabs.state) { _ in tabs.syncRoots(settings: store.settings) }

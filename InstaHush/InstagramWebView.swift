@@ -119,7 +119,7 @@ struct InstagramWebView: UIViewRepresentable {
 
         @objc func pulled(_ sender: UIRefreshControl) {
             (sender.superview?.superview as? WKWebView)?.reload()
-            // Stop the spinner once the reload is under way; the cover fade takes over.
+            // Stop the spinner once the reload is under way.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { sender.endRefreshing() }
         }
 
@@ -152,75 +152,11 @@ struct InstagramWebView: UIViewRepresentable {
                 guard let self, let url = wv.url else { return }
                 if URLBlocker.shouldBlock(url: url, settings: self.settings) {
                     DispatchQueue.main.async { wv.load(URLRequest(url: self.settings.homeURL)) }
-                    return
                 }
-                self.sectionChanged(to: url, in: wv)
             }
-        }
-
-        // Any move to another page (a tab, a chat, a profile, a post), whether
-        // from Hush's buttons or Instagram's own links, cross-fades: a picture of
-        // the old screen sits on top while Instagram draws the new one, then
-        // fades away. The page itself is never dimmed or hidden.
-        private var lastPath: String?
-
-        static func shouldCrossFade(from old: String?, to new: String) -> Bool {
-            guard let old, old != new else { return false }
-            // Stories change the address every few seconds by themselves.
-            if old.hasPrefix("/stories/") && new.hasPrefix("/stories/") { return false }
-            return true
-        }
-
-        private func sectionChanged(to url: URL, in webView: WKWebView) {
-            let path = url.path
-            defer { lastPath = path }
-            guard Self.shouldCrossFade(from: lastPath, to: path), cover == nil, !webView.isLoading,
-                  let shot = webView.snapshotView(afterScreenUpdates: false) else { return }
-            addCover(shot, to: webView)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in self?.uncover(duration: 0.16) }
-        }
-
-        private func addCover(_ shot: UIView, to webView: WKWebView) {
-            shot.frame = webView.bounds
-            shot.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            shot.isUserInteractionEnabled = false
-            webView.addSubview(shot)
-            cover = shot
-            // Never leave a stale picture up for long.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self, weak shot] in
-                if let shot, self?.cover === shot { self?.uncover() }
-            }
-        }
-
-        // Full page loads (login, Reload, some links) would flash white. Hold a
-        // picture of the old page over the view, then fade it away once the new
-        // page has started drawing.
-        private weak var cover: UIView?
-
-        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-            guard cover == nil, webView.url != nil,
-                  let shot = webView.snapshotView(afterScreenUpdates: false) else { return }
-            addCover(shot, to: webView)
-        }
-
-        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-            // Give the new page a moment to paint its first frame.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.uncover() }
-        }
-
-        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { uncover() }
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { uncover() }
-
-        private func uncover(duration: TimeInterval = 0.2) {
-            guard let shot = cover else { return }
-            cover = nil
-            let reduce = UIAccessibility.isReduceMotionEnabled
-            UIView.animate(withDuration: reduce ? 0 : duration, delay: 0, options: [.curveEaseOut, .beginFromCurrentState],
-                           animations: { shot.alpha = 0 }, completion: { _ in shot.removeFromSuperview() })
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            uncover()
             NotificationCenter.default.post(name: .hushPageLoaded, object: nil)
         }
 

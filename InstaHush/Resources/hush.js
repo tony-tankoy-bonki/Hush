@@ -87,13 +87,13 @@
       " width: auto !important; display: flex !important; justify-content: center !important; align-items: center !important;" +
       " margin-left: 0 !important; margin-right: 0 !important; }\n";
     css +=
-      ".__ih-empty { position: fixed; left: 0; right: 0; top: 50%; transform: translateY(-50%); z-index: 1;" +
-      " display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 40px; text-align: center;" +
-      " font: 15px -apple-system, system-ui, sans-serif; color: inherit; pointer-events: none; }\n" +
+      ".__ih-empty { position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 1000; background: Canvas;" +
+      " display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 0 40px;" +
+      " text-align: center; font: 15px -apple-system, system-ui, sans-serif; color: inherit; }\n" +
       ".__ih-empty svg { width: 72px !important; height: 72px !important; flex: none !important; margin-bottom: 6px; }\n" +
       ".__ih-empty b { font-size: 20px; font-weight: 600; }\n" +
       ".__ih-empty span { opacity: 0.6; line-height: 1.4; max-width: 280px; }\n" +
-      ".__ih-empty a { pointer-events: auto; text-decoration: none; }\n" +
+      ".__ih-empty a { text-decoration: none; }\n" +
       ".__ih-btn { margin-top: 14px; background: #5856D6; color: #fff !important; font-weight: 600;" +
       " padding: 11px 28px; border-radius: 10px; }\n" +
       ".__ih-link { color: #6C6AE6 !important; font-weight: 600; padding: 8px; }\n";
@@ -180,7 +180,7 @@
       if (card) card.parentNode.removeChild(card);
       return;
     }
-    if (card) return;
+    if (card) { placeEmptyCard(doc, card); return; }
     // Wait until the feed has stayed empty for a moment, so it never flashes
     // while posts are still loading.
     var now = Date.now();
@@ -203,8 +203,52 @@
       "<b>You're all caught up</b>" +
       "<span>You've seen the latest posts from people you follow.</span>" +
       '<a class="__ih-btn" href="/direct/inbox/">Messages</a>' +
-      '<a class="__ih-link" href="/">Refresh</a>';
+      '<a class="__ih-link" href="' + (s.followingFeed ? "/?variant=following" : "/") + '">Refresh</a>';
     (doc.body || doc.documentElement).appendChild(card);
+    placeEmptyCard(doc, card);
+  }
+
+  // The caught-up screen is a solid page under Instagram's header (Following,
+  // +, heart), so nothing Instagram still shows can ever show through it.
+  function pageBackground(doc) {
+    var view = doc.defaultView;
+    var els = [doc.body, doc.documentElement];
+    for (var i = 0; i < els.length; i++) {
+      if (!els[i] || !view || !view.getComputedStyle) continue;
+      var c = view.getComputedStyle(els[i]).backgroundColor;
+      if (c && c !== "transparent" && !/rgba\(.*,\s*0\)$/.test(c)) return c;
+    }
+    return "Canvas";
+  }
+  function feedHeaderBottom(doc) {
+    var view = doc.defaultView;
+    var limit = ((view && view.innerHeight) || 800) * 0.4;
+    var walker = doc.createTreeWalker(doc.body, 4 /* SHOW_TEXT */);
+    var n, seen = 0;
+    while ((n = walker.nextNode()) && seen < 400) {
+      seen++;
+      var t = (n.nodeValue || "").trim().toLowerCase();
+      if (t !== "following" && t !== "for you") continue;
+      var el = n.parentElement;
+      if (!el || el.closest("article, .__ih-hidden, #__ih-empty")) continue;
+      // Climb to the whole header row (the label's line with + and heart):
+      // the tallest short block around the label.
+      var b = el.getBoundingClientRect().bottom;
+      for (var p = el.parentElement; p && p !== doc.body; p = p.parentElement) {
+        if (p.matches("main, [role='main'], section") || p.querySelector("article, [role='tablist'], main")) break;
+        var r = p.getBoundingClientRect();
+        if (r.height > 120) break;
+        if (r.bottom > b) b = r.bottom;
+      }
+      if (b > 0 && b < limit) return Math.round(b);
+    }
+    return 0;
+  }
+  function placeEmptyCard(doc, card) {
+    var top = feedHeaderBottom(doc) + "px";
+    if (card.style.top !== top) card.style.top = top;
+    var bg = pageBackground(doc);
+    if (card.style.backgroundColor !== bg) card.style.background = bg;
   }
 
   function hide(el) {
@@ -313,7 +357,7 @@
       else a.classList.remove("__ih-hidden");
     }
 
-    if (s.hideSuggested) {
+    if (s.hideSuggested) safe(function () {
       // "Suggested for you" account carousels and sections outside articles.
       var labels = doc.querySelectorAll("span, h2, h3, h4, div[role='heading']");
       for (var j = 0; j < labels.length; j++) {
@@ -324,9 +368,9 @@
         var section = el.closest("article") || suggestedBlockOf(el, doc.body);
         if (section && section !== doc.body && section.tagName !== "MAIN") hide(section);
       }
-    }
+    });
 
-    if (s.hideSuggested && isFeedPage(doc)) {
+    if (s.hideSuggested && isFeedPage(doc)) safe(function () {
       // With few follows, Instagram fills the feed with a list of accounts to
       // follow (not posts). Hide each of those rows.
       var btns = doc.querySelectorAll("button, div[role='button']");
@@ -336,16 +380,34 @@
         var row = followRowOf(btns[b], doc.body);
         if (row) hide(row);
       }
+    });
+
+    if (s.hideSuggested && isFeedPage(doc)) {
+      // The "Suggested for you | More accounts" tab strip: once its tabs are
+      // hidden, hide the strip (and its underline) too.
+      var lists = doc.querySelectorAll("[role='tablist']");
+      for (var tl = 0; tl < lists.length; tl++) {
+        var tabsIn = lists[tl].querySelectorAll("[role='tab']");
+        var allHidden = tabsIn.length > 0;
+        for (var ti = 0; ti < tabsIn.length; ti++) if (!tabsIn[ti].closest(".__ih-hidden")) allHidden = false;
+        if (allHidden) hide(lists[tl]);
+      }
     }
 
-    fixSharedReelLinks(doc, s);
-    collapseNavSlots(doc, s);
-    markActiveTab(doc);
-    reportState(doc);
-    updateEndCard(doc, s, limitHit, articles);
-    relabelFeedHeader(doc, s);
-    collapseFeedGap(doc, articles);
-    updateEmptyState(doc, s, articles);
+    // Each step runs on its own: if Instagram's page trips one, the others
+    // (and the caught-up screen) still work.
+    safe(function () { fixSharedReelLinks(doc, s); });
+    safe(function () { collapseNavSlots(doc, s); });
+    safe(function () { markActiveTab(doc); });
+    safe(function () { reportState(doc); });
+    safe(function () { updateEndCard(doc, s, limitHit, articles); });
+    safe(function () { relabelFeedHeader(doc, s); });
+    safe(function () { collapseFeedGap(doc, articles); });
+    safe(function () { updateEmptyState(doc, s, articles); });
+  }
+
+  function safe(fn) {
+    try { fn(); } catch (e) { if (typeof console !== "undefined") console.error("[Hush]", e); }
   }
 
   // True if el shows anything: visible text, a picture, video or control.

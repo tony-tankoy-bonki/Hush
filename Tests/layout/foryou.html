@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- Hand-built from tony's screenshot (17 Dec 2026, 15:13): the app opened on
+     "For you" with a "Suggested for you | More accounts" tab strip and a list of
+     accounts to follow. Names are made up. Follow buttons here are NOT <button>s,
+     to check the caught-up screen still covers rows Hush can't recognise. -->
+<html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; background: #0c1014; color: #f5f5f5; font: 14px -apple-system, system-ui, sans-serif; }
+  .hdr { display: flex; align-items: center; height: 56px; padding: 0 16px; }
+  .hdr .t { font-size: 26px; font-weight: 700; flex: 1; }
+  .hdr a { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #fff; }
+  [role=tablist] { display: flex; border-bottom: 1px solid #333; }
+  [role=tab] { flex: 1; text-align: center; padding: 12px; color: #fff; text-decoration: none; font-weight: 700; }
+  .r { display: flex; align-items: center; gap: 12px; padding: 10px 16px; }
+  .r img { width: 44px; height: 44px; border-radius: 50%; background: #555; }
+  .who { flex: 1; display: flex; flex-direction: column; }
+  .f { background: #4a5df9; border-radius: 8px; padding: 7px 18px; font-weight: 700; }
+  svg { width: 24px; height: 24px; color: #fff; }
+  #barbox { position: fixed; left: 0; right: 0; bottom: 0; background: #0c1014; border-top: 1px solid #333; }
+  #bar { display: flex; height: 50px; } #bar > div { flex: 1; display: flex; justify-content: center; align-items: center; }
+</style></head><body>
+<div id="root"><section><main role="main"><div>
+  <div class="hdr" id="hdr"><div class="t"><span>For you</span></div>
+    <a href="/create/"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M11 2h2v20h-2zM2 11h20v2H2z"/></svg></a>
+    <a href="/notifications/"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="currentColor"/></svg></a></div>
+  <div role="tablist" id="tabs"><a role="tab" href="#s"><span>Suggested for you</span></a><a role="tab" href="#m"><span>More accounts</span></a></div>
+  <div id="list">
+    <div class="r"><a href="/aa/"><img alt=""></a><div class="who"><a href="/aa/"><span>aa_one</span></a><span>Aa One</span><span>Followed by <a href="/pal/">pal</a></span></div><div class="f" tabindex="0">Follow</div></div>
+    <div class="r"><a href="/bb/"><img alt=""></a><div class="who"><a href="/bb/"><span>bb_two</span></a><span>Bb Two</span><span>Suggested for you</span></div><div class="f" tabindex="0">Follow</div></div>
+    <div class="r"><a href="/cc/"><img alt=""></a><div class="who"><a href="/cc/"><span>cc_three</span></a><span>Followed by <a href="/pal/">pal</a></span></div><div class="f" tabindex="0">Follow</div></div>
+    <div class="r"><a href="/dd/"><img alt=""></a><div class="who"><a href="/dd/"><span>dd_four</span></a><span>Dd Four</span><span>Followed by <a href="/pal/">pal</a></span></div><div class="f" tabindex="0">Follow</div></div>
+    <div class="r"><a href="/ee/"><img alt=""></a><div class="who"><a href="/ee/"><span>ee_five</span></a><span>Ee Five</span><span>Suggested for you</span></div><div class="f" tabindex="0">Follow</div></div>
+    <div class="r"><a href="/ff/"><img alt=""></a><div class="who"><a href="/ff/"><span>ff_six</span></a><span>Followed by <a href="/pal/">pal</a></span></div><div class="f" tabindex="0">Follow</div></div>
+  </div>
+</div></main>
+<div id="barbox"><div id="bar"><div><a href="/"><svg></svg></a></div><div><a href="/direct/inbox/"><svg></svg></a></div><div><a href="/tester/"><img alt="" style="width:26px;height:26px"></a></div></div></div>
+</section></div>
+</body></html>

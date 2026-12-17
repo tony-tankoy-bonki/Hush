@@ -43,16 +43,20 @@ test("empty Following feed: rows gone, header and tabs stay, card alone, Home in
   assert.equal(top, 0, "header at the top");
 
   await page.waitForTimeout(1800); // caught-up card waits until the feed stays empty
-  const card = await page.$eval("#__ih-empty", (e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, l: r.left, r: r.right }; });
-  // Nothing visible inside main may overlap the card.
-  const overlaps = await page.evaluate((c) => [...document.querySelectorAll("main *")].filter((e) => {
-    const r = e.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 && r.top < c.bottom && r.bottom > c.top && r.left < c.r && r.right > c.l
-      && getComputedStyle(e).visibility !== "hidden";
-  }).map((e) => e.outerHTML.slice(0, 60)), card);
-  assert.deepEqual(overlaps, [], "nothing overlaps the caught-up card");
-  const mid = (card.top + card.bottom) / 2;
-  assert.ok(Math.abs(mid - 844 / 2) <= 2, "card centred vertically, got " + mid);
+  const card = await page.$eval("#__ih-empty", (e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, l: r.left, r: r.right, bg: getComputedStyle(e).backgroundColor }; });
+  const header = await page.$eval("#top", (e) => e.getBoundingClientRect().bottom);
+  assert.ok(card.top >= header, "header (Following, +, heart) stays above the card");
+  assert.ok(card.top - header <= 1, "card starts right under the header");
+  assert.ok(!/rgba\(.*, 0\)$/.test(card.bg) && card.bg !== "transparent", "card is solid: " + card.bg);
+  // Whatever Instagram still shows can't show through: the card is on top everywhere.
+  const onTop = await page.evaluate((c) => {
+    const pts = [];
+    for (let y = c.top + 5; y < c.bottom - 5; y += 40) for (const x of [10, 187, 365]) pts.push([x, y]);
+    return pts.every(([x, y]) => { const el = document.elementFromPoint(x, y); return el && el.closest("#__ih-empty"); });
+  }, card);
+  assert.ok(onTop, "card covers everything under the header");
+  const text = await page.$eval("#__ih-empty b", (e) => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; });
+  assert.ok(text > card.top + 100 && text < card.bottom - 100, "message sits in the middle");
 
   const color = (sel) => page.$eval(sel + " svg", (s) => getComputedStyle(s).color);
   assert.equal(await color("#home"), "rgb(88, 86, 214)", "Home tab is indigo");
@@ -62,7 +66,7 @@ test("empty Following feed: rows gone, header and tabs stay, card alone, Home in
 
 test("on Messages the Messages tab is indigo and nothing is hidden", async () => {
   const { ctx, page } = await open("https://www.instagram.com/direct/inbox/");
-  await page.waitForTimeout(100);
+  await page.waitForTimeout(400); // let the 0.2s colour change finish
   assert.equal(await visible(page, "button"), 10, "rows untouched off the feed");
   assert.equal(await page.$eval("#dm svg", (s) => getComputedStyle(s).color), "rgb(88, 86, 214)");
   assert.equal(await page.$eval("#home svg", (s) => getComputedStyle(s).color), "rgb(0, 0, 0)");
