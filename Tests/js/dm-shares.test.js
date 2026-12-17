@@ -164,3 +164,10 @@ test("paths: shared items are never blocked with all hiding on", () => {
   }
   assert.equal(hush.shouldBlockPath("/reels/DEF456/", ALL_ON), true, "the Reels feed itself stays blocked");
 });
+
+// ---------- Ads ----------
+
+test("reel page: a friend's shared reel that is a paid partnership still shows (Hide Ads is for the feed)", async () => {
+  const { w } = await load("reel.html", "https://www.instagram.com/reel/abc/", { ...ALL_ON, hideAds: true });
+  assert.ok(!isHidden(q(w, '[data-fixture="the-reel"]')));
+});

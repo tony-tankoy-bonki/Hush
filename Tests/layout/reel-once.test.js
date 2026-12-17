@@ -121,3 +121,20 @@ test(`${ENGINE}: stories keep their normal behaviour`, async () => {
     assert.equal(path_(page), "/stories/someone/3141592653/");
   } finally { await ctx.close(); }
 });
+
+test(`${ENGINE}: if Instagram turns looping back on, it is turned off again when the reel plays`, async () => {
+  const { ctx, page } = await newPage();
+  try {
+    await page.goto("https://www.instagram.com/reel/abc/");
+    await settle(page);
+    const loop = await page.$eval('[data-fixture="player"] video', (v) => {
+      v.loop = true; // a property change: no DOM mutation for the observer to see
+      v.dispatchEvent(new Event("play"));
+      const afterPlay = v.loop;
+      v.loop = true;
+      v.dispatchEvent(new Event("timeupdate"));
+      return [afterPlay, v.loop];
+    });
+    assert.deepEqual(loop, [false, false]);
+  } finally { await ctx.close(); }
+});

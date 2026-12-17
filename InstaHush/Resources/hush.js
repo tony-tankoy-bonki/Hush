@@ -165,7 +165,9 @@
       var a = articles[i];
       var hideIt = false;
       if (s.hideSuggested && hasSuggestedLabel(a)) hideIt = true;
-      if (s.hideAds && isSponsored(a)) hideIt = true;
+      // Only in the feed: a reel or post a friend sends you stays visible even if
+      // it's a paid partnership.
+      if (s.hideAds && isFeedPage(doc) && isSponsored(a)) hideIt = true;
       if (suggestedStart && (suggestedStart.compareDocumentPosition(a) & 4)) hideIt = true; // 4 = FOLLOWING
       // Feed posts that are Reels link to /reel/ID. Only in the feed: on /reel/ID
       // itself (a reel someone sent you) the article IS the reel you opened.
