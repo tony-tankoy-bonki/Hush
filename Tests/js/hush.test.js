@@ -284,3 +284,16 @@ test("app tab bar: preview flag (CI screenshots) gives the logged-in look", asyn
   await tick();
   assert.ok(n.document.documentElement.classList.contains("__ih-in"));
 });
+
+test("fresh logged-in load: the whole app root is never taken for the tab bar (blank page bug)", async () => {
+  // Found on tony's account: the app root had few links and no height yet, so it
+  // was marked as the tab bar and hidden, leaving a blank screen.
+  const w = page(`<div id="mount"><header><a href="/">Instagram</a></header><main><div>Loading</div></main>
+    <div id="bar"><a href="/explore/">e</a><a href="/direct/inbox/">d</a><a href="/me/">p</a></div></div>`, {});
+  await tick();
+  for (const id of ["mount"]) {
+    const el = w.document.getElementById(id);
+    assert.ok(!el.classList.contains("__ih-tabbar") && !el.classList.contains("__ih-tabbox"), id + " not taken as the tab bar");
+  }
+  assert.ok(!w.document.querySelector("main").closest(".__ih-tabbar, .__ih-tabbox, .__ih-hidden"), "page content never inside a hidden bar");
+});

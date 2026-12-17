@@ -231,7 +231,12 @@
       if (card) card.parentNode.removeChild(card);
       return;
     }
-    if (card) { placeEmptyCard(doc, card); return; }
+    if (card) {
+      var parent = emptyCardParent(doc);
+      if (card.parentNode !== parent) parent.appendChild(card);
+      placeEmptyCard(doc, card);
+      return;
+    }
     // Wait until the feed has stayed empty for a moment, so it never flashes
     // while posts are still loading.
     var now = Date.now();
@@ -255,10 +260,10 @@
       "<span>You've seen the latest posts from people you follow.</span>" +
       '<a class="__ih-btn" href="/direct/inbox/">Messages</a>' +
       '<a class="__ih-link" href="' + (s.followingFeed ? "/?variant=following" : "/") + '">Refresh</a>';
-    // First in the page with z-index 0, so anything Instagram opens on top
-    // (the + flow, menus, sheets) is always drawn above it.
-    var host = doc.body || doc.documentElement;
-    host.insertBefore(card, host.firstChild);
+    // Inside Instagram's own page (main), on layer 0: it covers the empty feed, but
+    // Instagram's menus and pop-ups (the + "Post / Story" menu, "Save your login
+    // info?") are drawn after main in the same layer, so they stay on top and tappable.
+    emptyCardParent(doc).appendChild(card);
     placeEmptyCard(doc, card);
   }
 
@@ -294,6 +299,9 @@
       if (b > 0 && b < limit) return Math.round(b);
     }
     return 0;
+  }
+  function emptyCardParent(doc) {
+    return doc.querySelector("main, [role='main']") || doc.body || doc.documentElement;
   }
   function placeEmptyCard(doc, card) {
     var top = feedHeaderBottom(doc) + "px";
@@ -678,6 +686,9 @@
       if (dms[i].closest("article, [role='row'], [role='listitem'], [role='dialog']")) continue;
       for (var p = dms[i].parentElement; p && p !== doc.body; p = p.parentElement) {
         if (p.matches("main, [role='main']")) break;
+        // Never the page itself: a tab bar holds no page content or header. (On a
+        // fresh load the whole app root can have few links and no height yet.)
+        if (p.querySelector("main, [role='main'], header, article")) break;
         var count = p.querySelectorAll("a[href]").length;
         if (count > 8) break; // a list of chats, not a tab bar
         if (!p.querySelector(HOME_LINK) || count < 3) continue;
@@ -697,7 +708,7 @@
     var view = doc.defaultView;
     var cur = bar;
     for (var i = 0; i < 6 && cur && cur !== doc.body; i++) {
-      if (cur.matches("main, article, header, [role='main']") || cur.querySelector("main, article, [role='main']")) break;
+      if (cur.matches("main, article, header, [role='main']") || cur.querySelector("main, article, header, [role='main']")) break;
       var pos = view && view.getComputedStyle ? view.getComputedStyle(cur).position : "";
       if (pos === "fixed" || pos === "sticky") return cur;
       cur = cur.parentElement;
@@ -710,7 +721,7 @@
   function cachedTabBar(doc) {
     var bar = doc.__ihBar;
     if (bar && bar.isConnected && bar.querySelector('a[href*="/direct/"], a[href*="%2Fdirect%2F"]') &&
-        bar.querySelector(HOME_LINK)) return bar;
+        bar.querySelector(HOME_LINK) && !bar.querySelector("main, [role='main'], header, article")) return bar;
     bar = findTabBar(doc);
     doc.__ihBar = bar;
     doc.__ihBox = null;
@@ -790,6 +801,23 @@
   // runs), or open the page directly if this page doesn't have it.
   // Instagram's + opens the photo picker straight from the feed, so with no +
   // on this page the app goes to the feed first and asks again ("missing").
+  // A full tap (pointer, touch-like mouse events, then click): Instagram's +
+  // menu doesn't open on a bare .click().
+  function tap(doc, el) {
+    var view = doc.defaultView;
+    var r = el.getBoundingClientRect();
+    var o = { bubbles: true, cancelable: true, composed: true, view: view, button: 0,
+              clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    function fire(type, Ctor) {
+      try { el.dispatchEvent(new Ctor(type, o)); } catch (e) {}
+    }
+    var P = view && view.PointerEvent, M = view && view.MouseEvent;
+    if (P) { o.pointerId = 1; o.pointerType = "touch"; o.isPrimary = true; fire("pointerdown", P); }
+    if (M) fire("mousedown", M);
+    if (P) fire("pointerup", P);
+    if (M) fire("mouseup", M);
+    el.click();
+  }
   function runAction(doc, kind) {
     var sel = kind === "create" ? CREATE_SEL : ACTIVITY_SEL;
     var found = controls(doc, sel);
@@ -798,7 +826,7 @@
       var inBar = doc.querySelectorAll(".__ih-tabbox " + sel.split(", ").join(", .__ih-tabbox "));
       for (var i = 0; i < inBar.length; i++) found.push(inBar[i].closest("a, [role='link'], [role='button'], button") || inBar[i]);
     }
-    if (found.length) { found[0].click(); return "clicked"; }
+    if (found.length) { tap(doc, found[0]); return "clicked"; }
     if (kind === "activity" && doc.location) { doc.location.assign("/notifications/"); return "opened"; }
     return "missing";
   }
