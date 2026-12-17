@@ -67,8 +67,6 @@
     return rules;
   }
 
-  var FADE_MS = 180;
-
   function buildCSS(s) {
     var rules = linkRules(s);
     if (s.hideStories) {
@@ -104,14 +102,9 @@
       " color: #8e8e8e; }\n.__ih-endcard b { display: block; font-size: 18px; color: inherit; margin-bottom: 6px; }\n";
     // Bottom tabs: the current one is indigo, colour fades on change.
     css +=
-      ".__ih-navrow a svg { transition: color 0.2s ease-out; }\n" +
-      ".__ih-navrow a.__ih-active svg { color: #5856D6 !important; }\n" +
-      "@media (prefers-color-scheme: dark) { .__ih-navrow a.__ih-active svg { color: #A5A3F3 !important; } }\n";
-    // Section switch: the page content fades in. The tab bar and header stay put.
-    css +=
-      "@keyframes __ih-fadein { from { opacity: 0; } to { opacity: 1; } }\n" +
-      "@media (prefers-reduced-motion: no-preference) {\n" +
-      "  html.__ih-nav main, html.__ih-nav .__ih-empty { animation: __ih-fadein " + FADE_MS + "ms ease-out both; }\n}\n";
+      ".__ih-tabbar a svg { transition: color 0.2s ease-out; }\n" +
+      ".__ih-tabbar a.__ih-active svg { color: #5856D6 !important; }\n" +
+      "@media (prefers-color-scheme: dark) { .__ih-tabbar a.__ih-active svg { color: #A5A3F3 !important; } }\n";
     return css;
   }
 
@@ -238,6 +231,30 @@
     return cur;
   }
 
+  // The one account row around a Follow button: climb while the parent still
+  // holds just this one Follow button and only a little text, so we never
+  // reach the list, the header or the page.
+  function countFollow(el) {
+    var n = 0, bs = el.querySelectorAll("button, div[role='button']");
+    for (var i = 0; i < bs.length; i++) if ((bs[i].textContent || "").trim().toLowerCase() === "follow") n++;
+    return n;
+  }
+  function distinctLinks(el) {
+    var seen = {}, n = 0, as = el.querySelectorAll("a[href]");
+    for (var i = 0; i < as.length; i++) { var h = as[i].getAttribute("href"); if (!seen[h]) { seen[h] = 1; n++; } }
+    return n;
+  }
+  function followRowOf(btn, stopAt) {
+    var cur = btn;
+    while (cur.parentElement && cur.parentElement !== stopAt) {
+      var p = cur.parentElement;
+      if (p.matches(STRUCTURE) || p.querySelector(STRUCTURE)) break;
+      if (countFollow(p) > 1 || (p.textContent || "").length > 160 || distinctLinks(p) > 1) break;
+      cur = p;
+    }
+    return cur === btn ? null : cur;
+  }
+
   function isFeedPage(doc) {
     var p = (doc.location && doc.location.pathname) || "/";
     return p === "/" || p === "";
@@ -302,6 +319,18 @@
         if (SUGGESTED_TEXT.indexOf(t) === -1) continue;
         var section = el.closest("article") || suggestedBlockOf(el, doc.body);
         if (section && section !== doc.body && section.tagName !== "MAIN") hide(section);
+      }
+    }
+
+    if (s.hideSuggested && isFeedPage(doc)) {
+      // With few follows, Instagram fills the feed with a list of accounts to
+      // follow (not posts). Hide each of those rows.
+      var btns = doc.querySelectorAll("button, div[role='button']");
+      for (var b = 0; b < btns.length; b++) {
+        if ((btns[b].textContent || "").trim().toLowerCase() !== "follow") continue;
+        if (btns[b].closest("article, header, nav, [role='dialog']")) continue;
+        var row = followRowOf(btns[b], doc.body);
+        if (row) hide(row);
       }
     }
 
@@ -390,15 +419,33 @@
   }
 
   // The tab for the page you're on turns Hush indigo (fading, see buildCSS).
+  // The tab bar is found from its Messages link, so it works on every page,
+  // not only where Hush hid a tab.
   function firstSegment(path) { return (String(path || "").split("/")[1] || ""); }
+  function findTabBar(doc) {
+    var dms = doc.querySelectorAll('a[href^="/direct/inbox"]');
+    for (var i = 0; i < dms.length; i++) {
+      if (dms[i].closest("article, [role='row'], [role='listitem'], [role='dialog']")) continue;
+      for (var p = dms[i].parentElement; p && p !== doc.body; p = p.parentElement) {
+        if (p.matches("main, [role='main']")) break;
+        if (p.querySelector('a[href="/"]') && p.querySelectorAll("a[href]").length >= 3) return p;
+      }
+    }
+    return null;
+  }
   function markActiveTab(doc) {
+    var old = doc.querySelectorAll(".__ih-tabbar");
+    var bar = findTabBar(doc);
+    for (var o = 0; o < old.length; o++) if (old[o] !== bar) old[o].classList.remove("__ih-tabbar");
+    if (!bar) return;
+    bar.classList.add("__ih-tabbar");
     var here = firstSegment(doc.location ? doc.location.pathname : "");
-    var links = doc.querySelectorAll(".__ih-navrow a[href]");
+    var links = bar.querySelectorAll("a[href]");
     for (var i = 0; i < links.length; i++) {
-      var href = links[i].getAttribute("href");
       var there;
-      try { there = firstSegment(new URL(href, "https://www.instagram.com/").pathname); } catch (e) { continue; }
-      links[i].classList.toggle("__ih-active", there === here);
+      try { there = firstSegment(new URL(links[i].getAttribute("href"), "https://www.instagram.com/").pathname); } catch (e) { continue; }
+      var on = there === here;
+      if (links[i].classList.contains("__ih-active") !== on) links[i].classList.toggle("__ih-active", on);
     }
   }
 
@@ -500,23 +547,6 @@
       (win.requestAnimationFrame || function (f) { setTimeout(f, 16); })(run);
     }
 
-    // A short fade when switching sections, so the page doesn't just snap.
-    // The class stays on <html> briefly so the new <main> fades in whenever
-    // Instagram's router actually inserts it.
-    var fadeTimer = null;
-    var lastPath = win.location ? win.location.pathname : "";
-    function fadeIfMoved() {
-      var path = win.location ? win.location.pathname : "";
-      if (path === lastPath) return;
-      lastPath = path;
-      var html = doc.documentElement;
-      html.classList.remove("__ih-nav");
-      void html.offsetWidth; // restart the animation
-      html.classList.add("__ih-nav");
-      if (fadeTimer) clearTimeout(fadeTimer);
-      fadeTimer = setTimeout(function () { html.classList.remove("__ih-nav"); fadeTimer = null; }, FADE_MS + 250);
-    }
-
     // Intercept in-app navigation (Instagram is a single-page app).
     ["pushState", "replaceState"].forEach(function (name) {
       var orig = win.history[name];
@@ -532,12 +562,11 @@
           }
         }
         var r = orig.apply(win.history, arguments);
-        fadeIfMoved();
         schedule();
         return r;
       };
     });
-    win.addEventListener("popstate", function () { if (!goHomeIfBlocked()) { fadeIfMoved(); schedule(); } });
+    win.addEventListener("popstate", function () { if (!goHomeIfBlocked()) schedule(); });
 
     // Catch taps on blocked links before Instagram's router sees them.
     doc.addEventListener("click", function (e) {
@@ -573,7 +602,7 @@
     };
   }
 
-  var api = { FADE_MS: FADE_MS, EMPTY_DELAY_MS: EMPTY_DELAY_MS, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
+  var api = { EMPTY_DELAY_MS: EMPTY_DELAY_MS, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else if (root && root.document) install(root);
 })(typeof window !== "undefined" ? window : this);

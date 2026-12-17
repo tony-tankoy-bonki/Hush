@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- Hand-built from tony's screen recording (17 Dec 2026) of the logged-in
+     Following feed: header, no posts, a list of accounts to follow, tab bar.
+     Names are made up. -->
+<html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; font: 14px -apple-system, system-ui, sans-serif; background: #fff; color: #000; }
+  #top { position: sticky; top: 0; height: 44px; display: flex; align-items: center; padding: 0 12px; background: #fff; }
+  #top .title { font-weight: 700; font-size: 22px; flex: 1; }
+  #top a { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
+  main { padding-bottom: 60px; }
+  .gap { height: 40px; }
+  .row { display: flex; align-items: center; height: 60px; padding: 0 12px; gap: 12px; }
+  .row img { width: 44px; height: 44px; border-radius: 50%; background: #ccc; }
+  .row .who { flex: 1; display: flex; flex-direction: column; }
+  .row button { background: #4a5df9; color: #fff; border: 0; border-radius: 8px; padding: 7px 16px; }
+  #bar { position: fixed; bottom: 0; left: 0; right: 0; height: 50px; display: flex; background: #fff; border-top: 1px solid #ddd; }
+  #bar > div { flex: 1; display: flex; align-items: center; justify-content: center; }
+  svg { width: 24px; height: 24px; color: #000; }
+</style></head><body>
+<div id="root"><div>
+  <div id="top"><a href="/" class="title"><span>Following</span></a>
+    <a id="plus" href="/create/"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M11 2h2v20h-2zM2 11h20v2H2z"/></svg></a>
+    <a id="heart" href="/notifications/"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="currentColor"/></svg></a></div>
+  <main>
+    <div class="gap"></div>
+    <div id="list">
+      <div class="row"><a href="/ana/"><img alt=""></a><div class="who"><a href="/ana/"><span>ana</span></a><span>Ana B</span><span>Followed by sam</span></div><button>Follow</button></div>
+      <div class="row"><a href="/ben/"><img alt=""></a><div class="who"><a href="/ben/"><span>ben</span></a><span>Ben C</span><span>Followed by sam</span></div><button>Follow</button></div>
+      <div class="row"><a href="/cai/"><img alt=""></a><div class="who"><a href="/cai/"><span>cai</span></a><span>Cai D</span><span>Followed by sam</span></div><button>Follow</button></div>
+      <div class="row"><a href="/dee/"><img alt=""></a><div class="who"><a href="/dee/"><span>dee</span></a><span>Dee E</span><span>Followed by sam</span></div><button>Follow</button></div>
+      <div class="row"><a href="/eli/"><img alt=""></a><div class="who"><a href="/eli/"><span>eli</span></a><span>Eli F</span><span>Followed by sam</span></div><button>Follow</button></div>
+      <div class="row"><a href="/fay/"><img alt=""></a><div class="who"><a href="/fay/"><span>fay</span></a><span>Fay G</span><span>Followed by sam</span></div><button>Follow</button></div>
+      <div class="row"><a href="/gus/"><img alt=""></a><div class="who"><a href="/gus/"><span>gus</span></a><span>Gus H</span><span>Followed by sam</span></div><button>Follow</button></div>
+      <div class="row"><a href="/hal/"><img alt=""></a><div class="who"><a href="/hal/"><span>hal</span></a><span>Hal I</span><span>Followed by sam</span></div><button>Follow</button></div>
+      <div class="row"><a href="/ivy/"><img alt=""></a><div class="who"><a href="/ivy/"><span>ivy</span></a><span>Ivy J</span><span>Followed by sam</span></div><button>Follow</button></div>
+      <div class="row"><a href="/jo/"><img alt=""></a><div class="who"><a href="/jo/"><span>jo</span></a><span>Jo K</span><span>Followed by sam</span></div><button>Follow</button></div>
+    </div>
+  </main>
+  <div id="bar">
+    <div><a id="home" href="/"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 10l9-7 9 7v11H3z"/></svg></a></div>
+    <div><a id="dm" href="/direct/inbox/"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M2 3l20 9-20 9z"/></svg></a></div>
+    <div><a id="me" href="/tester/"><img alt="" style="width:26px;height:26px;border-radius:50%;background:#bbb"></a></div>
+  </div>
+</div></div>
+</body></html>

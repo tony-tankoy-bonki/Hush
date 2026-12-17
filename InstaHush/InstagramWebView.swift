@@ -73,8 +73,42 @@ struct InstagramWebView: UIViewRepresentable {
         /// Backup for single-page navigation that slips past hush.js.
         func observe(_ webView: WKWebView) {
             urlObservation = webView.observe(\.url, options: [.new]) { [weak self] wv, _ in
-                guard let self, let url = wv.url, URLBlocker.shouldBlock(url: url, settings: self.settings) else { return }
-                DispatchQueue.main.async { wv.load(URLRequest(url: self.settings.homeURL)) }
+                guard let self, let url = wv.url else { return }
+                if URLBlocker.shouldBlock(url: url, settings: self.settings) {
+                    DispatchQueue.main.async { wv.load(URLRequest(url: self.settings.homeURL)) }
+                    return
+                }
+                self.sectionChanged(to: url, in: wv)
+            }
+        }
+
+        // Switching section (Home, Messages, a profile...) cross-fades: a picture
+        // of the old screen sits on top while Instagram draws the new one, then
+        // fades away. The page itself is never dimmed or hidden.
+        private var lastSection: String?
+
+        private static func section(of url: URL) -> String {
+            url.path.split(separator: "/").first.map(String.init) ?? ""
+        }
+
+        private func sectionChanged(to url: URL, in webView: WKWebView) {
+            let now = Self.section(of: url)
+            defer { lastSection = now }
+            guard let before = lastSection, before != now, cover == nil, !webView.isLoading,
+                  let shot = webView.snapshotView(afterScreenUpdates: false) else { return }
+            addCover(shot, to: webView)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.uncover(duration: 0.22) }
+        }
+
+        private func addCover(_ shot: UIView, to webView: WKWebView) {
+            shot.frame = webView.bounds
+            shot.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            shot.isUserInteractionEnabled = false
+            webView.addSubview(shot)
+            cover = shot
+            // Never leave a stale picture up for long.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self, weak shot] in
+                if let shot, self?.cover === shot { self?.uncover() }
             }
         }
 
@@ -86,13 +120,7 @@ struct InstagramWebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
             guard cover == nil, webView.url != nil,
                   let shot = webView.snapshotView(afterScreenUpdates: false) else { return }
-            shot.frame = webView.bounds
-            shot.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            shot.isUserInteractionEnabled = false
-            webView.addSubview(shot)
-            cover = shot
-            // Never leave a stale picture up for long.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.uncover() }
+            addCover(shot, to: webView)
         }
 
         func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -103,11 +131,11 @@ struct InstagramWebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { uncover() }
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { uncover() }
 
-        private func uncover() {
+        private func uncover(duration: TimeInterval = 0.2) {
             guard let shot = cover else { return }
             cover = nil
             let reduce = UIAccessibility.isReduceMotionEnabled
-            UIView.animate(withDuration: reduce ? 0 : 0.2, delay: 0, options: [.curveEaseOut, .beginFromCurrentState],
+            UIView.animate(withDuration: reduce ? 0 : duration, delay: 0, options: [.curveEaseOut, .beginFromCurrentState],
                            animations: { shot.alpha = 0 }, completion: { _ in shot.removeFromSuperview() })
         }
 

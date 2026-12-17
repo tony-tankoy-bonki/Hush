@@ -132,37 +132,6 @@ test("empty feed shows the all-caught-up screen after a moment, not on the login
   assert.equal(out.document.getElementById("__ih-empty"), null);
 });
 
-test("switching sections fades the page in, same page does not", async () => {
-  const w = page("<main></main>");
-  const html = w.document.documentElement;
-  w.history.replaceState({}, "", "/?variant=following");
-  assert.ok(!html.classList.contains("__ih-nav"), "same path, no fade");
-  w.history.pushState({}, "", "/direct/inbox/");
-  assert.ok(html.classList.contains("__ih-nav"));
-  await new Promise((r) => setTimeout(r, hush.FADE_MS + 300));
-  assert.ok(!html.classList.contains("__ih-nav"), "class cleared afterwards");
-  w.history.pushState({}, "", "/reels/");
-  assert.ok(!html.classList.contains("__ih-nav"), "blocked path, no fade");
-  assert.match(hush.buildCSS(hush.DEFAULTS), /prefers-reduced-motion: no-preference[\s\S]*__ih-nav main/);
-});
-
-test("the tab for the current page is marked active", async () => {
-  const bar = `<nav><div id="r"><div><a id="home" href="/"><svg></svg></a></div><div><a href="/explore/"><svg></svg></a></div>
-    <div><a href="/reels/"><svg></svg></a></div><div><a id="dm" href="/direct/inbox/"><svg></svg></a></div>
-    <div><a id="me" href="/tony/"><svg></svg></a></div></div></nav>`;
-  const w = page(`<main></main>${bar}`, {});
-  await tick();
-  const $ = (id) => w.document.getElementById(id);
-  assert.ok($("r").classList.contains("__ih-navrow"));
-  assert.ok($("home").classList.contains("__ih-active"));
-  assert.ok(!$("dm").classList.contains("__ih-active"));
-  w.history.pushState({}, "", "/direct/t/123/");
-  await tick();
-  assert.ok($("dm").classList.contains("__ih-active"));
-  assert.ok(!$("home").classList.contains("__ih-active"));
-  assert.match(hush.buildCSS(hush.DEFAULTS), /__ih-active svg \{ color: #5856D6/);
-});
-
 test("empty space left above the first post is collapsed, real content stays", async () => {
   const w = page(`<main><div id="wrap">
       <div id="tray"><div style="height:200px"></div></div>
@@ -176,4 +145,70 @@ test("empty space left above the first post is collapsed, real content stays", a
   assert.ok(!hidden($("spinner")), "something visible stays");
   assert.ok(!hidden($("p1")));
   assert.ok(!hidden($("after")), "nothing after the first post is touched");
+});
+
+// Modeled on the logged-in Following feed from tony's screen recording (17 Dec):
+// a header with Following, + and heart; no posts; a list of accounts to follow;
+// the bottom tab bar (Home, Messages, profile picture).
+const FOLLOWING_PAGE = (rows) => `
+  <div id="root"><div>
+    <div id="top"><a href="/"><span>Following</span></a><a id="plus" href="/create/"><svg></svg></a><a id="heart" href="/notifications/"><svg></svg></a></div>
+    <main><div id="list">
+      ${Array.from({ length: rows }, (_, i) => `<div class="row" id="row${i}"><a href="/user${i}/"><img alt=""></a>
+        <div><a href="/user${i}/"><span>user${i}</span></a><span>Name ${i}</span><span>Followed by friend</span></div>
+        <button>Follow</button></div>`).join("")}
+    </div></main>
+    <div id="bar"><div><a id="home" href="/"><svg></svg></a></div><div><a id="dm" href="/direct/inbox/"><svg></svg></a></div>
+      <div><a id="me" href="/tonybxy/"><img alt=""></a></div></div>
+  </div></div>`;
+
+test("Following feed with only accounts to follow: rows hidden, header kept, caught-up card shown", async () => {
+  const w = page(FOLLOWING_PAGE(8), {}, "https://www.instagram.com/?variant=following");
+  await tick();
+  const $ = (id) => w.document.getElementById(id);
+  for (let i = 0; i < 8; i++) assert.ok(hidden($("row" + i)), "row " + i);
+  for (const id of ["top", "plus", "heart", "list", "bar", "home", "dm", "me"]) assert.ok(!hidden($(id)), id + " stays");
+  await new Promise((r) => setTimeout(r, hush.EMPTY_DELAY_MS + 200));
+  assert.ok($("__ih-empty"), "caught-up card appears once the feed stays empty");
+});
+
+test("a single account row is hidden without taking the page with it", async () => {
+  const w = page(FOLLOWING_PAGE(1), {}, "https://www.instagram.com/");
+  await tick();
+  const $ = (id) => w.document.getElementById(id);
+  assert.ok(hidden($("row0")) || hidden($("list")));
+  for (const id of ["top", "bar", "home", "dm"]) assert.ok(!hidden($(id)), id + " stays");
+  assert.ok(!hidden(w.document.querySelector("main")));
+});
+
+test("Follow rows are left alone off the feed and when suggestions are shown", async () => {
+  const a = page(FOLLOWING_PAGE(3), {}, "https://www.instagram.com/tonybxy/followers/");
+  const b = page(FOLLOWING_PAGE(3), { hideSuggested: false });
+  await tick();
+  assert.ok(!hidden(a.document.getElementById("row0")));
+  assert.ok(!hidden(b.document.getElementById("row0")));
+});
+
+test("the current tab is marked on every page, even where nothing was hidden", async () => {
+  const w = page(FOLLOWING_PAGE(2), {});
+  await tick();
+  const $ = (id) => w.document.getElementById(id);
+  const on = (id) => $(id).classList.contains("__ih-active");
+  assert.ok($("bar").classList.contains("__ih-tabbar"));
+  assert.ok(on("home") && !on("dm") && !on("me"));
+  assert.ok(!$("top").classList.contains("__ih-tabbar"), "the header is not the tab bar");
+  w.history.pushState({}, "", "/direct/inbox/");
+  await tick();
+  assert.ok(on("dm") && !on("home"));
+  w.history.pushState({}, "", "/direct/t/123/");
+  await tick();
+  assert.ok(on("dm"));
+  w.history.pushState({}, "", "/tonybxy/");
+  await tick();
+  assert.ok(on("me") && !on("dm"));
+  assert.match(hush.buildCSS(hush.DEFAULTS), /__ih-tabbar a\.__ih-active svg \{ color: #5856D6/);
+});
+
+test("Hush no longer fades the page itself (the app cross-fades instead)", () => {
+  assert.doesNotMatch(hush.buildCSS(hush.DEFAULTS), /animation/);
 });
