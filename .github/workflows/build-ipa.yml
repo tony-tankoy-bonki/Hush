@@ -73,6 +73,11 @@ jobs:
           xcrun simctl launch booted com.instahush.app --show-alerts-prompt
           sleep 6
           xcrun simctl io booted screenshot screenshots/alerts-prompt.png
+      - name: Package simulator app (for Appetize.io) and Chrome test script
+        run: |
+          (cd simbuild/Build/Products/Debug-iphonesimulator && zip -qry "$GITHUB_WORKSPACE/Hush-simulator.zip" InstaHush.app)
+          sh tools/make-userscript.sh hush.user.js
+          ls -lh Hush-simulator.zip hush.user.js
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -101,7 +106,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --cleanup-tag -y || true
-          gh release create latest InstaHush.ipa screenshots/*.png --prerelease \
+          gh release create latest InstaHush.ipa Hush-simulator.zip hush.user.js screenshots/*.png --prerelease \
             --target "$GITHUB_SHA" --title "Latest build" \
             --notes "Built automatically from ${GITHUB_SHA::7}. Download InstaHush.ipa and add it in AltStore."
       - name: Attach to release
