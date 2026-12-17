@@ -83,7 +83,7 @@ test("with the app's own tab bar, Instagram's whole bar is gone: no strip, no li
   await page.waitForTimeout(100);
   const box = await page.$eval("#barbox", (e) => { const r = e.getBoundingClientRect(); return r.height; });
   assert.equal(box, 0, "Instagram's fixed bar (background and top line) collapsed");
-  assert.equal(await visible(page, "#top"), 1, "header still there");
+  assert.equal(await visible(page, "#top"), 0, "Instagram's header row hidden: its + and heart are in the Hush bar");
   // Nothing pinned to the bottom of the screen is left visible.
   const pinned = await page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => {
     const cs = getComputedStyle(e), r = e.getBoundingClientRect();

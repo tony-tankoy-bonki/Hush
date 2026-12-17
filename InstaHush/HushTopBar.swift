@@ -1,9 +1,14 @@
 import SwiftUI
 
-/// Hush's own slim bar above Instagram: logo and name on the left, settings on the right.
+/// Hush's own bar above Instagram: logo and name on the left; Instagram's
+/// new post (+) and activity (heart) buttons and Hush settings on the right.
+/// Instagram's own header row is hidden, so this is the only header.
 struct HushTopBar: View {
-    /// Matches Instagram's page colour so the bar blends in.
     var background: Color = Color(.systemBackground)
+    /// + and heart only make sense once you're logged in.
+    var showActions: Bool = false
+    var onCreate: () -> Void = {}
+    var onActivity: () -> Void = {}
     var onSettings: () -> Void
 
     var body: some View {
@@ -19,18 +24,18 @@ struct HushTopBar: View {
                 .font(.system(size: 28, weight: .bold, design: .rounded))
                 .foregroundStyle(.primary)
             Spacer(minLength: 0)
-            Button(action: onSettings) {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 22, weight: .medium))
-                    .foregroundStyle(Color.hush)
-                    .frame(width: 44, height: 44) // full-size tap target
+            HStack(spacing: 0) {
+                if showActions {
+                    barButton("plus.app", label: "New post", tint: .primary, action: onCreate)
+                    barButton("heart", label: "Activity", tint: .primary, action: onActivity)
+                }
+                barButton("slider.horizontal.3", label: "Hush settings", tint: Color.hush, action: onSettings)
             }
-            .accessibilityLabel("Hush settings")
         }
-        // Roomier bar: more space at the sides, and a little more below than
-        // above so Instagram's header row (Following, +, heart) sits further down.
-        .padding(.leading, 20)
-        .padding(.trailing, 10)
+        // 16pt from each edge: the logo on the left, and the settings glyph on
+        // the right (its 44pt tap target overhangs by 10pt).
+        .padding(.leading, 16)
+        .padding(.trailing, 6)
         .frame(height: 54)
         .padding(.top, 4)
         .padding(.bottom, 10)
@@ -38,5 +43,18 @@ struct HushTopBar: View {
         .overlay(alignment: .bottom) {
             Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 0.5)
         }
+    }
+
+    private func barButton(_ symbol: String, label: String, tint: Color,
+                           action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 22, weight: .medium))
+                .foregroundStyle(tint)
+                .frame(width: 44, height: 44) // full-size tap target
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }

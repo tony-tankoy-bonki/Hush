@@ -103,6 +103,14 @@ final class TabsModel: ObservableObject {
 
     func reloadSelected() { controller(selected).reload() }
 
+    /// The Hush bar's + (new post) and heart (activity) run Instagram's own
+    /// controls in the Home tab, so they behave exactly like Instagram's.
+    func instagramAction(_ kind: String, settings: HushSettings) {
+        UISelectionFeedbackGenerator().selectionChanged()
+        if selected != .home { selected = .home }
+        controller(.home).runAction(kind)
+    }
+
     private func openInMessages(_ url: URL) {
         DispatchQueue.main.async {
             if self.opened.contains(.messages) {

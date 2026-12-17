@@ -224,7 +224,6 @@ test("app tab bar: page reports login and profile, hides Instagram's bar only wh
   assert.equal(st.loggedIn, true);
   assert.equal(st.loggedOut, false);
   assert.equal(st.profile, "/tonybxy/");
-  assert.equal(typeof st.background, "string", "page background reported for the app's bars");
 
   const dom = new JSDOM(`<!doctype html><html><head></head><body>${FOLLOWING_PAGE(2)}</body></html>`,
     { url: "https://www.instagram.com/", runScripts: "outside-only", pretendToBeVisual: true });

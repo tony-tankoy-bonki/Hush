@@ -9,7 +9,10 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HushTopBar { showSettings = true }
+            HushTopBar(showActions: tabs.showBar,
+                       onCreate: { tabs.instagramAction("create", settings: store.settings) },
+                       onActivity: { tabs.instagramAction("activity", settings: store.settings) },
+                       onSettings: { showSettings = true })
             ZStack {
                 ForEach(tabs.opened) { tab in
                     InstagramWebView(controller: tabs.controller(tab), settings: store.settings,

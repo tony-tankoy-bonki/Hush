@@ -10,6 +10,12 @@ final class WebController: ObservableObject {
 
     func load(_ url: URL) { webView?.load(URLRequest(url: url)) }
 
+    /// "create" or "activity": see runAction in hush.js.
+    func runAction(_ kind: String) {
+        guard kind == "create" || kind == "activity" else { return }
+        webView?.evaluateJavaScript("window.__instahushAction && window.__instahushAction('\(kind)')")
+    }
+
     /// Tapping the tab you're already on: back to its first page, or to the
     /// top if you're already there (like any iPhone app).
     func goToRoot(_ root: URL) {
