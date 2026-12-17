@@ -147,11 +147,24 @@
   // The feed header says "For you"; with suggestions hidden it really is your
   // following feed, so say so. Only the text node changes, so Instagram's page
   // code keeps working.
+  // Visible text nodes only: Instagram puts lots of inline JSON <script> in the
+  // page, which must not use up the search.
+  function textWalker(doc) {
+    var root = doc.querySelector("main, [role='main']") || doc.body;
+    var parentRoot = root && root.parentElement ? root.parentElement : root;
+    return doc.createTreeWalker(parentRoot || doc.body, 4 /* SHOW_TEXT */, {
+      acceptNode: function (n) {
+        var p = n.parentNode;
+        return p && /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(p.nodeName) ? 2 : 1; // 2 = reject
+      }
+    });
+  }
+
   function relabelFeedHeader(doc, s) {
     if (!s.hideSuggested || !isFeedPage(doc)) return;
-    var walker = doc.createTreeWalker(doc.body, 4 /* SHOW_TEXT */);
+    var walker = textWalker(doc);
     var n, seen = 0;
-    while ((n = walker.nextNode()) && seen < 400) {
+    while ((n = walker.nextNode()) && seen < 5000) {
       seen++;
       if ((n.nodeValue || "").trim().toLowerCase() === "for you" && !(n.parentElement && n.parentElement.closest("article"))) {
         n.nodeValue = n.nodeValue.replace(/for you/i, "Following");
@@ -168,13 +181,25 @@
     '<mask id="__ih-m"><rect width="64" height="64" fill="#fff"/><circle cx="40" cy="22" r="17" fill="#000"/></mask></defs>' +
     '<circle cx="31" cy="34" r="21" fill="url(#__ih-g)" mask="url(#__ih-m)"/></svg>';
 
+  function hasVisibleMedia(doc) {
+    var m = doc.querySelectorAll("main img, main video, [role='main'] img, [role='main'] video");
+    for (var i = 0; i < m.length; i++) {
+      if (m[i].closest(".__ih-hidden, #__ih-empty")) continue;
+      var r = m[i].getBoundingClientRect();
+      if (r.width > 150 && r.height > 150) return true;
+    }
+    return false;
+  }
+
   var EMPTY_DELAY_MS = 1500;
   function updateEmptyState(doc, s, articles) {
     var card = doc.getElementById("__ih-empty");
     var anyVisible = false;
     for (var i = 0; i < articles.length; i++) if (!articles[i].classList.contains("__ih-hidden")) { anyVisible = true; break; }
     var loggedOut = !!doc.querySelector('a[href*="/accounts/login"], input[name="password"]');
-    var show = isFeedPage(doc) && !anyVisible && !loggedOut;
+    // Posts aren't always <article>: never cover a page that still shows a
+    // big photo or video.
+    var show = isFeedPage(doc) && !anyVisible && !loggedOut && !hasVisibleMedia(doc);
     if (!show) {
       doc.__ihEmptySince = 0;
       if (card) card.parentNode.removeChild(card);
@@ -223,9 +248,9 @@
   function feedHeaderBottom(doc) {
     var view = doc.defaultView;
     var limit = ((view && view.innerHeight) || 800) * 0.4;
-    var walker = doc.createTreeWalker(doc.body, 4 /* SHOW_TEXT */);
+    var walker = textWalker(doc);
     var n, seen = 0;
-    while ((n = walker.nextNode()) && seen < 400) {
+    while ((n = walker.nextNode()) && seen < 5000) {
       seen++;
       var t = (n.nodeValue || "").trim().toLowerCase();
       if (t !== "following" && t !== "for you") continue;
@@ -259,6 +284,7 @@
   // page structure (posts, main, nav, header, tabs). Instagram wraps the whole page
   // in a <section>, so closest("section") would hide everything.
   var STRUCTURE = "article, main, nav, header, [role='main'], [role='tablist'], [role='navigation']";
+  var HEADER_CONTROLS = 'a[href^="/create"], a[href*="/notifications"], a[href*="/direct/"]';
   function isHuge(el) {
     var view = el.ownerDocument && el.ownerDocument.defaultView;
     if (!view || !el.getBoundingClientRect) return false;
@@ -271,6 +297,8 @@
     while (cur.parentElement && cur.parentElement !== stopAt) {
       var p = cur.parentElement;
       if (p.matches(STRUCTURE) || p.querySelector(STRUCTURE)) break;
+      // Never take the page header (+, heart, messages) with it.
+      if (p.querySelector(HEADER_CONTROLS)) break;
       // Never hide something most of a screen tall: a suggestions strip is short,
       // so a block that big is the feed itself (Instagram doesn't always use <article>).
       if (isHuge(p)) break;
@@ -282,11 +310,21 @@
   // The one account row around a Follow button: climb while the parent still
   // holds just this one Follow button and only a little text, so we never
   // reach the list, the header or the page.
-  function countFollow(el) {
-    var n = 0, bs = el.querySelectorAll("button, div[role='button']");
-    for (var i = 0; i < bs.length; i++) if ((bs[i].textContent || "").trim().toLowerCase() === "follow") n++;
-    return n;
+  var FOLLOW_SEL = "button, [role='button'], [tabindex]";
+  var FOLLOW_TEXT = /^follow( back)?$/;
+  function isFollow(el) { return FOLLOW_TEXT.test((el.textContent || "").trim().toLowerCase()); }
+  // Follow buttons inside el, counting nested wrappers of one button once.
+  function followButtons(el) {
+    var out = [], bs = el.querySelectorAll(FOLLOW_SEL);
+    for (var i = 0; i < bs.length; i++) {
+      if (!isFollow(bs[i])) continue;
+      var inner = bs[i].querySelectorAll(FOLLOW_SEL), nested = false;
+      for (var j = 0; j < inner.length; j++) if (isFollow(inner[j])) { nested = true; break; }
+      if (!nested) out.push(bs[i]);
+    }
+    return out;
   }
+  function countFollow(el) { return followButtons(el).length; }
   function distinctLinks(el) {
     var seen = {}, n = 0, as = el.querySelectorAll("a[href]");
     for (var i = 0; i < as.length; i++) { var h = as[i].getAttribute("href"); if (!seen[h]) { seen[h] = 1; n++; } }
@@ -297,7 +335,8 @@
     while (cur.parentElement && cur.parentElement !== stopAt) {
       var p = cur.parentElement;
       if (p.matches(STRUCTURE) || p.querySelector(STRUCTURE)) break;
-      if (countFollow(p) > 1 || (p.textContent || "").length > 160 || distinctLinks(p) > 1) break;
+      // A row links its account and maybe one "Followed by" friend, no more.
+      if (countFollow(p) > 1 || (p.textContent || "").length > 200 || distinctLinks(p) > 2 || p.querySelector(HEADER_CONTROLS)) break;
       cur = p;
     }
     return cur === btn ? null : cur;
@@ -373,9 +412,8 @@
     if (s.hideSuggested && isFeedPage(doc)) safe(function () {
       // With few follows, Instagram fills the feed with a list of accounts to
       // follow (not posts). Hide each of those rows.
-      var btns = doc.querySelectorAll("button, div[role='button']");
+      var btns = followButtons(doc.body);
       for (var b = 0; b < btns.length; b++) {
-        if ((btns[b].textContent || "").trim().toLowerCase() !== "follow") continue;
         if (btns[b].closest("article, header, nav, [role='dialog']")) continue;
         var row = followRowOf(btns[b], doc.body);
         if (row) hide(row);
@@ -498,7 +536,14 @@
       if (dms[i].closest("article, [role='row'], [role='listitem'], [role='dialog']")) continue;
       for (var p = dms[i].parentElement; p && p !== doc.body; p = p.parentElement) {
         if (p.matches("main, [role='main']")) break;
-        if (p.querySelector(HOME_LINK) && p.querySelectorAll("a[href]").length >= 3) return p;
+        var count = p.querySelectorAll("a[href]").length;
+        if (count > 8) break; // a list of chats, not a tab bar
+        if (!p.querySelector(HOME_LINK) || count < 3) continue;
+        // A tab bar is short and sits at the bottom of the screen.
+        var r = p.getBoundingClientRect();
+        var vh = (doc.defaultView && doc.defaultView.innerHeight) || 800;
+        if (r.height > 0 && (r.height > 120 || r.top < vh * 0.6)) continue;
+        return p;
       }
     }
     // Fallback: the bar we already evened out after hiding tabs.
@@ -709,11 +754,13 @@
     // means hidden things (e.g. reels in the feed after switching tabs) never flash.
     // Our own changes (end card, style tag) are made with the observer paused so
     // they don't trigger another scan.
+    // characterData: Instagram can change "Following" back to "For you" in place.
+    var OBSERVE = { childList: true, subtree: true, characterData: true };
     var observer = new win.MutationObserver(function () {
       observer.disconnect();
-      try { run(); } finally { observer.observe(doc.documentElement, { childList: true, subtree: true }); }
+      try { run(); } finally { observer.observe(doc.documentElement, OBSERVE); }
     });
-    observer.observe(doc.documentElement, { childList: true, subtree: true });
+    observer.observe(doc.documentElement, OBSERVE);
     if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", run);
     else run();
 
