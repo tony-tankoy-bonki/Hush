@@ -18,6 +18,14 @@
   svg { width: 24px; height: 24px; color: #fff; }
   #barbox { position: fixed; left: 0; right: 0; bottom: 0; background: #0c1014; border-top: 1px solid #333; }
   #bar { display: flex; height: 50px; } #bar > div { flex: 1; display: flex; justify-content: center; align-items: center; }
+  :root { color-scheme: light dark; }
+  @media (prefers-color-scheme: light) {
+    html, body, #barbox { background: white; color: #141414; }
+    [role=tab], .hdr a, svg { color: #141414; }
+    [role=tablist] { border-color: #ddd; }
+    .r img { background: #e8e8ed; }
+    .f { color: white; }
+  }
 </style></head><body>
 <div id="root"><section><main role="main"><div>
   <div class="hdr" id="hdr"><div class="t"><span>For you</span></div>
