@@ -307,6 +307,10 @@
         if (!v.__ihEnded) {
           v.__ihEnded = true;
           v.addEventListener("ended", function () { if (onSingleReel()) leaveSingleReel(); });
+          // Instagram's player may turn looping back on; keep it off while playing.
+          var noLoop = function (e) { if (onSingleReel() && e.target.loop) e.target.loop = false; };
+          v.addEventListener("play", noLoop);
+          v.addEventListener("timeupdate", noLoop);
         }
       }
     }
