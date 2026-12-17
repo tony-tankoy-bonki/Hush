@@ -56,6 +56,9 @@ struct InstagramWebView: UIViewRepresentable {
     let controller: WebController
     let settings: HushSettings
     var startURL: URL? = nil
+    /// False for tabs in the background: the view is hidden so WebKit
+    /// throttles its timers, animations and video.
+    var isActive: Bool = true
     var onState: ((PageState) -> Void)? = nil
 
     static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1"
@@ -91,8 +94,12 @@ struct InstagramWebView: UIViewRepresentable {
         edge.delegate = context.coordinator
         webView.addGestureRecognizer(edge)
         context.coordinator.controller = controller
+        webView.isHidden = !isActive
         #if DEBUG
-        // CI installs the synthetic page only in its simulator build.
+        // Debug builds only: under unit tests, or with --offline-preview, load a
+        // local placeholder instead of the live site, so nothing goes online.
+        // Release builds never take this path. foryou.html is used only if it
+        // has been added to the app bundle; otherwise the page is empty.
         if ProcessInfo.processInfo.arguments.contains("--offline-preview") ||
             ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
             let fixture = Bundle.main.url(forResource: "foryou", withExtension: "html")
@@ -106,6 +113,7 @@ struct InstagramWebView: UIViewRepresentable {
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
+        if webView.isHidden == isActive { webView.isHidden = !isActive }
         context.coordinator.apply(settings, to: webView)
     }
 
@@ -172,10 +180,12 @@ struct InstagramWebView: UIViewRepresentable {
 
         func installScripts(settings: HushSettings) {
             contentController.removeAllUserScripts()
-            // CI screenshots (--preview-tabs) show the logged-in look without logging in.
-            let preview = ProcessInfo.processInfo.arguments.contains("--preview-tabs") ? " window.__instahushPreview = true;" : ""
-            var prelude = "window.__instahush = \(settings.json); window.__instahushNative = true;" + preview
+            var prelude = "window.__instahush = \(settings.json); window.__instahushNative = true;"
             #if DEBUG
+            // Debug builds only: --preview-tabs shows the logged-in look without logging in.
+            if ProcessInfo.processInfo.arguments.contains("--preview-tabs") {
+                prelude += " window.__instahushPreview = true;"
+            }
             if ProcessInfo.processInfo.arguments.contains("--preview-suggestions") {
                 prelude += " window.__instahush.hideSuggested = false;"
             }

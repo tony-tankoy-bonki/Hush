@@ -56,7 +56,13 @@ struct HushSettings: Codable, Equatable {
 }
 
 final class SettingsStore: ObservableObject {
-    @Published var settings: HushSettings { didSet { settings.save() } }
+    @Published var settings: HushSettings {
+        didSet {
+            settings.save()
+            // Turning message alerts off stops background inbox checks right away.
+            if oldValue.messageAlerts && !settings.messageAlerts { MessageAlerts.shared.cancelRefresh() }
+        }
+    }
     init() {
         var s = HushSettings.load()
         s.hideReels = true // Reels are always hidden; there is no switch for them.

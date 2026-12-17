@@ -14,6 +14,10 @@ targets:
     platform: iOS
     sources:
       - path: InstaHush
+        excludes: [PrivacyInfo.xcprivacy]
+      # Listed on its own so it is always copied into the app bundle.
+      - path: InstaHush/PrivacyInfo.xcprivacy
+        buildPhase: resources
     info:
       path: InstaHush/Info.plist
       properties:
@@ -25,9 +29,10 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes: [fetch]
-        NSPhotoLibraryUsageDescription: Choose photos and videos to post or send on Instagram.
-        NSCameraUsageDescription: Take a photo or video to post or send on Instagram.
-        NSMicrophoneUsageDescription: Record sound for videos you post or send on Instagram.
+        NSPhotoLibraryUsageDescription: Choose photos and videos to share in posts and messages.
+        NSPhotoLibraryAddUsageDescription: Hush saves photos you choose to your library.
+        NSCameraUsageDescription: Take a photo or video to share in posts and messages.
+        NSMicrophoneUsageDescription: Record sound for videos you share in posts and messages.
         BGTaskSchedulerPermittedIdentifiers: [com.instahush.app.refresh]
     settings:
       base:

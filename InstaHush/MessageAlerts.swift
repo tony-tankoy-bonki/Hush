@@ -34,15 +34,45 @@ final class MessageAlerts: NSObject, UNUserNotificationCenterDelegate {
         await cookies().contains { $0.name == "sessionid" && Self.appliesToInbox($0) }
     }
 
-    func scheduleRefresh() {
+    /// Background inbox checks need both the user's consent in Hush (the
+    /// message alerts switch) and iOS notification permission.
+    func isAllowed(enabled: Bool) async -> Bool {
+        guard enabled else { return false }
+        return await permissionStatus() == .authorized
+    }
+
+    /// Asks iOS for background time only when checks are allowed; otherwise
+    /// drops any check already scheduled.
+    func scheduleRefreshIfAllowed(enabled: Bool) async {
+        if await isAllowed(enabled: enabled) {
+            scheduleRefresh()
+        } else {
+            cancelRefresh()
+        }
+    }
+
+    private func scheduleRefresh() {
         let req = BGAppRefreshTaskRequest(identifier: Self.refreshTaskID)
         req.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
         try? BGTaskScheduler.shared.submit(req)
     }
 
+    /// Called when message alerts are turned off.
+    func cancelRefresh() {
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.refreshTaskID)
+    }
+
+    /// After logout: forget which messages were alerted, and clear the badge
+    /// and any alerts still showing, so nothing from the old account lingers.
+    func resetAfterLogout() {
+        UserDefaults.standard.removeObject(forKey: Self.alertedKey)
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        clearBadge()
+    }
+
     /// One check: fetch inbox, alert for new messages, update the icon badge.
     func check(enabled: Bool) async {
-        guard enabled, let inbox = await fetchInbox() else { return }
+        guard await isAllowed(enabled: enabled), let inbox = await fetchInbox() else { return }
         let alerted = UserDefaults.standard.dictionary(forKey: Self.alertedKey) as? [String: String] ?? [:]
         let plan = AlertPlanner.step(inbox: inbox, alerted: alerted)
         for alert in plan.post { await post(alert) }
