@@ -123,6 +123,7 @@
       // accounts tabs) move up to the top, or they leave a gap.
       "html.__ih-in .__ih-top0 { top: 0 !important; }\n" +
       "html.__ih-in .__ih-top0[style*='--ih-shift'] { top: 0 !important; margin-top: var(--ih-shift) !important; }\n" +
+      "html.__ih-in .__ih-tabspace { padding-top: var(--ih-tabspace) !important; }\n" +
       // Instagram keeps room (margin) under the page for its bottom bar, which the app hides.
       "html.__ih-in .__ih-tabbox + *, html.__ih-in *:has(+ .__ih-tabbox) { margin-bottom: 0 !important; }\n";
     // Bottom tabs: the current one is indigo, colour fades on change.
@@ -855,14 +856,16 @@
   function markIgHeader(doc, s) {
     var old = doc.querySelectorAll(".__ih-igheader");
     var keep = [];
-    if (s.nativeTabs && !isFeedPage(doc)) {
+    // Notifications can mount a fresh copy of the feed header during routing.
+    var activityHeader = s.nativeTabs && /^\/notifications(?:\/|$)/.test(doc.location.pathname) && igHeaderRow(doc);
+    if (s.nativeTabs && !isFeedPage(doc) && !activityHeader) {
       // Leaving the feed (e.g. heart): Instagram keeps the feed header for a
       // moment; keep it hidden so it doesn't flash.
       for (var q = 0; q < old.length; q++) {
         if (old[q].isConnected && (old[q].querySelector(CREATE_SEL) || old[q].__ihSpacer)) keep.push(old[q]);
       }
     } else if (s.nativeTabs) {
-      var row = igHeaderRow(doc);
+      var row = activityHeader || igHeaderRow(doc);
       if (row) {
         // Take the whole header (title too) and the wrappers holding its
         // height: the highest ancestor that is still only the header.
@@ -897,6 +900,8 @@
   // they'd stop 45px down and leave a gap under the Hush bar.
   function markPinnedUnderHeader(doc, s, headerHidden) {
     var old = doc.querySelectorAll(".__ih-top0");
+    var previousSpace = doc.querySelectorAll(".__ih-tabspace");
+    var spaced = [];
     var keep = [];
     var view = doc.defaultView;
     if (headerHidden && view && view.getComputedStyle) {
@@ -925,12 +930,32 @@
               if (shift) cur.style.setProperty("--ih-shift", shift + "px");
               else cur.style.removeProperty("--ih-shift");
               keep.push(cur);
+              // Fixed strips occupy no flow space. Align the next block's
+              // content edge to the strip, accounting for existing padding
+              // and scroll. Sticky strips already occupy their own height.
+              var next = cur.nextElementSibling;
+              if (cs.position === "fixed" && next && isFeedPage(doc) &&
+                  !s.hideSuggested && /suggested for you|more accounts/i.test(starts[i].textContent)) {
+                var height = starts[i].getBoundingClientRect().height;
+                var origin = next.getBoundingClientRect().top + view.scrollY;
+                if (height > 0 && height <= 100 && Math.abs(origin) <= height && next.getClientRects().length) {
+                  var pad = Math.max(0, Math.ceil(height - origin)) + "px";
+                  if (next.style.getPropertyValue("--ih-tabspace") !== pad) next.style.setProperty("--ih-tabspace", pad);
+                  next.classList.add("__ih-tabspace");
+                  spaced.push(next);
+                }
+              }
             }
             break;
           }
           cur = cur.parentElement;
         }
       }
+    }
+    for (var p = 0; p < previousSpace.length; p++) {
+      if (spaced.indexOf(previousSpace[p]) !== -1) continue;
+      previousSpace[p].classList.remove("__ih-tabspace");
+      previousSpace[p].style.removeProperty("--ih-tabspace");
     }
     for (var o = 0; o < old.length; o++) {
       if (keep.indexOf(old[o]) !== -1) continue;
@@ -1130,6 +1155,7 @@
 
     function run() {
       scheduled = false;
+      if (!win.location || !doc.documentElement) return;
       playReelOnce();
       var viewingStory = /^\/stories\//.test(win.location.pathname || "");
       doc.documentElement.classList.toggle("__ih-viewing-story", viewingStory);
@@ -1189,6 +1215,7 @@
     var OBSERVE = { childList: true, subtree: true, characterData: true };
     var observer = new win.MutationObserver(function () {
       observer.disconnect();
+      if (!win.location || !doc.documentElement) return;
       try { run(); } finally { observer.observe(doc.documentElement, OBSERVE); }
     });
     observer.observe(doc.documentElement, OBSERVE);

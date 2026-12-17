@@ -300,6 +300,12 @@ test("tony's phone (17 Dec 18:47): the + menu opens over the caught-up page, rig
   await ctx.close();
 });
 
+async function assertFirstAccount(page, selector) {
+  const gap = await page.evaluate(sel => document.querySelector("#list .r").getBoundingClientRect().top -
+    document.querySelector(sel).getBoundingClientRect().bottom, selector);
+  assert.ok(gap >= -0.5 && gap <= 1, "initial first account gap: " + gap);
+}
+
 for (const position of ["sticky", "fixed"]) test(`Standalone ${position} suggestion tabs leave no gap under Hush`, async () => {
   const html = REAL.replace('<div role="tablist" id="tabs"', `<div id="stick" style="position:${position};top:45px;z-index:1"><div role="tablist" id="tabs"`)
     .replace(/(<div role="tablist" id="tabs"[\s\S]*?<\/div>)/, "$1</div>");
@@ -310,6 +316,7 @@ for (const position of ["sticky", "fixed"]) test(`Standalone ${position} suggest
   await page.addInitScript(SRC);
   await page.goto("https://www.instagram.com/");
   await page.waitForTimeout(400);
+  await assertFirstAccount(page, "#tabs");
   await page.evaluate(() => window.scrollTo(0, 400));
   await page.waitForTimeout(200);
   assert.equal(await page.$eval("#stick", (e) => Math.round(e.getBoundingClientRect().top)), 0, "tabs pinned at the top, no gap");
@@ -321,7 +328,7 @@ for (const position of ["sticky", "fixed"]) test(`Standalone ${position} suggest
 
 test("PC check on tony's account: tabs in the same fixed bar as Instagram's header leave no gap", async () => {
   // Suggestions on: one fixed 88px bar holds the header row and, 44px down, the tabs.
-  const html = REAL.replace('<nav id="nav" style="position:relative;height:45px"><div style="position:relative;height:45px">', '<div id="pin" style="position:fixed;top:0;left:0;right:0;height:88px;z-index:1"><nav id="nav"><div>')
+  const html = REAL.replace(/<div role="tablist" id="tabs"[\s\S]*?<\/div>/, "").replace('<nav id="nav" style="position:relative;height:45px"><div style="position:relative;height:45px">', '<div id="pin" style="position:fixed;top:0;left:0;right:0;height:88px;z-index:1"><nav id="nav"><div>')
     .replace('<header id="real" style="position:fixed;top:0;left:0;right:0;height:44px;display:flex;z-index:1">', '<header id="real" style="height:44px;display:flex">')
     .replace('</div></header></div></nav><main role="main"><div>', '</div></header></div></nav><div role="tablist" id="tabs2" style="position:absolute;top:44px;left:0;right:0;height:44px"><a role="tab" href="#s">Suggested for you</a><a role="tab" href="#m">More accounts</a></div></div><main role="main" style="padding-top:88px"><div>');
   const ctx = await browser.newContext({ viewport: { width: 375, height: 667 }, colorScheme: "dark" });
@@ -331,6 +338,7 @@ test("PC check on tony's account: tabs in the same fixed bar as Instagram's head
   await page.addInitScript(SRC);
   await page.goto("https://www.instagram.com/");
   await page.waitForTimeout(400);
+  await assertFirstAccount(page, "#tabs2");
   assert.equal(await page.$eval("#tabs2", (e) => Math.round(e.getBoundingClientRect().top)), 0, "tabs right under the Hush bar");
   assert.ok(await page.$eval("#plus", (e) => e.getBoundingClientRect().width > 0), "+ keeps its box");
   for (let k = 0; k < 2; k++) { // stays put across re-scans
@@ -352,6 +360,13 @@ test("leaving the feed (heart), Instagram's feed header never flashes while the 
     return getComputedStyle(e).opacity;
   });
   assert.equal(seen, "0", "header stays hidden until Instagram removes it");
+  await page.evaluate(() => {
+    const nav = document.getElementById("nav");
+    const fresh = nav.cloneNode(true);
+    fresh.classList.remove("__ih-igheader");
+    nav.replaceWith(fresh);
+  });
+  assert.equal(await page.$eval("#nav", e => getComputedStyle(e).opacity), "0", "replacement header stays hidden");
   await ctx.close();
 });
 

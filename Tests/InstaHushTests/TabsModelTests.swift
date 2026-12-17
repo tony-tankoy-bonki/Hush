@@ -54,6 +54,30 @@ final class TabsModelTests: XCTestCase {
         t.update(PageState(loggedIn: false, profilePath: "", loggedOut: true))
         settle()
         XCTAssertFalse(t.state.loggedIn, "a login form means logged out")
+        XCTAssertFalse(t.isEnabled(.profile))
+        XCTAssertNil(UserDefaults.standard.string(forKey: "profilePath"))
+    }
+
+    func testVisibleRouteDrivesSelectionWithoutLosingHistory() {
+        let t = TabsModel()
+        t.update(PageState(loggedIn: true, profilePath: "/someone/"))
+        settle()
+        t.recordRoute(TabsModel.inbox, in: .home)
+        XCTAssertEqual(t.highlighted, .messages)
+        XCTAssertEqual(t.selected, .home)
+        t.recordRoute(settings.homeURL, in: .messages)
+        XCTAssertEqual(t.highlighted, .messages)
+        t.recordRoute(URL(string: "https://www.instagram.com/Someone/")!, in: .home)
+        XCTAssertEqual(t.highlighted, .profile)
+        t.recordRoute(settings.homeURL, in: .home)
+        XCTAssertEqual(t.highlighted, .home)
+    }
+
+    func testInvalidProfileCannotChangeHost() {
+        let t = TabsModel()
+        t.update(PageState(loggedIn: true, profilePath: "@example.org/"))
+        settle()
+        XCTAssertFalse(t.isEnabled(.profile))
     }
 
     func testSwipeBackTargetsFollowEachTab() {

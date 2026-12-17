@@ -39,7 +39,7 @@ final class TabsModel: ObservableObject {
 
     init() {
         let saved = UserDefaults.standard.string(forKey: Self.profileKey) ?? ""
-        state.profilePath = saved
+        state.profilePath = Self.validProfile(saved)
         // A tapped message alert opens that chat in Messages.
         if let url = MessageAlerts.shared.takePendingURL() { openInMessages(url) }
         MessageAlerts.shared.openURL = { [weak self] url in self?.openInMessages(url) }
@@ -57,6 +57,7 @@ final class TabsModel: ObservableObject {
     func controller(_ tab: HushTab) -> WebController {
         if let c = controllers[tab] { return c }
         let c = WebController()
+        c.onRoute = { [weak self] url in self?.recordRoute(url, in: tab) }
         controllers[tab] = c
         return c
     }
@@ -92,19 +93,48 @@ final class TabsModel: ObservableObject {
         selected = tab
     }
 
+    // A link can change sections inside one WKWebView. Keep the web view
+    // and its back history in place, but reflect the visible section in the bar.
+    @Published private var routes: [HushTab: HushTab] = [:]
+    var highlighted: HushTab { routes[selected] ?? selected }
+
+    func recordRoute(_ url: URL, in owner: HushTab) {
+        let first = url.path.split(separator: "/").first?.lowercased() ?? ""
+        let section: HushTab
+        switch first {
+        case "", "notifications", "activity": section = .home
+        case "direct": section = .messages
+        default:
+            let profile = state.profilePath.split(separator: "/").first?.lowercased()
+            section = first == profile ? .profile : owner
+        }
+        if routes[owner] != section { routes[owner] = section }
+    }
+
+    private static func validProfile(_ path: String) -> String {
+        path.range(of: #"^/[a-zA-Z0-9._]{1,30}/?$"#, options: .regularExpression) != nil ? path : ""
+    }
+
     func update(_ new: PageState) {
         DispatchQueue.main.async {
+            if new.loggedOut {
+                self.state = PageState(loggedOut: true)
+                self.routes = [:]
+                UserDefaults.standard.removeObject(forKey: Self.profileKey)
+                return
+            }
             var merged = new
+            merged.profilePath = Self.validProfile(new.profilePath)
             // Keep the last known profile if this page didn't show it.
             if merged.profilePath.isEmpty { merged.profilePath = self.state.profilePath }
             if merged.background.isEmpty { merged.background = self.state.background }
             // Some pages (a chat) have no Instagram tab bar; only a login form
             // means you're logged out.
             merged.loggedIn = new.loggedIn || (self.state.loggedIn && !new.loggedOut)
-            if merged != self.state { self.state = merged }
-            if !new.profilePath.isEmpty {
-                UserDefaults.standard.set(new.profilePath, forKey: Self.profileKey)
+            if merged.profilePath != self.state.profilePath {
+                UserDefaults.standard.set(merged.profilePath, forKey: Self.profileKey)
             }
+            if merged != self.state { self.state = merged }
         }
     }
 
@@ -138,7 +168,7 @@ struct HushTabBar: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(HushTab.allCases) { tab in
-                let on = tabs.selected == tab
+                let on = tabs.highlighted == tab
                 Button { tabs.tap(tab, settings: settings) } label: {
                     Image(systemName: on ? tab.icon + ".fill" : tab.icon)
                         .font(.system(size: 23, weight: .regular))
