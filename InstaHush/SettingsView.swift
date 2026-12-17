@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject var store: SettingsStore
     @Environment(\.dismiss) private var dismiss
+    @State private var currentIcon = UIApplication.shared.alternateIconName
     var onReload: () -> Void
 
     var body: some View {
@@ -10,7 +11,7 @@ struct SettingsView: View {
             Form {
                 Section {
                     VStack(spacing: 10) {
-                        Image("AppIconPreview")
+                        Image((currentIcon ?? "AppIcon") + "Preview")
                             .resizable()
                             .frame(width: 96, height: 96)
                             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -40,7 +41,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Hide")
                 } footer: {
-                    Text("Reels are always hidden. Stories friends send you still open.")
+                    Text("The Reels feed is always hidden. You can still open Stories shared in messages.")
                 }
 
                 Section {
@@ -48,11 +49,13 @@ struct SettingsView: View {
                 } header: {
                     Text("Feed")
                 } footer: {
-                    Text("Your feed shows posts from people you follow, newest first.")
+                    Text(store.settings.followingFeed
+                         ? "Home opens Instagram’s Following feed, newest first."
+                         : "Home opens Instagram’s standard feed.")
                 }
 
                 Section("App icon") {
-                    IconPicker()
+                    IconPicker(current: $currentIcon)
                 }
 
                 Section {
@@ -64,7 +67,12 @@ struct SettingsView: View {
                 } header: {
                     Text("Messages")
                 } footer: {
-                    Text("Message alerts can arrive 15 minutes to a few hours late, because Instagram doesn't send instant alerts to other apps. A reel a friend sends plays once, then takes you back to the chat.")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Message alerts can be delayed. iOS decides when Hush can check your inbox in the background.")
+                        Text(store.settings.allowSingleReels
+                             ? "Shared reels play once without opening the Reels feed."
+                             : "Links to individual reels are blocked.")
+                    }
                 }
 
                 Section {
@@ -75,7 +83,7 @@ struct SettingsView: View {
                         Label("Reload Instagram", systemImage: "arrow.clockwise")
                     }
                 } footer: {
-                    Text("Free, no account, no tracking. You log in on instagram.com itself and nothing leaves your phone. Web Instagram has no push notifications and limited posting.\n\n© 2026 Hush. All rights reserved.")
+                    Text("Sign in directly with Instagram. Hush doesn’t require a separate account. Instagram receives your requests, including inbox checks when message alerts are enabled.\n\n© 2026 Hush. All rights reserved.")
                 }
             }
             .animation(.default, value: store.settings)
@@ -105,14 +113,22 @@ struct IconPicker: View {
         Choice(name: "AppIconIndigo", preview: "AppIconIndigoPreview", label: "Indigo"),
         Choice(name: "AppIconNight", preview: "AppIconNightPreview", label: "Night"),
     ]
-    @State private var current: String? = UIApplication.shared.alternateIconName
+    @Binding var current: String?
+    @State private var changing = false
+    @State private var showError = false
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(icons) { icon in
                 Button {
+                    guard current != icon.name, !changing else { return }
+                    changing = true
                     UIApplication.shared.setAlternateIconName(icon.name) { error in
-                        if error == nil { current = icon.name }
+                        DispatchQueue.main.async {
+                            changing = false
+                            current = UIApplication.shared.alternateIconName
+                            showError = error != nil
+                        }
                     }
                 } label: {
                     VStack(spacing: 8) {
@@ -137,5 +153,10 @@ struct IconPicker: View {
             }
         }
         .padding(.vertical, 6)
+        .alert("Couldn’t change the app icon", isPresented: $showError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Please try again later.")
+        }
     }
 }
