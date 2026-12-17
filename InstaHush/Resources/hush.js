@@ -425,16 +425,20 @@
   // The tab bar is found from its Messages link, so it works on every page,
   // not only where Hush hid a tab.
   function firstSegment(path) { return (String(path || "").split("/")[1] || ""); }
+  var HOME_LINK = 'a[href="/"], a[href^="/?"]';
   function findTabBar(doc) {
-    var dms = doc.querySelectorAll('a[href^="/direct/inbox"]');
+    // Logged out, Instagram's links can go through the login page
+    // (/accounts/login/?next=/direct/inbox/), so match "direct" anywhere.
+    var dms = doc.querySelectorAll('a[href*="/direct/"], a[href*="%2Fdirect%2F"]');
     for (var i = 0; i < dms.length; i++) {
       if (dms[i].closest("article, [role='row'], [role='listitem'], [role='dialog']")) continue;
       for (var p = dms[i].parentElement; p && p !== doc.body; p = p.parentElement) {
         if (p.matches("main, [role='main']")) break;
-        if (p.querySelector('a[href="/"]') && p.querySelectorAll("a[href]").length >= 3) return p;
+        if (p.querySelector(HOME_LINK) && p.querySelectorAll("a[href]").length >= 3) return p;
       }
     }
-    return null;
+    // Fallback: the bar we already evened out after hiding tabs.
+    return doc.querySelector(".__ih-navrow");
   }
   function markActiveTab(doc) {
     var old = doc.querySelectorAll(".__ih-tabbar");
@@ -446,7 +450,11 @@
     var links = bar.querySelectorAll("a[href]");
     for (var i = 0; i < links.length; i++) {
       var there;
-      try { there = firstSegment(new URL(links[i].getAttribute("href"), "https://www.instagram.com/").pathname); } catch (e) { continue; }
+      try {
+        var u = new URL(links[i].getAttribute("href"), "https://www.instagram.com/");
+        var next = u.searchParams.get("next");
+        there = firstSegment(next && /^\//.test(next) ? next : u.pathname);
+      } catch (e) { continue; }
       var on = there === here;
       if (links[i].classList.contains("__ih-active") !== on) links[i].classList.toggle("__ih-active", on);
     }

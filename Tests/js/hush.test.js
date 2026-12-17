@@ -249,3 +249,25 @@ test("logged-out page: no profile, reported as logged out, Instagram's bar stays
   assert.equal(st.profile, "");
   assert.ok(!w.document.documentElement.classList.contains("__ih-in"));
 });
+
+test("logged-out tab bar (links through the login page) still gets the indigo tab", async () => {
+  const w = page(`<main><a href="/accounts/login/">Log in</a></main>
+    <div id="bar"><div><a id="home" href="/"><svg></svg></a></div>
+      <div><a id="dm" href="/accounts/login/?next=%2Fdirect%2Finbox%2F"><svg></svg></a></div>
+      <div><a id="me" href="/accounts/login/?next=%2Fprofile%2F"><svg></svg></a></div></div>`, {});
+  await tick();
+  const $ = (id) => w.document.getElementById(id);
+  assert.ok($("bar").classList.contains("__ih-tabbar"));
+  assert.ok($("home").classList.contains("__ih-active"));
+  assert.ok(!$("dm").classList.contains("__ih-active"));
+});
+
+test("unknown tab bar shape: falls back to the bar Hush evened out", async () => {
+  const w = page(`<main></main><nav><div id="row"><div><a id="home" href="/"><svg></svg></a></div>
+    <div><a href="/explore/"><svg></svg></a></div><div><a href="/reels/"><svg></svg></a></div>
+    <div><a href="/inbox-somewhere/"><svg></svg></a></div></div></nav>`, {});
+  await tick();
+  const $ = (id) => w.document.getElementById(id);
+  assert.ok($("row").classList.contains("__ih-tabbar"));
+  assert.ok($("home").classList.contains("__ih-active"));
+});
