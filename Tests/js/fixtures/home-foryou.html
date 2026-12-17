@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<!--
+  HAND-BUILT APPROXIMATION of tony's real home feed (from his screen recording,
+  Dec 2026): header "For you ▾" with + and heart, then a "More accounts" list of
+  people with Follow buttons, then For-you posts from accounts he doesn't follow.
+  With suggestions hidden, nothing is left. Class names are fake.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; font: 14px -apple-system, sans-serif; }
+  header { position: fixed; top: 0; left: 0; right: 0; height: 44px; display: flex; align-items: center;
+           justify-content: space-between; padding: 0 16px; background: #fff; border-bottom: 1px solid #dbdbdb; z-index: 2; }
+  main { padding: 52px 0 60px; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; height: 50px; border-top: 1px solid #dbdbdb; background: #fff; z-index: 2; }
+  .row { height: 100%; display: flex; justify-content: space-around; align-items: center; }
+  svg { width: 24px; height: 24px; display: block; }
+  article { height: 500px; }
+  /* Instagram's dark mode: black background, light text, dark grey borders. */
+  @media (prefers-color-scheme: dark) {
+    body { background: #000; color: #f5f5f5; }
+    header, .bar { background: #000; border-color: #262626; }
+    svg rect { fill: #f5f5f5; }
+  }
+  header > div { display: flex; align-items: center; gap: 16px; }
+  header svg { width: 24px; height: 24px; }
+  header [data-fixture="feed-switcher"] svg { width: 12px; height: 12px; }
+</style>
+</head>
+<body>
+  <div id="mount_0_0_fy">
+    <section class="x78zum5">
+      <header data-fixture="feed-header">
+        <div role="button" tabindex="0" data-fixture="feed-switcher"><span><span>For you</span></span><svg aria-label="Down chevron"><rect width="12" height="12"/></svg></div>
+        <div><a href="/create/select/" role="link"><svg aria-label="New post"><rect width="24" height="24"/></svg></a>
+             <a href="/notifications/" role="link"><svg aria-label="Notifications"><rect width="24" height="24"/></svg></a></div>
+      </header>
+      <main role="main">
+        <div data-fixture="more-accounts">
+          <div><span dir="auto">More accounts</span></div>
+          <div role="list">
+            <div role="listitem"><a href="/stranger_one/"><span>stranger_one</span></a><button>Follow</button></div>
+            <div role="listitem"><a href="/stranger_two/"><span>stranger_two</span></a><button>Follow</button></div>
+            <div role="listitem"><a href="/stranger_three/"><span>stranger_three</span></a><button>Follow</button></div>
+          </div>
+        </div>
+        <div data-fixture="feed">
+          <article data-fixture="foryou-1"><div><a href="/stranger_one/"><span>stranger_one</span></a> • <div role="button" tabindex="0">Follow</div></div><a href="/p/FY1/"><img alt="Photo by stranger_one" src="data:,"></a></article>
+          <article data-fixture="foryou-2"><div><a href="/stranger_two/"><span>stranger_two</span></a> <button>Follow</button></div><a href="/p/FY2/"><img alt="Photo by stranger_two" src="data:,"></a></article>
+        </div>
+      </main>
+      <div class="bar" data-fixture="bottom-nav">
+        <div class="row">
+          <div class="xnav"><a href="/" role="link"><svg aria-label="Home"><rect width="24" height="24"/></svg></a></div>
+          <div class="xnav"><a href="/explore/" role="link"><svg aria-label="Explore"><rect width="24" height="24"/></svg></a></div>
+          <div class="xnav"><a href="/reels/" role="link"><svg aria-label="Reels"><rect width="24" height="24"/></svg></a></div>
+          <div class="xnav"><a href="/direct/inbox/" role="link"><svg aria-label="Direct"><rect width="24" height="24"/></svg></a></div>
+          <div class="xnav"><a href="/testuser/" role="link"><svg aria-label="Profile"><rect width="24" height="24"/></svg></a></div>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

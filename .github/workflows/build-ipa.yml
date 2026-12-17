@@ -35,6 +35,12 @@ jobs:
       - uses: actions/checkout@v4
       - run: npm install --no-save playwright@1.63.0
       - run: node --test Tests/layout/*.test.js
+      - name: Render web screenshots (light and dark)
+        run: OUT=web-screenshots node tools/render-screenshots.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-screenshots
+          path: web-screenshots
 
   build:
     runs-on: macos-15
