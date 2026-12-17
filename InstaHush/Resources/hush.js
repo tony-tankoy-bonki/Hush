@@ -122,6 +122,7 @@
       // Things Instagram pins under its own header (the Suggested | More
       // accounts tabs) move up to the top, or they leave a gap.
       "html.__ih-in .__ih-top0 { top: 0 !important; }\n" +
+      "html.__ih-in .__ih-top0[style*='--ih-shift'] { top: 0 !important; margin-top: var(--ih-shift) !important; }\n" +
       // Instagram keeps room (margin) under the page for its bottom bar, which the app hides.
       "html.__ih-in .__ih-tabbox + *, html.__ih-in *:has(+ .__ih-tabbox) { margin-bottom: 0 !important; }\n";
     // Bottom tabs: the current one is indigo, colour fades on change.
@@ -892,14 +893,25 @@
     var keep = [];
     var view = doc.defaultView;
     if (headerHidden && view && view.getComputedStyle) {
-      var starts = doc.querySelectorAll("main [role='tablist'], [role='main'] [role='tablist']");
+      // Instagram's tabs may sit in the page or in its own fixed top bar.
+      var starts = doc.querySelectorAll("[role='tablist']");
       for (var i = 0; i < starts.length; i++) {
+        if (starts[i].closest("article, [role='dialog'], .__ih-hidden, .__ih-tabbox")) continue;
         var cur = starts[i];
         for (var k = 0; k < 5 && cur && !cur.matches("main, [role='main'], body"); k++) {
           var cs = view.getComputedStyle(cur);
           if (cs.position === "sticky" || cs.position === "fixed") {
             var top = cur.classList.contains("__ih-top0") ? cur.__ihTop : parseFloat(cs.top);
-            if (top >= 30 && top <= 70) { cur.__ihTop = top; keep.push(cur); }
+            if (cs.position === "sticky" && top >= 30 && top <= 70) { cur.__ihTop = top; keep.push(cur); }
+            // Or one fixed bar holding Instagram's (invisible) header row and,
+            // under it, the tabs: shift the bar up by the header's height.
+            if (cs.position === "fixed" && cur.querySelector(".__ih-igheader, " + CREATE_SEL)) {
+              var off = starts[i].getBoundingClientRect().top - cur.getBoundingClientRect().top;
+              if (off >= 30 && off <= 70) {
+                cur.style.setProperty("--ih-shift", "-" + Math.round(off) + "px");
+                keep.push(cur);
+              }
+            }
             break;
           }
           cur = cur.parentElement;

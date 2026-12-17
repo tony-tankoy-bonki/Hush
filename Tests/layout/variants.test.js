@@ -310,6 +310,28 @@ test("tony's phone (18:51, suggestions on): the pinned Suggested | More accounts
   await ctx.close();
 });
 
+test("PC check on tony's account: tabs in the same fixed bar as Instagram's header leave no gap", async () => {
+  // Suggestions on: one fixed 88px bar holds the header row and, 44px down, the tabs.
+  const html = REAL.replace('<nav id="nav" style="position:relative;height:45px"><div style="position:relative;height:45px">', '<div id="pin" style="position:fixed;top:0;left:0;right:0;height:88px;z-index:1"><nav id="nav"><div>')
+    .replace('<header id="real" style="position:fixed;top:0;left:0;right:0;height:44px;display:flex;z-index:1">', '<header id="real" style="height:44px;display:flex">')
+    .replace('</div></header></div></nav><main role="main"><div>', '</div></header></div></nav><div role="tablist" id="tabs2" style="position:absolute;top:44px;left:0;right:0;height:44px"><a role="tab" href="#s">Suggested for you</a><a role="tab" href="#m">More accounts</a></div></div><main role="main" style="padding-top:88px"><div>');
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 667 }, colorScheme: "dark" });
+  const page = await ctx.newPage();
+  await page.route("https://www.instagram.com/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: html }));
+  await page.addInitScript(`window.__instahush = { hideSuggested: false }; window.__instahushNative = true;`);
+  await page.addInitScript(SRC);
+  await page.goto("https://www.instagram.com/");
+  await page.waitForTimeout(400);
+  assert.equal(await page.$eval("#tabs2", (e) => Math.round(e.getBoundingClientRect().top)), 0, "tabs right under the Hush bar");
+  assert.ok(await page.$eval("#plus", (e) => e.getBoundingClientRect().width > 0), "+ keeps its box");
+  for (let k = 0; k < 2; k++) { // stays put across re-scans
+    await page.evaluate(() => document.body.appendChild(document.createElement("i")));
+    await page.waitForTimeout(150);
+    assert.equal(await page.$eval("#tabs2", (e) => Math.round(e.getBoundingClientRect().top)), 0);
+  }
+  await ctx.close();
+});
+
 test("leaving the feed (heart), Instagram's feed header never flashes while the page changes", async () => {
   const { ctx, page } = await load(REAL, "https://www.instagram.com/");
   await page.waitForTimeout(400);
