@@ -3,6 +3,9 @@ import WebKit
 
 final class WebController: ObservableObject {
     weak var webView: WKWebView?
+    /// The tab's first page. A swipe from the left edge with no history left
+    /// (e.g. a chat opened from an alert) goes back here.
+    var rootURL: URL?
     func reload() { webView?.reload() }
 
     func load(_ url: URL) { webView?.load(URLRequest(url: url)) }
@@ -58,6 +61,14 @@ struct InstagramWebView: UIViewRepresentable {
         let refresh = UIRefreshControl()
         refresh.addTarget(context.coordinator, action: #selector(Coordinator.pulled(_:)), for: .valueChanged)
         webView.scrollView.refreshControl = refresh
+        // Swipe back from the left edge works even when there's no page to go
+        // back to: it returns to the tab's first page.
+        let edge = UIScreenEdgePanGestureRecognizer(target: context.coordinator,
+                                                    action: #selector(Coordinator.edgeSwiped(_:)))
+        edge.edges = .left
+        edge.delegate = context.coordinator
+        webView.addGestureRecognizer(edge)
+        context.coordinator.controller = controller
         webView.load(URLRequest(url: startURL ?? settings.homeURL))
         return webView
     }
@@ -66,7 +77,26 @@ struct InstagramWebView: UIViewRepresentable {
         context.coordinator.apply(settings, to: webView)
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, UIGestureRecognizerDelegate {
+        weak var controller: WebController?
+
+        @objc func edgeSwiped(_ g: UIScreenEdgePanGestureRecognizer) {
+            guard g.state == .ended, let wv = g.view as? WKWebView, !wv.canGoBack,
+                  let root = controller?.rootURL, wv.url?.path != root.path else { return }
+            // Only a real swipe, not a touch at the edge.
+            guard g.translation(in: wv).x > 60 || g.velocity(in: wv).x > 500 else { return }
+            wv.load(URLRequest(url: root))
+        }
+
+        // Only steps in when WebKit's own back swipe can't (no history).
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard let wv = g.view as? WKWebView else { return false }
+            return !wv.canGoBack
+        }
+
+        func gestureRecognizer(_ g: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
         let contentController = WKUserContentController()
         private var settings: HushSettings
         private var urlObservation: NSKeyValueObservation?

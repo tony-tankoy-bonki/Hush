@@ -54,6 +54,11 @@ final class TabsModel: ObservableObject {
         return c
     }
 
+    /// Keeps each tab's swipe-back target current (profile path can arrive later).
+    func syncRoots(settings: HushSettings) {
+        for tab in opened { controller(tab).rootURL = root(tab, settings: settings) }
+    }
+
     func root(_ tab: HushTab, settings: HushSettings) -> URL {
         switch tab {
         case .home: return settings.homeURL

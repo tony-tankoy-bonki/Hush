@@ -1,0 +1,66 @@
+import XCTest
+@testable import InstaHush
+
+final class TabsModelTests: XCTestCase {
+    private let settings = HushSettings()
+
+    override func setUp() {
+        UserDefaults.standard.removeObject(forKey: "profilePath")
+    }
+
+    private func settle() {
+        let e = expectation(description: "main queue")
+        DispatchQueue.main.async { e.fulfill() }
+        wait(for: [e], timeout: 1)
+    }
+
+    func testStartsOnHomeWithOnlyHomeOpen() {
+        let t = TabsModel()
+        XCTAssertEqual(t.selected, .home)
+        XCTAssertEqual(t.opened, [.home])
+        XCTAssertEqual(t.root(.home, settings: settings), settings.homeURL)
+        XCTAssertEqual(t.root(.messages, settings: settings).path, "/direct/inbox")
+    }
+
+    func testProfileDisabledUntilKnownThenOpensProfile() {
+        let t = TabsModel()
+        XCTAssertFalse(t.isEnabled(.profile))
+        t.tap(.profile, settings: settings)
+        XCTAssertEqual(t.selected, .home, "disabled tab does nothing")
+        t.update(PageState(loggedIn: true, profilePath: "/someone/"))
+        settle()
+        XCTAssertTrue(t.isEnabled(.profile))
+        XCTAssertEqual(t.root(.profile, settings: settings).absoluteString, "https://www.instagram.com/someone/")
+        XCTAssertEqual(UserDefaults.standard.string(forKey: "profilePath"), "/someone/")
+    }
+
+    func testTabsOpenOnFirstVisitAndStayOpen() {
+        let t = TabsModel()
+        t.tap(.messages, settings: settings)
+        XCTAssertEqual(t.selected, .messages)
+        t.tap(.home, settings: settings)
+        XCTAssertEqual(t.opened, [.home, .messages], "Messages page kept alive")
+    }
+
+    func testChatPageWithoutTabBarKeepsYouLoggedIn() {
+        let t = TabsModel()
+        t.update(PageState(loggedIn: true, profilePath: "/someone/"))
+        settle()
+        // A chat has no Instagram tab bar: not logged in by that page's count.
+        t.update(PageState(loggedIn: false, profilePath: "", loggedOut: false))
+        settle()
+        XCTAssertTrue(t.state.loggedIn)
+        XCTAssertEqual(t.state.profilePath, "/someone/", "profile remembered")
+        t.update(PageState(loggedIn: false, profilePath: "", loggedOut: true))
+        settle()
+        XCTAssertFalse(t.state.loggedIn, "a login form means logged out")
+    }
+
+    func testSwipeBackTargetsFollowEachTab() {
+        let t = TabsModel()
+        t.tap(.messages, settings: settings)
+        t.syncRoots(settings: settings)
+        XCTAssertEqual(t.controller(.messages).rootURL?.path, "/direct/inbox")
+        XCTAssertEqual(t.controller(.home).rootURL, settings.homeURL)
+    }
+}

@@ -21,6 +21,10 @@ struct ContentView: View {
                 }
             }
             .animation(.easeOut(duration: 0.15), value: tabs.selected)
+            .onAppear { tabs.syncRoots(settings: store.settings) }
+            .onChange(of: tabs.opened) { _ in tabs.syncRoots(settings: store.settings) }
+            .onChange(of: tabs.state) { _ in tabs.syncRoots(settings: store.settings) }
+            .onChange(of: store.settings) { _ in tabs.syncRoots(settings: store.settings) }
             if tabs.showBar {
                 HushTabBar(tabs: tabs, settings: store.settings)
             }
