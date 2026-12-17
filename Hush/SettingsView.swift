@@ -82,6 +82,9 @@ struct SettingsView: View {
                     } label: {
                         Label("Reload page", systemImage: "arrow.clockwise")
                     }
+                    Link(destination: URL(string: "https://tony-tankoy-bonki.github.io/Hush/privacy/")!) {
+                        Label("Privacy policy", systemImage: "hand.raised")
+                    }
                 } footer: {
                     Text("Sign in directly with Instagram. Hush doesn’t require a separate account. Instagram receives your requests, including inbox checks when message alerts are enabled.\n\n© 2026 Hush. All rights reserved.")
                 }
