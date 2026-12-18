@@ -11,13 +11,28 @@ struct ActivitySheet: View {
     @EnvironmentObject var store: SettingsStore
     @Environment(\.dismiss) private var dismiss
     @StateObject private var controller = WebController()
+    /// The moon covers the sheet until the page is finished and Hush has
+    /// tidied it (Instagram's bar and banners gone): nothing half-built shows.
+    @State private var ready = false
+    @State private var heardFromPage = false
     /// Called with a page opened from the list.
     var onOpen: (URL) -> Void
 
     var body: some View {
         NavigationStack {
-            InstagramWebView(controller: controller, settings: store.settings, startURL: Self.url)
-                .overlay { MoonLoadingOverlay(controller: controller) }
+            InstagramWebView(controller: controller, settings: store.settings, startURL: Self.url,
+                             onState: { _ in DispatchQueue.main.async { heardFromPage = true; checkReady() } })
+                .overlay {
+                    if !ready {
+                        ZStack {
+                            Color(uiColor: .systemBackground)
+                            MoonLoader().frame(width: 80, height: 80)
+                        }
+                        .transition(.opacity)
+                    }
+                }
+                .animation(.easeOut(duration: 0.2), value: ready)
+                .onChange(of: controller.isLoading) { _ in checkReady() }
                 .background(Color(uiColor: .systemBackground))
                 .ignoresSafeArea(.container, edges: .bottom)
                 .navigationTitle("Activity")
@@ -29,12 +44,21 @@ struct ActivitySheet: View {
                 }
         }
         .onAppear {
+            // Never cover for long, even if the page stays quiet.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { ready = true }
             controller.onRoute = { url in
                 guard Self.leavesActivity(url) else { return }
                 dismiss()
                 onOpen(url)
             }
         }
+    }
+
+    /// Uncover once the page has loaded and hush.js has reported after a
+    /// pass over it, plus a moment for that pass's changes to draw.
+    private func checkReady() {
+        guard !ready, heardFromPage, !controller.isLoading else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { ready = true }
     }
 
     /// True for a page the user opened from the list. Activity itself, and
