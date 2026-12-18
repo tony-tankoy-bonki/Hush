@@ -1762,6 +1762,11 @@
       (!st.loggedOut && rememberedIn === true && !!doc.__ihStickyIn);
     doc.documentElement.classList.toggle("__ih-in", on);
     var key = st.loggedIn + "|" + st.loggedOut + "|" + st.profile + "|" + st.splash;
+    // Instagram may take its start-up screen away by a style change alone,
+    // which no scan notices: look again shortly while it's up.
+    if (st.splash && view0 && !doc.__ihSplashCheck) {
+      doc.__ihSplashCheck = view0.setTimeout(function () { doc.__ihSplashCheck = 0; reportState(doc); }, 150);
+    }
     if (doc.__ihState === key) return;
     doc.__ihState = key;
     var view = doc.defaultView;
