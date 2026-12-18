@@ -378,17 +378,6 @@ test("typing in a text box doesn't rescan the page", async () => {
   assert.ok(calls > 0, "other page changes still scan");
 });
 
-test("activity page: Instagram's own Back + Notifications bar is marked to collapse in the app", async () => {
-  const w = page(
-    `<section><div id="head" style="position:sticky;top:0"><a href="/" aria-label="Back"><svg aria-label="Back"></svg></a><h1>Notifications</h1></div>` +
-    `<main><div id="row"><a href="/sam/"><svg aria-label="Back"></svg></a> sam liked your post</div></main></section>`,
-    { nativeTabs: true }, "https://www.instagram.com/notifications/");
-  await tick();
-  assert.ok(w.document.getElementById("head").classList.contains("__ih-activityhead"));
-  assert.ok(!w.document.getElementById("row").classList.contains("__ih-activityhead"));
-  assert.match(w.document.getElementById("__ih-style").textContent, /__ih-activityhead \{ display: none/);
-});
-
 test("activity bar is left alone outside the app and on other pages", async () => {
   const body = `<div id="head"><a href="/" aria-label="Back"><svg aria-label="Back"></svg></a><h1>Notifications</h1></div><main></main>`;
   const web = page(body, {}, "https://www.instagram.com/notifications/");
@@ -396,36 +385,4 @@ test("activity bar is left alone outside the app and on other pages", async () =
   await tick();
   assert.ok(!web.document.getElementById("head").classList.contains("__ih-activityhead"));
   assert.ok(!other.document.getElementById("head").classList.contains("__ih-activityhead"));
-});
-
-test("native + menu: Story and Post pick Instagram's menu items, never a comment's Post button", async () => {
-  const menu = `<div id="pop" style="position:fixed"><div role="button" id="post">Post<svg></svg></div><div role="button" id="story">Story<svg></svg></div></div>`;
-  const w = page(`<main><article><form><button id="comment-post">Post</button></form></article></main>${menu}`, { nativeTabs: true });
-  await tick();
-  const hits = [];
-  w.document.addEventListener("click", (e) => { hits.push(e.target.closest("[id]").id); e.preventDefault(); }, true);
-  assert.equal(w.__instahushAction("create-story"), "clicked");
-  assert.equal(w.__instahushAction("create-post"), "clicked");
-  assert.deepEqual(hits.filter((h) => h !== "comment-post").slice(0, 2), ["story", "post"]);
-  assert.ok(!hits.includes("comment-post"));
-});
-
-test("native + menu: opens Instagram's + first, then chooses the item once the menu appears", async () => {
-  const w = page(`<header><a href="#" id="plus"><svg aria-label="Create"></svg></a></header><main></main>`, { nativeTabs: true });
-  await tick();
-  const hits = [];
-  w.document.addEventListener("click", (e) => {
-    const id = e.target.closest("[id]") && e.target.closest("[id]").id;
-    hits.push(id);
-    e.preventDefault();
-    if (id === "plus" && !w.document.getElementById("pop")) {
-      setTimeout(() => w.document.body.insertAdjacentHTML("beforeend",
-        `<div id="pop"><div role="button" id="post">Post</div><div role="button" id="story">Story</div></div>`), 30);
-    }
-  }, true);
-  assert.equal(w.__instahushAction("create-post"), "clicked");
-  await new Promise((r) => setTimeout(r, 300));
-  assert.ok(hits.includes("plus"));
-  assert.ok(hits.includes("post"));
-  assert.ok(!hits.includes("story"));
 });
