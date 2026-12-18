@@ -28,6 +28,7 @@ struct ActivitySheet: View {
             ActivityWebSlot(preloader: preloader, settings: store.settings)
                 // The moon only while nothing has been drawn yet.
                 .overlay { MoonLoadingOverlay(controller: preloader.controller) }
+                .overlay { OfflineLayer(controller: preloader.controller) }
                 .background(Color(uiColor: .systemBackground))
                 .ignoresSafeArea(.container, edges: .bottom)
                 .navigationBarTitleDisplayMode(.inline)
@@ -136,6 +137,7 @@ final class ActivityPreloader: ObservableObject {
         webView = nil
         coordinator = nil
         lastLoad = nil
+        controller.clearOffline()
         // Nothing on screen any more: a new page shows the moon until drawn.
         controller.contentProcessTerminated()
     }

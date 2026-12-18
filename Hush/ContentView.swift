@@ -37,6 +37,8 @@ struct ContentView: View {
                                      onState: tabs.update)
                         // The moon, only while this tab has nothing to show yet.
                         .overlay { MoonLoadingOverlay(controller: tabs.controller(tab)) }
+                        // Offline: this tab's web area only (bars stay).
+                        .overlay { OfflineLayer(controller: tabs.controller(tab)) }
                         .opacity(tabs.selected == tab ? 1 : 0)
                         .allowsHitTesting(tabs.selected == tab)
                         .accessibilityHidden(tabs.selected != tab)
@@ -71,6 +73,7 @@ struct ContentView: View {
                 if args.contains("--show-alerts-prompt") { showAlertsPrompt = true }
                 #endif
                 RulesStore.shared.refreshIfStale()
+                LimitsStore.shared.refreshIfStale()
             }
             .onReceive(NotificationCenter.default.publisher(for: .hushPageLoaded)) { _ in
                 maybeAskForAlerts()
@@ -89,6 +92,7 @@ struct ContentView: View {
                 maybeAskForAlerts()
                 // Hide rules: checked at most every 12 hours.
                 RulesStore.shared.refreshIfStale()
+                LimitsStore.shared.refreshIfStale()
                 activity.refreshIfStale()
             }
             .sheet(isPresented: $showAlertsPrompt) {
@@ -107,6 +111,7 @@ struct ContentView: View {
                     .environmentObject(store)
                     .tint(Color.hush)
             }
+            .hushGoodToKnow()
     }
 
     /// Signed in, once Home has drawn its first page (so app start isn't

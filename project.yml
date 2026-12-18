@@ -29,6 +29,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes: [fetch]
+        LSApplicationQueriesSchemes: [instagram]
         NSPhotoLibraryUsageDescription: Choose photos and videos to share in posts and messages.
         NSPhotoLibraryAddUsageDescription: Hush saves photos you choose to your library.
         NSCameraUsageDescription: Take a photo or video to share in posts and messages.

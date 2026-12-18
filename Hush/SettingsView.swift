@@ -43,8 +43,17 @@ struct SettingsView: View {
                     fact("Home shows people you follow", "person.2")
                     fact("Messages, Stories and profiles work as usual", "bubble.left.and.bubble.right")
                     fact("Reels friends send you play once", "paperplane")
+                    NavigationLink {
+                        HowHushWorksView()
+                    } label: {
+                        Label("How Hush works", systemImage: "info.circle")
+                    }
                 } header: {
                     Text("What Hush does for you")
+                }
+
+                Section {
+                    UsageCard()
                 }
 
                 Section("App icon") {
