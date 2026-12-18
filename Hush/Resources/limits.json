@@ -62,16 +62,6 @@
       "updated": "2026-12-18"
     },
     {
-      "id": "delete-own-comment",
-      "group": "Comments",
-      "title": "Deleting comments isn’t available here yet",
-      "text": "Instagram’s website doesn’t offer this on phones. You can delete it in Instagram’s app or in Safari. It only takes a moment.",
-      "instead": "instagram",
-      "contextual": true,
-      "confirmed": true,
-      "updated": "2026-12-18"
-    },
-    {
       "id": "edit-comment",
       "group": "Comments",
       "title": "Editing a comment isn’t possible",

@@ -168,11 +168,12 @@ final class LimitsStoreTests: XCTestCase {
         XCTAssertFalse(all.filter(\.confirmed).isEmpty)
     }
 
-    func testTheCommentDeleteCardExistsAndIsConfirmed() throws {
+    // tony (18 Dec): you CAN delete your own comments in Hush, so the old
+    // "Deleting comments isn't available" entry is gone for good.
+    func testNoCommentDeleteEntry() throws {
         let url = try XCTUnwrap(Bundle(for: LimitsStore.self).url(forResource: "limits", withExtension: "json"))
         let s = LimitsStore(defaults: defaults, cacheURL: nil, bundledURL: url)
-        let e = try XCTUnwrap(s.limit(id: "delete-own-comment"))
-        XCTAssertTrue(e.contextual)
+        XCTAssertNil(s.limit(id: "delete-own-comment"))
     }
 }
 
@@ -194,10 +195,10 @@ final class GoodToKnowTests: XCTestCase {
     func testShownOncePerEntry() throws {
         let url = try XCTUnwrap(Bundle(for: LimitsStore.self).url(forResource: "limits", withExtension: "json"))
         let s = LimitsStore(defaults: defaults, cacheURL: nil, bundledURL: url)
-        XCTAssertNotNil(GoodToKnow.entryToShow(id: "delete-own-comment", store: s, defaults: defaults))
-        GoodToKnow.markSeen("delete-own-comment", defaults: defaults)
-        XCTAssertNil(GoodToKnow.entryToShow(id: "delete-own-comment", store: s, defaults: defaults))
-        XCTAssertTrue(defaults.bool(forKey: "goodToKnow.seen.delete-own-comment"))
+        XCTAssertNotNil(GoodToKnow.entryToShow(id: "edit-comment", store: s, defaults: defaults))
+        GoodToKnow.markSeen("edit-comment", defaults: defaults)
+        XCTAssertNil(GoodToKnow.entryToShow(id: "edit-comment", store: s, defaults: defaults))
+        XCTAssertTrue(defaults.bool(forKey: "goodToKnow.seen.edit-comment"))
     }
 
     func testUnconfirmedOrUnknownEntriesNeverShow() throws {
