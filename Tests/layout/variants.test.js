@@ -59,7 +59,7 @@ const h = (page, sel) => page.evaluate((s) => { const e = document.querySelector
 for (const [name, html] of Object.entries(FEEDS)) {
   test(`For you variant: ${name}`, async () => {
     const { ctx, page, errors } = await load(html, "https://www.instagram.com/");
-    await page.waitForTimeout(1800);
+    await page.waitForTimeout(3600);
     assert.equal(await page.$eval("#hdr .t", (e) => e.textContent.trim()), "For you", "text left alone in the app (row is hidden)");
     assert.equal(await page.$eval("#hdr .t", (e) => getComputedStyle(e).visibility), "hidden", "feed title hidden under Hush's bar");
     assert.ok(await gone(page, "#hdr"), "Instagram's header row hidden: + and heart are in the Hush bar");
@@ -82,7 +82,7 @@ for (const [name, html] of Object.entries(FEEDS)) {
 
 test("outside the app (no Hush bar) Instagram's header row, + and heart stay", async () => {
   const { ctx, page } = await load(BASE, "https://www.instagram.com/", false);
-  await page.waitForTimeout(1800);
+  await page.waitForTimeout(3600);
   assert.equal(await h(page, "#hdr"), 56, "header kept");
   assert.equal(await page.$eval('#hdr a[href="/create/"]', (e) => getComputedStyle(e).visibility), "visible", "+ stays");
   assert.equal(await page.$eval('#hdr a[href="/notifications/"]', (e) => getComputedStyle(e).visibility), "visible", "heart stays");
@@ -94,7 +94,7 @@ test("a fixed header row with a spacer holding its height leaves no gap", async 
   const html = BASE.replace('<div class="hdr" id="hdr">', '<div id="spacer" style="height:56px"></div><div id="fix" style="position:fixed;top:0;left:0;right:0"><div class="hdr" id="hdr">')
     .replace('<div role="tablist"', '</div><div role="tablist"');
   const { ctx, page } = await load(html, "https://www.instagram.com/");
-  await page.waitForTimeout(1800);
+  await page.waitForTimeout(3600);
   assert.ok(await gone(page, "#fix"), "fixed header hidden");
   assert.ok(await gone(page, "#spacer"), "its spacer hidden too");
   assert.equal(await page.$eval("[role=tablist], #list", (e) => e.getBoundingClientRect().top), 0, "nothing holds space at the top");
@@ -110,7 +110,7 @@ test("a fixed header row with a spacer holding its height leaves no gap", async 
 
 test("real logged-in header: whole row and its 45px wrapper hidden, + and heart still work", async () => {
   const { ctx, page, errors } = await load(REAL, "https://www.instagram.com/");
-  await page.waitForTimeout(1800);
+  await page.waitForTimeout(3600);
   assert.ok(await gone(page, "#nav"), "header and the wrapper holding its height are gone");
   assert.ok(await page.$eval("#plus", (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }), "+ keeps a real box (Instagram needs it to open its menu)");
   assert.equal(await page.$eval("main", (e) => Math.round(e.getBoundingClientRect().top)), 0, "feed starts at the top, no gap");
@@ -129,12 +129,12 @@ test("real logged-in header: whole row and its 45px wrapper hidden, + and heart 
 test("the caught-up card never covers Instagram's 'Save your login info?' sheet", async () => {
   const html = REAL.replace("</body>", '<div role="dialog" id="sheet" style="position:fixed;bottom:0;left:0;right:0;height:240px;z-index:5"><button id="notnow">Not now</button></div></body>');
   const { ctx, page } = await load(html, "https://www.instagram.com/");
-  await page.waitForTimeout(1800);
+  await page.waitForTimeout(3600);
   assert.equal(await page.$("#__ih-empty"), null, "no card while the sheet is open");
   const hit = await page.evaluate(() => { const r = document.getElementById("notnow").getBoundingClientRect(); return document.elementFromPoint(r.x + 5, r.y + 5).id; });
   assert.equal(hit, "notnow", "Not now can be tapped");
   await page.evaluate(() => document.getElementById("sheet").remove());
-  await page.waitForTimeout(1800);
+  await page.waitForTimeout(3600);
   assert.notEqual(await page.$("#__ih-empty"), null, "card comes back once the sheet is closed");
   await ctx.close();
 });
@@ -194,7 +194,7 @@ test("+ falls back to Instagram's bottom-bar + when the header has none", async 
 
 test("anything Instagram opens from + is drawn over the caught-up card and can be tapped", async () => {
   const { ctx, page } = await load(REAL, "https://www.instagram.com/");
-  await page.waitForTimeout(1800);
+  await page.waitForTimeout(3600);
   assert.notEqual(await page.$("#__ih-empty"), null);
   // A small menu (no dialog role) appended to the page: on top of the card, tappable.
   await page.evaluate(() => document.body.insertAdjacentHTML("beforeend",
@@ -241,7 +241,7 @@ test("with suggestions switched on, the caught-up screen never covers them", asy
   await page.addInitScript(`window.__instahush = { hideSuggested: false }; window.__instahushNative = true;`);
   await page.addInitScript(SRC);
   await page.goto("https://www.instagram.com/");
-  await page.waitForTimeout(1800);
+  await page.waitForTimeout(3600);
   assert.equal(await page.$("#__ih-empty"), null);
   assert.ok((await page.$$eval(".r", (rs) => rs.filter((r) => r.getBoundingClientRect().height > 0).length)) > 0, "suggestions visible");
   await ctx.close();
@@ -266,7 +266,7 @@ test("tony's phone (17 Dec 18:47): the + menu opens over the caught-up page, rig
       m.style.top = (r.bottom + 2) + "px"; m.style.left = Math.max(8, r.right - 120) + "px";
     });</script></body>`);
   const { ctx, page } = await load(html, "https://www.instagram.com/");
-  await page.waitForTimeout(1800);
+  await page.waitForTimeout(3600);
   await page.evaluate(() => window.__instahushAction("create"));
   await page.waitForTimeout(300);
   assert.notEqual(await page.$("#__ih-empty"), null, "caught-up page stays (no blank screen behind the menu)");
@@ -367,7 +367,7 @@ test("a Following feed of non-<article> posts is never covered", async () => {
     Array.from({ length: 3 }, (_, i) => `<div class="post"><a href="/pal/">pal</a><img style="display:block;width:100%;height:300px" alt=""><span>caption ${i}</span></div>`).join("") +
     "</div></div></main>");
   const { ctx, page } = await load(html, "https://www.instagram.com/");
-  await page.waitForTimeout(1800);
+  await page.waitForTimeout(3600);
   assert.equal(await page.$("#__ih-empty"), null, "no caught-up card over real posts");
   assert.ok((await h(page, "#feed")) > 900, "posts visible");
   await ctx.close();

@@ -255,7 +255,7 @@ test("createPost with no menu ever (e.g. straight to the picker): class removed 
   assert.equal(await p.evaluate(() => window.__instahushAction("createPost")), "clicked");
   await p.waitForTimeout(200);
   assert.equal(await p.evaluate(() => document.documentElement.classList.contains("__ih-creating")), true, "waiting, menus invisible");
-  await p.waitForTimeout(1600);
+  await p.waitForTimeout(3600);
   assert.equal(await p.evaluate(() => document.documentElement.classList.contains("__ih-creating")), false, "class removed");
   assert.equal(await p.evaluate(() => window.__instahushCreateState), "nomenu");
   await ctx.close();

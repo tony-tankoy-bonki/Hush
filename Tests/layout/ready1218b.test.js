@@ -109,7 +109,7 @@ test("feed skeleton (stories tray, grey boxes, tab bar): not ready", async () =>
 test("empty feed: ready once the caught-up card shows, not before", async () => {
   const { ctx, page: p } = await load(feedPage("<div></div>"), HOME, { wait: 500 });
   assert.equal(await readyCount(p), 0, "still waiting");
-  await p.waitForTimeout(1800);
+  await p.waitForTimeout(3600);
   assert.ok(await p.$("#__ih-empty"), "card is there");
   assert.equal(await readyCount(p), 1);
   await ctx.close();

@@ -36,7 +36,7 @@ for (const [w, h, name] of [[375, 667, "iPhone SE"], [430, 932, "Pro Max"]]) {
     assert.equal(await page.$eval("#tabs", (e) => e.getBoundingClientRect().height), 0, "Suggested/More accounts strip hidden");
     assert.equal(await page.$eval("#barbox", (e) => e.getBoundingClientRect().height), 0, "Instagram's bottom bar gone");
 
-    await page.waitForTimeout(1800);
+    await page.waitForTimeout(3600);
     const card = await page.$eval("#__ih-empty", (e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, bg: getComputedStyle(e).backgroundColor }; });
     assert.equal(card.top, 0, "card starts at the top, right under the Hush bar (Instagram's header row is hidden)");
     assert.equal(card.bottom, h, "card reaches the bottom");

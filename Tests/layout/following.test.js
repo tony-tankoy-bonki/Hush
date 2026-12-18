@@ -42,7 +42,7 @@ test("empty Following feed: rows gone, header and tabs stay, card alone, Home in
   const top = await page.$eval("#top", (e) => e.getBoundingClientRect().top);
   assert.equal(top, 0, "header at the top");
 
-  await page.waitForTimeout(1800); // caught-up card waits until the feed stays empty
+  await page.waitForTimeout(3600); // caught-up card waits until the feed stays empty
   const card = await page.$eval("#__ih-empty", (e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, l: r.left, r: r.right, bg: getComputedStyle(e).backgroundColor }; });
   const header = await page.$eval("#top", (e) => e.getBoundingClientRect().bottom);
   assert.ok(card.top >= header, "header (Following, +, heart) stays above the card");

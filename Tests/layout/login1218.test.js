@@ -78,7 +78,7 @@ for (const [name, html] of [["the saved-profile chooser", CHOOSER], ["Meta's pas
   test(`${name} at "/" reads as signed out, with no caught-up card over it`, async () => {
     const { ctx, page: p, loads } = await open({ "/": html });
     await p.goto("https://www.instagram.com/");
-    await p.waitForTimeout(2300); // past the card's 1.5s wait
+    await p.waitForTimeout(3600); // past the card's wait (3s floor + 1.5s quiet)
     const st = await lastState(p);
     assert.equal(st && st.loggedOut, true, "reported signed out, so the app drops its tab bar and signed-in buttons");
     assert.equal(st.loggedIn, false);
@@ -93,7 +93,7 @@ for (const [name, html] of [["the saved-profile chooser", CHOOSER], ["Meta's pas
 test("signed in with an empty feed, the caught-up card still shows", async () => {
   const { ctx, page: p } = await open({ "/": EMPTY_FEED });
   await p.goto("https://www.instagram.com/");
-  await p.waitForTimeout(2300);
+  await p.waitForTimeout(3600);
   assert.equal((await lastState(p)).loggedIn, true);
   assert.equal(await hasCard(p), true);
   await ctx.close();
