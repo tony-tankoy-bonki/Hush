@@ -41,30 +41,16 @@ final class NoticeTests: XCTestCase {
         XCTAssertFalse(SignOutNoticeRule(defaults: defaults).shouldShow(after: PageState(loggedOut: true)))
     }
 
-    func testTabsShowAndClearTheSignedOutNotice() {
+    // tony (18 Dec): no signed-out card at all; Instagram's sign-in screen
+    // shows below the Hush bar with nothing over it.
+    func testSigningOutShowsNoCard() {
         let t = TabsModel()
         t.noticeRule = SignOutNoticeRule(defaults: defaults)
         t.update(PageState(loggedIn: true, profilePath: "/someone/"))
         settle()
+        t.update(PageState(loggedOut: true))
+        settle()
         XCTAssertNil(t.notice)
-        t.update(PageState(loggedOut: true))
-        settle()
-        XCTAssertEqual(t.notice, .signedOut)
-        t.dismissNotice()
-        XCTAssertNil(t.notice)
-        t.update(PageState(loggedOut: true))
-        settle()
-        XCTAssertNil(t.notice, "closed stays closed")
-    }
-
-    func testSigningInClearsTheNotice() {
-        let t = TabsModel()
-        t.noticeRule = SignOutNoticeRule(defaults: defaults)
-        t.update(PageState(loggedIn: true))
-        settle()
-        t.update(PageState(loggedOut: true))
-        settle()
-        XCTAssertEqual(t.notice, .signedOut)
         t.update(PageState(loggedIn: true))
         settle()
         XCTAssertNil(t.notice)

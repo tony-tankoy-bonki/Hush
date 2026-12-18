@@ -84,6 +84,7 @@ for (const [name, html] of [["the saved-profile chooser", CHOOSER], ["Meta's pas
     assert.equal(st.loggedIn, false);
     assert.equal(await hasCard(p), false, "no 'You're all caught up' card");
     assert.equal(await signedInLook(p), false, "Instagram's own page shows, not the signed-in look");
+    assert.equal(st.signIn, true, "a way in: the app never reloads over it");
     assert.deepEqual(loads, ["/"], "a way in already: not sent anywhere else");
     await ctx.close();
   });
@@ -105,5 +106,26 @@ test("signed in, the change-password page is not taken for a sign-in form", asyn
   const st = await lastState(p);
   assert.equal(st && st.loggedOut, false);
   assert.deepEqual(loads, ["/accounts/password/change/"]);
+  await ctx.close();
+});
+
+// tony's phone (18 Dec 20:30): signed in on Meta's password page, then landed
+// back on the login screen. A signed-out page on the way (any path, no app
+// sheet) must never be sent to the login form: only the app sheet's dead end is.
+test("a signed-out step while signing in (no app sheet) is never sent to the login form", async () => {
+  const step = doc(`<main role="main"><h2>Check your notifications</h2>
+    <a href="/accounts/login/"><span>Log in another way</span></a><div style="height:300px"></div></main>`);
+  const { ctx, page: p, loads } = await open({ "/auth_platform/codeentry/": step });
+  await p.goto("https://www.instagram.com/auth_platform/codeentry/");
+  await p.waitForTimeout(600);
+  assert.deepEqual(loads, ["/auth_platform/codeentry/"]);
+  await ctx.close();
+});
+
+test("signed in, the feed reports no sign-in screen", async () => {
+  const { ctx, page: p } = await open({ "/": EMPTY_FEED });
+  await p.goto("https://www.instagram.com/");
+  await p.waitForTimeout(400);
+  assert.equal((await lastState(p)).signIn, false);
   await ctx.close();
 });

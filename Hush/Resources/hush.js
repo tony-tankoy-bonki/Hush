@@ -1926,7 +1926,10 @@
         if (/^\/[^\/?#]+\/?$/.test(h) && !NOT_PROFILE.test(firstSegment(h))) profile = h;
       }
     }
-    return { loggedIn: !loggedOut && !!bar, loggedOut: loggedOut, profile: profile };
+    // A way in is showing: the app never reloads over it (resetForSignOut).
+    var signIn = loggedOut && !bar && (signInForm(doc) || signingIn(doc) || signedOutLanding(doc) ||
+      /^\/accounts\/(?:login|onetap)(?:\/|$)/i.test((doc.location && doc.location.pathname) || ""));
+    return { loggedIn: !loggedOut && !!bar, loggedOut: loggedOut, signIn: signIn, profile: profile };
   }
   var SIGNED_OUT_LINK = 'a[href*="/accounts/login"], a[href*="/accounts/emailsignup"], a[href*="/accounts/signup"], input[name="password"]';
   // Signed out, a profile (tony's phone, 18 Dec: /tonybxy/) sits under
@@ -2000,7 +2003,7 @@
     var on = st.loggedIn || !!(view0 && view0.__instahushPreview) ||
       (!st.loggedOut && rememberedIn === true && !!doc.__ihStickyIn);
     doc.documentElement.classList.toggle("__ih-in", on);
-    var key = st.loggedIn + "|" + st.loggedOut + "|" + st.profile;
+    var key = st.loggedIn + "|" + st.loggedOut + "|" + st.signIn + "|" + st.profile;
     if (doc.__ihState === key) return;
     doc.__ihState = key;
     var view = doc.defaultView;
@@ -2048,10 +2051,13 @@
     if (!s.nativeTabs || s.sheet || !win || win.__instahushPreview || doc.__ihSigninSent) return;
     if (doc.readyState === "loading") return;
     var path = (doc.location && doc.location.pathname) || "/";
-    if (SIGNIN_FREE.test(path) || signingIn(doc)) return;
-    // "/" signed out is Instagram's welcome page (Log In or Sign Up) or its
-    // login form: a way in either way, unless the app sheet covers it.
-    if ((path === "/" || path === "") && !sheetEl) return;
+    if (SIGNIN_FREE.test(path) || signingIn(doc) || signInForm(doc)) return;
+    // Only the app sheet's dead end goes to the login form. Any other
+    // signed-out page (the welcome page, the "Continue" chooser, Meta's
+    // password page, a step while signing in) is a way in or on its way
+    // somewhere: sending it to the login form could undo a sign-in (tony's
+    // phone, 18 Dec: signed in, then back on the login screen).
+    if (!sheetEl) return;
     var now = Date.now();
     try {
       var last = JSON.parse(win.sessionStorage.getItem(SIGNIN_KEY) || "null");

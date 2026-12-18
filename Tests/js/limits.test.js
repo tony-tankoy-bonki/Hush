@@ -42,12 +42,13 @@ test("limits: schema version 1, every entry valid, ids unique", () => {
 
 test("limits: the confirmed entries Tony verified are present, unverified ones stay hidden", () => {
   const byId = Object.fromEntries(JSON.parse(fs.readFileSync(PUBLISHED, "utf8")).limits.map((e) => [e.id, e]));
-  for (const id of ["reels-and-live", "story-extras", "close-friends-stories", "delete-own-comment",
+  for (const id of ["reels-and-live", "story-extras", "close-friends-stories",
     "edit-comment", "calls", "app-only-chat", "late-alerts"]) assert.equal(byId[id]?.confirmed, true, id);
   for (const id of ["video-posts", "carousel-posts", "voice-notes", "pin-comments", "highlights"]) {
     assert.equal(byId[id]?.confirmed, false, id);
   }
-  assert.equal(byId["delete-own-comment"].contextual, true);
+  // tony (18 Dec): deleting your own comments works in Hush.
+  assert.equal(byId["delete-own-comment"], undefined);
 });
 
 test("limits: Swift code only asks for ids that exist in limits.json", () => {

@@ -154,7 +154,8 @@ final class TabsModel: ObservableObject {
             if new.loggedOut {
                 // Logged out: drop the old account's alert history, badge and alerts.
                 if !self.state.loggedOut { MessageAlerts.shared.resetAfterLogout() }
-                if self.noticeRule.shouldShow(after: new) { self.notice = .signedOut }
+                // No "You're signed out" card (tony, 18 Dec): Instagram's own
+                // sign-in screen says it, and the card covered its logo.
                 // Signing out (or the first report says signed out): start over
                 // on Home's login form, never stuck on a signed-out page.
                 if !self.state.loggedOut { self.resetForSignOut() }
@@ -206,7 +207,9 @@ final class TabsModel: ObservableObject {
         if opened != [.home] { opened = [.home] }
         let home = controller(.home)
         if let wv = home.webView {
-            if !Self.isSignInPage(wv.url) { home.load(Self.login) }
+            // Already on a way in (login form, Instagram's "Continue" chooser
+            // or Meta's password page): never reload over it while you type.
+            if !Self.isSignInPage(wv.url) && !home.showsSignIn { home.load(Self.login) }
         } else if !Self.isSignInPage(pendingStart[.home]) {
             pendingStart[.home] = Self.login
         }

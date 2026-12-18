@@ -178,6 +178,9 @@ final class WebController: ObservableObject {
     /// The tab's first page. A swipe from the left edge with no history left
     /// (e.g. a chat opened from an alert) goes back here.
     var rootURL: URL?
+    /// The page on screen is one of Instagram's sign-in screens (login form,
+    /// saved-profile chooser, Meta password page), as hush.js last said.
+    var showsSignIn = false
     /// The loading moon covers this tab (see LoadTracker).
     @Published private(set) var isLoading = false
     /// The offline screen or capsule over this tab (see OfflinePolicy); nil when online.
@@ -387,6 +390,9 @@ struct PageState: Equatable {
     var profilePath = ""
     /// The page shows Instagram's login form.
     var loggedOut = false
+    /// One of Instagram's sign-in screens is showing (a way in, so the app
+    /// never reloads over it while you type).
+    var signIn = false
     /// Instagram's page background, e.g. "rgb(12, 16, 20)" (reported, not used yet).
     var background = ""
 }
@@ -574,6 +580,7 @@ struct InstagramWebView: UIViewRepresentable {
             let state = PageState(loggedIn: body["loggedIn"] as? Bool ?? false,
                                   profilePath: body["profile"] as? String ?? "",
                                   loggedOut: body["loggedOut"] as? Bool ?? false,
+                                  signIn: body["signIn"] as? Bool ?? false,
                                   background: body["background"] as? String ?? "")
             // `ready`: the page has real content, not Instagram's splash or
             // skeleton (see reportReady in hush.js). Nothing else in it.
@@ -584,6 +591,7 @@ struct InstagramWebView: UIViewRepresentable {
             // A state report: hush.js is running on the page (a quick load
             // is there; a cold launch waits for `ready`).
             self.controller?.pageReported()
+            self.controller?.showsSignIn = state.signIn
             onState?(state)
         }
 

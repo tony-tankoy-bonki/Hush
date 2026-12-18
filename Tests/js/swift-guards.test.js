@@ -94,5 +94,7 @@ test("tony's phone (18 Dec): signed out, the app starts over on Home's login for
   assert.ok(swiftLogin && jsLogin, "both name the login form");
   assert.equal(swiftLogin[1], jsLogin[1]);
   assert.match(tabs, /if !self\.state\.loggedOut \{ self\.resetForSignOut\(\) \}/, "a sign-out resets the tabs");
+  assert.match(tabs, /!home\.showsSignIn \{ home\.load\(Self\.login\) \}/, "never reloads over a sign-in screen");
+  assert.doesNotMatch(tabs, /self\.notice = \.signedOut/, "no signed-out card (tony, 18 Dec)");
   assert.match(read("ContentView.swift"), /guard tabs\.showBar else \{\s*if activity\.isStarted \{ activity\.stop\(\) \}/, "the preloaded Activity page is dropped");
 });
