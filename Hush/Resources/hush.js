@@ -280,6 +280,8 @@
       "html.__ih-in .__ih-tabspace { padding-top: var(--ih-tabspace) !important; }\n" +
       // The first post moved up to close a gap Instagram keeps above it.
       "html.__ih-in .__ih-pull { margin-top: var(--ih-pull) !important; }\n" +
+      // Pinned to the bottom above Instagram's (hidden) bar: down to the bottom.
+      "html.__ih-in .__ih-bottom0 { bottom: 0 !important; }\n" +
       // Instagram keeps room (margin) under the page for its bottom bar, which the app hides.
       "html.__ih-in .__ih-tabbox + *, html.__ih-in *:has(+ .__ih-tabbox) { margin-bottom: 0 !important; }\n";
     // Bottom tabs: the current one is indigo, colour fades on change.
@@ -600,13 +602,44 @@
             // Once hidden it measures 0, so keep hiding what we hid.
             if (cur.classList.contains("__ih-hidden") && cur.__ihBanner) { hide(cur); break; }
             var r = cur.getBoundingClientRect();
-            if (r.height > 0 && r.height <= 120 && (!vh || r.bottom >= vh - 2)) { cur.__ihBanner = true; hide(cur); }
+            // At the bottom, or just above the space Instagram keeps for its
+            // own (hidden) bottom bar.
+            if (r.height > 0 && r.height <= 120 && (!vh || r.bottom >= vh - 80)) { cur.__ihBanner = true; hide(cur); }
             break;
           }
           cur = cur.parentElement;
         }
       }
     }
+  }
+
+  // Instagram lifts things pinned to the bottom (the comment box, a chat's
+  // composer) above its own bottom bar. The app hides that bar, so they'd
+  // float with an empty strip under them: bring them down to the bottom.
+  function dropBarOffsets(doc, s) {
+    var root = doc.documentElement;
+    var on = s.nativeTabs && root.classList.contains("__ih-in");
+    var old = doc.querySelectorAll(".__ih-bottom0");
+    var keep = [];
+    var view = doc.defaultView;
+    if (on && view && view.getComputedStyle) {
+      var fields = doc.querySelectorAll("textarea, input[type='text'], input:not([type]), [contenteditable='true'], [role='textbox']");
+      for (var i = 0; i < fields.length && i < 20; i++) {
+        var cur = fields[i];
+        for (var k = 0; k < 8 && cur && cur !== doc.body; k++) {
+          if (cur.matches("main, [role='main'], [role='dialog']")) break;
+          var cs = view.getComputedStyle(cur);
+          if (cs.position === "fixed" || cs.position === "sticky") {
+            var b = cur.classList.contains("__ih-bottom0") ? cur.__ihBottom : parseFloat(cs.bottom);
+            if (b >= 40 && b <= 70) { cur.__ihBottom = b; keep.push(cur); }
+            break;
+          }
+          cur = cur.parentElement;
+        }
+      }
+    }
+    for (var o = 0; o < old.length; o++) if (keep.indexOf(old[o]) === -1) old[o].classList.remove("__ih-bottom0");
+    for (var n = 0; n < keep.length; n++) if (!keep[n].classList.contains("__ih-bottom0")) keep[n].classList.add("__ih-bottom0");
   }
 
   function indexText(doc) {
@@ -839,6 +872,7 @@
     safe(function () { markActiveTab(doc); });
     safe(function () { markIgHeader(doc, s); });
     safe(function () { handlePrompts(doc, s); });
+    safe(function () { dropBarOffsets(doc, s); });
     safe(function () { reportState(doc); });
     safe(function () { updateEndCard(doc, s, limitHit, articles); });
     safe(function () { relabelFeedHeader(doc, s); });
@@ -1326,8 +1360,9 @@
   // show its own tab bar. Sent only when something changes.
   var NOT_PROFILE = /^(|direct|explore|reels|reel|create|notifications|accounts|stories|p)$/;
   function pageState(doc) {
-    var loggedOut = !!doc.querySelector('a[href*="/accounts/login"], input[name="password"]');
     var bar = doc.querySelector(".__ih-tabbar");
+    var loggedOut = !!doc.querySelector('a[href*="/accounts/login"], a[href*="/accounts/emailsignup"], a[href*="/accounts/signup"], input[name="password"]') ||
+      (!bar && signedOutLanding(doc));
     var profile = "";
     if (bar) {
       var links = bar.querySelectorAll("a[href]");
@@ -1337,6 +1372,21 @@
       }
     }
     return { loggedIn: !loggedOut && !!bar, loggedOut: loggedOut, profile: profile };
+  }
+  // Instagram's signed-out welcome page ("Open Instagram", "Log In or Sign
+  // Up") has no login link or form: its Log In and Sign Up are buttons.
+  function signedOutLanding(doc) {
+    var els = doc.querySelectorAll("button, [role='button'], a, span, div[dir]");
+    var login = false, signup = false;
+    for (var i = 0; i < els.length && i < 400; i++) {
+      if (els[i].children.length > 2) continue;
+      var t = (els[i].textContent || "").trim().toLowerCase();
+      if (t.length > 12) continue;
+      if (t === "log in" || t === "log into instagram") login = true;
+      else if (t === "sign up") signup = true;
+      if (login && signup) return true;
+    }
+    return false;
   }
   // Logged in last time (this tab's session, or the app's hint): while a page
   // is still loading its header can arrive before the tab bar that proves
