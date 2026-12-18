@@ -246,6 +246,11 @@ struct HushTabBar: View {
                 .opacity(tabs.isEnabled(tab) ? 1 : 0.35)
                 .accessibilityLabel(tab.title)
                 .accessibilityAddTraits(on ? .isSelected : [])
+                // Like iOS's tab bar: touch and hold shows the tab enlarged at large text sizes.
+                .accessibilityShowsLargeContentViewer {
+                    Image(systemName: on ? tab.icon + ".fill" : tab.icon)
+                    Text(tab.title)
+                }
             }
         }
         .frame(height: 49)

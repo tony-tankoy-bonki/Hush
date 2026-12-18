@@ -27,6 +27,7 @@ struct HushTopBar: View {
             Text("Hush")
                 .font(.system(size: 28, weight: .bold, design: .rounded))
                 .foregroundStyle(.primary)
+                .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             HStack(spacing: 0) {
                 if showActions {
@@ -67,6 +68,12 @@ struct HushTopBar: View {
         // A light tap as the menu opens, like the other buttons.
         .simultaneousGesture(TapGesture().onEnded { Haptics.tap() })
         .accessibilityLabel(label)
+        // At the largest text sizes, touch and hold shows the button enlarged,
+        // like iOS's own bars.
+        .accessibilityShowsLargeContentViewer {
+            Image(systemName: "plus.app")
+            Text(label)
+        }
     }
 
     private func barGlyph(_ symbol: String, tint: Color) -> some View {
@@ -87,5 +94,9 @@ struct HushTopBar: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+        .accessibilityShowsLargeContentViewer {
+            Image(systemName: symbol)
+            Text(label)
+        }
     }
 }

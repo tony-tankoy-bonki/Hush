@@ -436,6 +436,8 @@ struct InstagramWebView: UIViewRepresentable {
         webView.scrollView.backgroundColor = .systemBackground
         // Stable mobile Safari identity, so Instagram serves the normal mobile site.
         webView.customUserAgent = Self.userAgent
+        // Follows iOS's Larger Text setting (Instagram's pages ignore it).
+        TextScale.track(webView)
         webView.allowsBackForwardNavigationGestures = true
         webView.navigationDelegate = coordinator
         webView.uiDelegate = coordinator

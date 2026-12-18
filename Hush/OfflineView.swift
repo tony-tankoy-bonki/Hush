@@ -171,6 +171,7 @@ struct OfflineCapsule: View {
 /// tab bar stay). The animation lives here, like NoticeLayer, never in ContentView.
 struct OfflineLayer: View {
     @ObservedObject var controller: WebController
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -180,7 +181,7 @@ struct OfflineLayer: View {
                     .transition(.opacity)
             case .capsule:
                 OfflineCapsule { controller.retry() }
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             case nil:
                 EmptyView()
             }

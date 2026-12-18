@@ -12,6 +12,7 @@ The listing text itself is in [APP_STORE.md](APP_STORE.md). This file covers wha
 - [ ] **Paste the notes** from section 2 into App Review Information > Notes.
 - [ ] **Attach a screen recording** (optional but strongly helps 4.2): 30 to 60 seconds on an iPhone showing the welcome, the feed opening on Following, the caught-up screen, Messages tab, a shared reel, the Activity sheet, Settings with This week in Hush, and How Hush works. Upload it to App Review Information > Attachment.
 - [ ] **Age rating** questionnaire answered as in section 4.
+- [ ] **Accessibility labels** (App Store Connect > App Accessibility): claim **Dark Interface** and **Reduced Motion**. Claim **Larger Text** only after checking the feed, Messages and Settings at the largest size on your iPhone. Don't claim VoiceOver or Voice Control: Hush's own screens support them, but Instagram's pages are only as accessible as Instagram makes them.
 - [ ] **App Privacy**: "Data Not Collected" (section 5 says why that's true).
 - [ ] **Support URL**: https://tony-tankoy-bonki.github.io/Hush/support/
 - [ ] **Privacy policy URL**: https://tony-tankoy-bonki.github.io/Hush/privacy/
