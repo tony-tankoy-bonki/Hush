@@ -4,8 +4,9 @@ import WebKit
 
 /// The heart: Instagram's notifications in a native iOS sheet (title, Done,
 /// swipe down to close) instead of switching the Home tab to another page.
-/// Home keeps its place. Instagram's own "< Notifications" row is hidden in
-/// the sheet (hush.js, see window.__instahushSheet), so the sheet has one bar.
+/// Home keeps its place. The native bar carries the Hush logo and Done;
+/// Instagram's own "Notifications" row stays as the page's heading, with its
+/// back chevron hidden (hush.js, see window.__instahushSheet).
 /// Tapping something in the list (a post, a profile) closes the sheet and
 /// opens it in Home, where back works as usual.
 ///
@@ -29,9 +30,19 @@ struct ActivitySheet: View {
                 .overlay { MoonLoadingOverlay(controller: preloader.controller) }
                 .background(Color(uiColor: .systemBackground))
                 .ignoresSafeArea(.container, edges: .bottom)
-                .navigationTitle("Notifications")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
+                    ToolbarItem(placement: .principal) {
+                        Image("AppIconPreview")
+                            .resizable()
+                            .frame(width: 28, height: 28)
+                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+                            .accessibilityElement()
+                            .accessibilityLabel("Notifications")
+                            .accessibilityAddTraits(.isHeader)
+                    }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { dismiss() }
                     }
@@ -87,6 +98,8 @@ final class ActivityPreloader: ObservableObject {
 
     init() {
         controller.rootURL = ActivitySheet.url
+        // The sheet never shows half-built: its moon waits for the page, 4s at most.
+        controller.holdMax = 4
         controller.onRoute = { [weak self] url in
             guard let self, self.isVisible, !self.left, ActivitySheet.leavesActivity(url) else { return }
             self.left = true
