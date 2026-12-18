@@ -24,7 +24,9 @@ concurrency:
 
 jobs:
   upload:
-    runs-on: macos-15
+    # App Store Connect only accepts builds made with the iOS 26 SDK or later
+    # (iOS 27 SDK from April 2027), so use the newest runner and Xcode.
+    runs-on: macos-26
     timeout-minutes: 45
     env:
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -32,6 +34,14 @@ jobs:
       ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Use the newest Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Show Xcode and SDK
+        run: xcodebuild -version && xcodebuild -showsdks | grep -i iphoneos
 
       - name: Check secrets
         run: |
