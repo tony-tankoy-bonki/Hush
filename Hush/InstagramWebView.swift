@@ -302,6 +302,7 @@ struct InstagramWebView: UIViewRepresentable {
         private var urlObservation: NSKeyValueObservation?
         private let onState: ((PageState) -> Void)?
 
+        private var rulesObserver: NSObjectProtocol?
         /// Recent web content crashes, so a page that keeps crashing WebKit
         /// isn't reloaded forever.
         private var crashTimes: [Date] = []
@@ -311,7 +312,15 @@ struct InstagramWebView: UIViewRepresentable {
             self.onState = onState
             super.init()
             contentController.add(WeakHandler(self), name: "hush")
+            // Updated hide rules apply from the next page load.
+            rulesObserver = NotificationCenter.default.addObserver(forName: .hushRulesUpdated, object: nil,
+                                                                   queue: .main) { [weak self] _ in
+                guard let self else { return }
+                self.installScripts(settings: self.settings)
+            }
         }
+
+        deinit { if let o = rulesObserver { NotificationCenter.default.removeObserver(o) } }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             let origin = message.frameInfo.securityOrigin
@@ -346,7 +355,9 @@ struct InstagramWebView: UIViewRepresentable {
 
         func installScripts(settings: HushSettings) {
             contentController.removeAllUserScripts()
+            // Hide rules are plain data (validated by RulesStore), never code.
             var prelude = "window.__instahush = \(settings.json); window.__instahushNative = true;"
+                + " window.__instahushRules = \(RulesStore.shared.json);"
             #if DEBUG
             // Debug builds only: --preview-tabs shows the logged-in look without logging in.
             if ProcessInfo.processInfo.arguments.contains("--preview-tabs") {
@@ -457,4 +468,6 @@ extension Notification.Name {
     static let hushPageLoaded = Notification.Name("hushPageLoaded")
     /// A page asks to switch tab (object: the tab's raw value, e.g. "messages").
     static let hushOpenTab = Notification.Name("hushOpenTab")
+    /// RulesStore adopted new hide rules (they apply from the next page load).
+    static let hushRulesUpdated = Notification.Name("hushRulesUpdated")
 }

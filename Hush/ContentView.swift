@@ -55,9 +55,15 @@ struct ContentView: View {
                 if args.contains("--show-settings") { showSettings = true }
                 if args.contains("--show-alerts-prompt") { showAlertsPrompt = true }
                 #endif
+                RulesStore.shared.refreshIfStale()
             }
             .onReceive(NotificationCenter.default.publisher(for: .hushPageLoaded)) { _ in maybeAskForAlerts() }
-            .onChange(of: phase) { p in if p == .active { maybeAskForAlerts() } }
+            .onChange(of: phase) { p in
+                guard p == .active else { return }
+                maybeAskForAlerts()
+                // Hide rules: checked at most every 12 hours.
+                RulesStore.shared.refreshIfStale()
+            }
             .sheet(isPresented: $showAlertsPrompt) {
                 AlertsPromptView()
                     .environmentObject(store)
