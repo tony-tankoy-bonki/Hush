@@ -1535,6 +1535,86 @@
     var off = function () { doc.__ihPickerTimer = 0; doc.documentElement.classList.remove("__ih-picker"); };
     if (delay && view) doc.__ihPickerTimer = view.setTimeout(off, delay); else off();
   }
+  // ---- The app's photo picker ----
+  // Instagram's uploads (Post, Story, a chat's photo button) open a file
+  // input, and WebKit shows its small Photo Library / Take Photo / Choose
+  // File menu beside it. In the app the input asks the app instead, which
+  // shows the full-screen iOS photo picker and hands the chosen photos and
+  // videos back here (window.__instahushPicked), as if picked in the page.
+  function setupPicker(win, doc) {
+    if (!win.__instahushNative || !win.HTMLInputElement || win.__ihPickerReady) return;
+    win.__ihPickerReady = true;
+    var pending = null, files = [], parts = [];
+    function ask(input) {
+      var h = win.webkit && win.webkit.messageHandlers && win.webkit.messageHandlers.hush;
+      if (!h || !input || input.type !== "file" || input.disabled) return false;
+      try { h.postMessage({ pick: { accept: String(input.accept || ""), multiple: !!input.multiple } }); } catch (e) { return false; }
+      pending = input;
+      doc.__ihPicking = true;
+      return true;
+    }
+    function done() { pending = null; files = []; parts = []; doc.__ihPicking = false; }
+    var proto = win.HTMLInputElement.prototype;
+    var click = proto.click;
+    proto.click = function () {
+      if (this.type === "file" && ask(this)) return;
+      return click.apply(this, arguments);
+    };
+    if (typeof proto.showPicker === "function") {
+      var show = proto.showPicker;
+      proto.showPicker = function () {
+        if (this.type === "file" && ask(this)) return;
+        return show.apply(this, arguments);
+      };
+    }
+    // A tap on the input itself or on its label.
+    doc.addEventListener("click", function (e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      var input = t.closest("input[type='file']");
+      if (!input) {
+        var label = t.closest("label");
+        if (label && label.control && label.control.type === "file") input = label.control;
+      }
+      if (input && ask(input)) e.preventDefault();
+    }, true);
+    win.__instahushPicked = {
+      file: function (i, name, type) { files[i] = { name: name, type: type }; parts[i] = []; },
+      add: function (i, b64) {
+        var bin = win.atob(b64), u = new Uint8Array(bin.length);
+        for (var k = 0; k < bin.length; k++) u[k] = bin.charCodeAt(k);
+        parts[i].push(u);
+      },
+      finish: function () {
+        var input = pending, list = [];
+        for (var i = 0; i < files.length; i++) {
+          if (files[i]) list.push(new win.File(parts[i], files[i].name, { type: files[i].type, lastModified: Date.now() }));
+        }
+        done();
+        if (!input || !list.length) return "none";
+        try {
+          var dt = new win.DataTransfer();
+          for (var j = 0; j < list.length; j++) dt.items.add(list[j]);
+          input.files = dt.files;
+        } catch (e) { return "failed"; }
+        input.dispatchEvent(new win.Event("input", { bubbles: true }));
+        input.dispatchEvent(new win.Event("change", { bubbles: true }));
+        return "done";
+      },
+      cancel: function () {
+        done();
+        // Instagram's + menu may still be open (invisible): close it.
+        var m = createMenu(doc, "post");
+        if (m) {
+          var esc = { key: "Escape", code: "Escape", keyCode: 27, bubbles: true };
+          doc.dispatchEvent(new win.KeyboardEvent("keydown", esc));
+          tap(doc, menuLayer(doc, m.menu));
+        }
+        return "cancelled";
+      }
+    };
+  }
+
   function runCreate(doc, kind) {
     var want = CREATE_ITEMS[kind];
     var found = actionControls(doc, CREATE_SEL);
@@ -1915,6 +1995,7 @@
       doc.documentElement.classList.add("__ih-in");
     }
     ensureStyle();
+    setupPicker(win, doc);
 
     function goHomeIfBlocked() {
       if (shouldBlockPath(win.location.pathname, s)) {

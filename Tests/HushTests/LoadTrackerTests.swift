@@ -1,5 +1,6 @@
 import XCTest
 import UIKit
+import PhotosUI
 @testable import Hush
 
 final class LoadTrackerTests: XCTestCase {
@@ -271,4 +272,11 @@ final class LoadTrackerTests: XCTestCase {
         t.holdExpired()
         XCTAssertFalse(t.showing)
     }
+
+
+    func testPickerFilterFollowsAccept() {
+        XCTAssertEqual(NativePhotoPicker.filter(accept: "image/jpeg,image/png"), .images)
+        XCTAssertEqual(NativePhotoPicker.filter(accept: "video/mp4,video/quicktime"), .videos)
+    }
+
 }

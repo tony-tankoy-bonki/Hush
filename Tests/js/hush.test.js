@@ -386,3 +386,51 @@ test("activity bar is left alone outside the app and on other pages", async () =
   assert.ok(!web.document.getElementById("head").classList.contains("__ih-activityhead"));
   assert.ok(!other.document.getElementById("head").classList.contains("__ih-activityhead"));
 });
+
+function nativePage(body, url = "https://www.instagram.com/") {
+  const dom = new JSDOM(`<!doctype html><html><head></head><body>${body}</body></html>`, {
+    url, runScripts: "outside-only", pretendToBeVisual: true,
+  });
+  const sent = [];
+  dom.window.__instahush = {};
+  dom.window.__instahushNative = true;
+  dom.window.webkit = { messageHandlers: { hush: { postMessage: (m) => sent.push(m) } } };
+  dom.window.eval(SRC.replace("typeof module !== \"undefined\" && module.exports", "false"));
+  windows.push(dom.window);
+  return { w: dom.window, sent };
+}
+
+test("app photo picker: a file input asks the app instead of opening WebKit's menu", async () => {
+  const { w, sent } = nativePage(`<form><input type="file" id="f" accept="image/jpeg,video/mp4" multiple><label for="f" id="l">Pick</label></form>`);
+  const input = w.document.getElementById("f");
+  input.click();
+  assert.deepEqual(JSON.parse(JSON.stringify(sent.pop())), { pick: { accept: "image/jpeg,video/mp4", multiple: true } });
+  w.document.getElementById("l").click();
+  assert.ok(sent.pop().pick, "label tap asks too");
+  // The chosen photo comes back in pieces and lands in the input, with a change event.
+  let got = null, changed = 0;
+  Object.defineProperty(input, "files", { configurable: true, get: () => got, set: (v) => { got = v; } });
+  input.addEventListener("change", () => changed++);
+  w.DataTransfer = function () { const list = []; this.items = { add: (f) => list.push(f) }; this.files = list; };
+  const P = w.__instahushPicked;
+  P.file(0, "photo1.jpg", "image/jpeg");
+  P.add(0, Buffer.from("hel").toString("base64"));
+  P.add(0, Buffer.from("lo!").toString("base64"));
+  assert.equal(P.finish(), "done");
+  assert.equal(changed, 1);
+  assert.equal(got.length, 1);
+  assert.equal(got[0].name, "photo1.jpg");
+  assert.equal(got[0].type, "image/jpeg");
+  assert.equal(got[0].size, 6);
+});
+
+test("app photo picker: off in a browser, and other inputs click as usual", () => {
+  const w = page(`<input type="file" id="f">`);
+  assert.equal(w.__instahushPicked, undefined);
+  const { w: n, sent } = nativePage(`<input type="checkbox" id="c">`);
+  n.document.getElementById("c").click();
+  assert.ok(n.document.getElementById("c").checked);
+  assert.equal(sent.filter((m) => m.pick).length, 0);
+});
+
+

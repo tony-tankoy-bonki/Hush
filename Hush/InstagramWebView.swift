@@ -479,6 +479,7 @@ struct InstagramWebView: UIViewRepresentable {
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, UIGestureRecognizerDelegate {
         weak var controller: WebController?
+        let picker = NativePhotoPicker()
         var wasActive = true
 
         @objc func edgeSwiped(_ g: UIScreenEdgePanGestureRecognizer) {
@@ -534,6 +535,14 @@ struct InstagramWebView: UIViewRepresentable {
             // The caught-up screen's Messages button: switch to the Messages tab.
             if let tab = body["openTab"] as? String {
                 NotificationCenter.default.post(name: .hushOpenTab, object: tab)
+                return
+            }
+            // A photo upload in the page: the iOS photo picker instead of WebKit's menu.
+            if let pick = body["pick"] as? [String: Any] {
+                if let wv = message.webView {
+                    picker.present(for: wv, accept: pick["accept"] as? String ?? "",
+                                   multiple: pick["multiple"] as? Bool ?? false)
+                }
                 return
             }
             let state = PageState(loggedIn: body["loggedIn"] as? Bool ?? false,
