@@ -97,3 +97,21 @@ struct NoticeCard: View {
         .padding(.top, 8)
     }
 }
+
+/// The notice slot over the top of the page: the card slides in from under
+/// the Hush bar (only the card moves; tabs and pages never animate).
+struct NoticeLayer: View {
+    let notice: NoticeKind?
+    var onClose: () -> Void
+
+    var body: some View {
+        ZStack {
+            if let notice {
+                NoticeCard(kind: notice, onClose: onClose)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .clipped() // slides in from under the top bar, not over it
+        .animation(.easeOut(duration: 0.25), value: notice)
+    }
+}

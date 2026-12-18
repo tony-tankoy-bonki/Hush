@@ -30,14 +30,7 @@ struct ContentView: View {
             .background(Color(uiColor: .systemBackground))
             // A calm note (e.g. signed out) over the top of the page only.
             .overlay(alignment: .top) {
-                ZStack {
-                    if let notice = tabs.notice {
-                        NoticeCard(kind: notice) { tabs.dismissNotice() }
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                    }
-                }
-                .clipped() // slides in from under the top bar, not over it
-                .animation(.easeOut(duration: 0.25), value: tabs.notice)
+                NoticeLayer(notice: tabs.notice) { tabs.dismissNotice() }
             }
             .onAppear { tabs.syncRoots(settings: store.settings) }
             .onChange(of: tabs.opened) { _ in tabs.syncRoots(settings: store.settings) }
@@ -79,7 +72,8 @@ struct ContentView: View {
 
     /// Ask once, after login, with our own screen first (see AlertsPromptView).
     private func maybeAskForAlerts() {
-        guard store.settings.messageAlerts, !showSettings, !showAlertsPrompt,
+        guard UserDefaults.standard.bool(forKey: WelcomeView.shownKey), // never over the welcome
+              store.settings.messageAlerts, !showSettings, !showAlertsPrompt,
               !UserDefaults.standard.bool(forKey: AlertsPromptView.shownKey) else { return }
         Task {
             guard await MessageAlerts.shared.permissionStatus() == .notDetermined,
