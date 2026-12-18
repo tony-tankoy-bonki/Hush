@@ -7,7 +7,7 @@ contains code, and the app never runs anything it downloads.
 
 - Bundled copy: `Hush/Resources/rules.json` (used when there is no network).
 - Published copy: `docs/rules.json`, served by GitHub Pages at
-  https://tony-tankoy-bonki.github.io/Hush/rules.json
+  https://tony-tankoy-bonki.github.io/InstaHush/rules.json
 - Keep the two files identical (a test checks this).
 
 The built-in rules live in `hush.js`. Remote rules only **add** to them. They

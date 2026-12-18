@@ -127,7 +127,7 @@ enum RulesValidator {
 final class RulesStore {
     static let shared = RulesStore()
 
-    static let remoteURL = URL(string: "https://tony-tankoy-bonki.github.io/Hush/rules.json")!
+    static let remoteURL = URL(string: "https://tony-tankoy-bonki.github.io/InstaHush/rules.json")!
     static let refreshInterval: TimeInterval = 12 * 60 * 60
     static let lastCheckKey = "rulesLastCheck"
 

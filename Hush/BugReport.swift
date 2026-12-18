@@ -11,7 +11,7 @@ struct BugReport: Equatable {
     /// a pre-filled GitHub issue instead.
     static let supportEmail: String? = nil
 
-    static let newIssueURL = "https://github.com/tony-tankoy-bonki/Hush/issues/new"
+    static let newIssueURL = "https://github.com/tony-tankoy-bonki/InstaHush/issues/new"
     /// Keeps the GitHub link well under browser and server URL limits.
     static let maxIssueURLLength = 6000
 

@@ -68,7 +68,7 @@ struct SettingsView: View {
                     } label: {
                         Label("Report a bug", systemImage: "ladybug")
                     }
-                    Link(destination: URL(string: "https://tony-tankoy-bonki.github.io/Hush/privacy/")!) {
+                    Link(destination: URL(string: "https://tony-tankoy-bonki.github.io/InstaHush/privacy/")!) {
                         Label("Privacy policy", systemImage: "hand.raised")
                     }
                     Button {

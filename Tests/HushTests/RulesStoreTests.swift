@@ -5,7 +5,7 @@ final class RulesValidatorTests: XCTestCase {
     private func rules(_ json: String) -> HushRules? { RulesValidator.validate(Data(json.utf8)) }
 
     private func response(status: Int = 200, type: String? = "application/json",
-                          url: String = "https://tony-tankoy-bonki.github.io/Hush/rules.json") -> HTTPURLResponse {
+                          url: String = "https://tony-tankoy-bonki.github.io/InstaHush/rules.json") -> HTTPURLResponse {
         var headers: [String: String] = [:]
         if let type { headers["Content-Type"] = type }
         return HTTPURLResponse(url: URL(string: url)!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
@@ -147,7 +147,7 @@ final class RulesValidatorTests: XCTestCase {
         XCTAssertNil(RulesValidator.validate(data: data, response: response(type: "text/html")))
         XCTAssertNil(RulesValidator.validate(data: data, response: response(type: "application/javascript")))
         XCTAssertNil(RulesValidator.validate(data: data, response: response(type: nil)))
-        XCTAssertNil(RulesValidator.validate(data: data, response: response(url: "http://tony-tankoy-bonki.github.io/Hush/rules.json")))
+        XCTAssertNil(RulesValidator.validate(data: data, response: response(url: "http://tony-tankoy-bonki.github.io/InstaHush/rules.json")))
         XCTAssertNil(RulesValidator.validate(data: data, response: nil))
         XCTAssertNil(RulesValidator.validate(data: data, response: URLResponse(url: URL(string: "https://x.example/")!,
                                                                               mimeType: "application/json",

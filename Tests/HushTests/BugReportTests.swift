@@ -59,7 +59,7 @@ final class BugReportTests: XCTestCase {
         let r = report("Tap + & # = ? 100% wrong\nsecond line", "café ☕️")
         let url = r.githubIssueURL()
         let s = url.absoluteString
-        XCTAssertTrue(s.hasPrefix("https://github.com/tony-tankoy-bonki/Hush/issues/new?title="))
+        XCTAssertTrue(s.hasPrefix("https://github.com/tony-tankoy-bonki/InstaHush/issues/new?title="))
         XCTAssertTrue(s.contains("%2B"), "plus must be encoded, or GitHub reads it as a space")
         XCTAssertTrue(s.contains("%26"))
         XCTAssertTrue(s.contains("%23"))
