@@ -107,8 +107,9 @@ This is true because:
 - Instagram login and cookies stay in the app's web view on the device and go only to Instagram, which is Instagram's own collection, not Hush's.
 - Usage time ("This week in Hush") stays on the device.
 - Bug reports are sent by the user from Mail or a GitHub page they review first, so Apple counts them as user-initiated, not collected.
+- Crash details come from Apple's MetricKit (no third-party SDK, no network). They stay on the phone and are only included when the person sends a bug report themselves, with a switch to leave them out.
 
-If any analytics, crash reporter or purchase server is ever added, this label and the privacy policy must change in the same release.
+If any analytics, a crash reporter that sends data by itself, or a purchase server is ever added, this label and the privacy policy must change in the same release.
 
 ## 6. If it's rejected
 

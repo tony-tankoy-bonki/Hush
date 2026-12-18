@@ -7,6 +7,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         UNUserNotificationCenter.current().delegate = MessageAlerts.shared
         // Listen for purchases from the start (Family Sharing, Ask to Buy, refunds).
         Task { @MainActor in SupporterStore.shared.start() }
+        // Crash summaries from MetricKit; kept on the phone, sent only in a bug report.
+        CrashReports.shared.start()
         return true
     }
 }

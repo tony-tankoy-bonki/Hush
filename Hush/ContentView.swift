@@ -7,7 +7,8 @@ struct ContentView: View {
     @State private var showActivity = false
     @State private var showAlertsPrompt = false
     @Environment(\.scenePhase) private var phase
-    @StateObject private var tabs = TabsModel()
+    /// Created once per launch: a cold launch may reopen each tab where it was (PlaceMemory).
+    @StateObject private var tabs = TabsModel(restorePlace: true)
     /// The heart's Notifications page, loaded ahead of time (see ActivityPreloader).
     @StateObject private var activity = ActivityPreloader()
     /// The keyboard is up (e.g. writing a comment): the tab bar steps aside so
@@ -99,6 +100,8 @@ struct ContentView: View {
                 if keyboardUp { keyboardUp = false }
             }
             .onChange(of: phase) { p in
+                // If iOS closes Hush in the background, each tab can come back here.
+                if p == .background { tabs.savePlace(settings: store.settings) }
                 guard p == .active else { return }
                 maybeAskForAlerts()
                 // Hide rules: checked at most every 12 hours.
