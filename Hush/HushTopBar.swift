@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Hush's own bar above Instagram: logo and name on the left; new post (+),
-/// activity (heart) and Hush settings on the right. The + opens a native iOS
+/// Hush's own bar above Instagram: logo and name on the left; search (people
+/// only), new post (+), activity (heart) and Hush settings on the right. The + opens a native iOS
 /// menu (Post, Story); Hush then runs Instagram's own item for it.
 /// Instagram's own header row is hidden, so this is the only header.
 /// Signed out (the "Log In or Sign Up" page, the login form) it shows only the
@@ -10,6 +10,7 @@ struct HushTopBar: View {
     var background: Color = Color(.systemBackground)
     /// +, heart and settings only show once you're signed in.
     var showActions: Bool = false
+    var onSearch: () -> Void = {}
     var onCreatePost: () -> Void = {}
     var onCreateStory: () -> Void = {}
     var onActivity: () -> Void = {}
@@ -31,6 +32,7 @@ struct HushTopBar: View {
             Spacer(minLength: 0)
             HStack(spacing: 0) {
                 if showActions {
+                    barButton("magnifyingglass", label: "Search people", tint: .primary, action: onSearch)
                     createMenu(label: "New post")
                     barButton("heart", label: "Activity", tint: .primary, action: onActivity)
                     barButton("slider.horizontal.3", label: "Hush settings", tint: Color.hush, action: onSettings)

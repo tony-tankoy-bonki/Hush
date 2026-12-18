@@ -13,7 +13,7 @@ final class MessageAlerts: NSObject, UNUserNotificationCenterDelegate {
     private static let alertedKey = "alertedItems"
     private static let inboxURL = URL(string: "https://www.instagram.com/api/v1/direct_v2/inbox/?persistentBadging=true&folder=&limit=20")!
     /// Instagram web's public app ID, sent by the website itself. GUESS: may change.
-    private static let webAppID = "936619743392459"
+    static let webAppID = "936619743392459"
 
     /// Set by the web view so a tapped alert opens the chat.
     var openURL: ((URL) -> Void)?
@@ -110,12 +110,18 @@ final class MessageAlerts: NSObject, UNUserNotificationCenterDelegate {
     // WebKit returns cookies from every site in the data store. Send only
     // cookies scoped to the inbox host and a matching path.
     static func appliesToInbox(_ cookie: HTTPCookie) -> Bool {
+        appliesToInstagram(cookie, path: inboxURL.path)
+    }
+
+    /// A live cookie for www.instagram.com whose path covers `requestPath`
+    /// (also used by AccountSearchClient).
+    static func appliesToInstagram(_ cookie: HTTPCookie, path requestPath: String) -> Bool {
         let domain = cookie.domain.lowercased()
         guard ["instagram.com", ".instagram.com", "www.instagram.com", ".www.instagram.com"].contains(domain),
               cookie.expiresDate.map({ $0 > Date() }) ?? true else { return false }
         let path = cookie.path
-        return path.hasPrefix("/") && (inboxURL.path == path ||
-            inboxURL.path.hasPrefix(path.hasSuffix("/") ? path : path + "/"))
+        return path.hasPrefix("/") && (requestPath == path ||
+            requestPath.hasPrefix(path.hasSuffix("/") ? path : path + "/"))
     }
 
     private func fetchInbox() async -> Inbox? {
@@ -134,7 +140,7 @@ final class MessageAlerts: NSObject, UNUserNotificationCenterDelegate {
         }
         let session = URLSession(configuration: .ephemeral)
         defer { session.finishTasksAndInvalidate() }
-        guard let result = try? await session.data(for: req, delegate: InboxRedirectPolicy()),
+        guard let result = try? await session.data(for: req, delegate: NoRedirectPolicy()),
               (result.1 as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return InboxParser.parse(result.0)
     }
@@ -160,9 +166,9 @@ final class MessageAlerts: NSObject, UNUserNotificationCenterDelegate {
 }
 
 
-// A redirect (including a login challenge) is not an inbox response.
+// A redirect (including a login challenge) is not an inbox or search response.
 // Never forward manually attached authentication headers to a new URL.
-private final class InboxRedirectPolicy: NSObject, URLSessionTaskDelegate {
+final class NoRedirectPolicy: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest,

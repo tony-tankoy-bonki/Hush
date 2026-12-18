@@ -44,6 +44,7 @@ WHAT HUSH ADDS ON TOP OF THE WEBSITE (native SwiftUI)
 - "You're all caught up" screen when only hidden posts are left
 - Native photo and video picker for posting
 - "Posted" confirmation screen after sharing
+- Calm people search: native search screen that finds accounts only (no Explore grid, hashtags, places or posts); recent searches kept only on the device
 - Message alerts: background refresh checks the inbox and shows a notification and app badge (opt-in)
 - "This week in Hush" usage chart, stored only on the device, also as a Home Screen and Lock Screen widget
 - "How Hush works" page explaining what is and isn't available, with optional handoff to Safari or Instagram's app
@@ -54,7 +55,7 @@ WHAT HUSH ADDS ON TOP OF THE WEBSITE (native SwiftUI)
 - Navigation rules that stop the Reels feed and Explore from opening
 
 THIRD-PARTY CONTENT (5.2.2)
-Hush works like a focused browser for instagram.com. The user signs in on Instagram's own public website with their own account, and every page and request is the same one Instagram's mobile website makes in Safari. Hush does not use any private or unofficial API, does not download, store, copy or share anyone's content, does not remove or change ads, and has no servers. Links to other websites open in Safari. Hush is not affiliated with Instagram or Meta, and says so in the listing and in the app. Instagram's name appears only in plain text.
+Hush works like a focused browser for instagram.com. The user signs in on Instagram's own public website with their own account, and every page and request is the same one Instagram's mobile website makes in Safari. Hush makes no requests of its own beyond two the website itself makes, with the user's own sign-in: checking the user's inbox for message alerts (opt-in) and the website's people search. It does not download, store, copy or share anyone's content, does not remove or change ads, and has no servers. Links to other websites open in Safari. Hush is not affiliated with Instagram or Meta, and says so in the listing and in the app. Instagram's name appears only in plain text.
 
 PRIVACY
 No account, no analytics, no tracking, no third-party SDKs. Usage time is counted on the device and never leaves it. Bug reports are only sent when the user chooses to, and contain device model and app version only.
@@ -69,7 +70,11 @@ Photos, camera and microphone are only requested when the user chooses to post o
 
 **5.2.2 Third-party services ("show you are permitted to use Instagram").** Reply: Hush displays instagram.com in a WKWebView exactly as Safari would, with the user's own sign-in on Instagram's own page. It doesn't access Instagram through any API, doesn't scrape or store content, and doesn't remove ads or bypass any Instagram limit. Users agree to Instagram's terms when they sign in on Instagram's page. Similar apps approved on the App Store work the same way. Hush will add any attribution Apple asks for.
 
-Honest caveat: message alerts read the user's own inbox through the same web request Instagram's website makes when you open Messages. If Apple asks specifically about this, say so plainly, and offer to remove alerts rather than lose the app.
+Honest caveat: message alerts read the user's own inbox, and people search asks the website's search, through the same web requests Instagram's website makes when you open Messages or type in its search box. Neither is a public, documented API. If Apple asks specifically about this, say so plainly, and offer to remove alerts or switch search back to Instagram's own search page (instagram.com/explore/search/, shown in the web view with the grid hidden) rather than lose the app.
+
+**2.5.1 "only public APIs".** This rule is about Apple's frameworks; Hush uses only public Apple APIs (SwiftUI, WebKit, URLSession, StoreKit, WidgetKit, App Intents). The Instagram web requests above are ordinary HTTPS requests, not Apple private APIs.
+
+**Search and 4.2.** Search is a native SwiftUI screen (search field, results list, recent searches, calm empty and error states), which adds to the native feature list. It sends only what the user types, to Instagram, and Hush keeps nothing but the user's own Recent list on the device, so the "Data Not Collected" privacy label still holds.
 
 **4.1(c) / 5.2.1 Brand.** Name, subtitle, icon and screenshots have no Instagram marks. The description says "Instagram" in plain text only, with: "Hush is an independent app and is not affiliated with, endorsed or sponsored by Instagram or Meta Platforms, Inc. Instagram is a trademark of Meta Platforms, Inc."
 
