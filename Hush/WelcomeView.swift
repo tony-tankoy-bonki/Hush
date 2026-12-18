@@ -76,9 +76,9 @@ struct WelcomeView: View {
             .padding(.horizontal, 32)
 
             VStack(alignment: .leading, spacing: 20) {
-                point("play.slash", "No Reels feed to get lost in.")
-                point("eye.slash", "No Explore page or suggested posts.")
-                point("person.2", "Your friends, messages and stories stay.")
+                point("play.slash", "No Reels or Explore")
+                point("person.2", "Just the people you follow")
+                point("checkmark.circle", "Done when you’ve caught up")
             }
             .padding(.top, 40)
             .padding(.horizontal, 36)
@@ -86,7 +86,16 @@ struct WelcomeView: View {
 
             Spacer(minLength: 32)
 
-            VStack(spacing: 12) {
+            VStack(spacing: 16) {
+                Label {
+                    Text("A few app-only extras stay in Instagram’s app.")
+                } icon: {
+                    Image(systemName: "info.circle")
+                }
+                .labelStyle(.titleAndIcon)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
                 Button {
                     Self.markShown()
                     if reduceMotion {
@@ -95,7 +104,7 @@ struct WelcomeView: View {
                         withAnimation(.easeInOut(duration: 0.35)) { onGetStarted() }
                     }
                 } label: {
-                    Text("Get started")
+                    Text("Continue")
                         .font(.headline)
                         .foregroundStyle(Color.white)
                         .multilineTextAlignment(.center)
@@ -104,11 +113,6 @@ struct WelcomeView: View {
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.roundedRectangle(radius: 14))
                 .tint(Self.indigo)
-
-                Text("Next, sign in to Instagram.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 16)

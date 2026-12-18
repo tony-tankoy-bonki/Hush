@@ -43,8 +43,17 @@ struct SettingsView: View {
                     fact("Home shows people you follow", "person.2")
                     fact("Messages, Stories and profiles work as usual", "bubble.left.and.bubble.right")
                     fact("Reels friends send you play once", "paperplane")
+                    NavigationLink {
+                        HowHushWorksView()
+                    } label: {
+                        Label("How Hush works", systemImage: "info.circle")
+                    }
                 } header: {
                     Text("What Hush does for you")
+                }
+
+                Section {
+                    UsageCard()
                 }
 
                 Section("App icon") {
@@ -62,17 +71,6 @@ struct SettingsView: View {
                     Text("Message alerts")
                 } footer: {
                     Text("Message alerts can be delayed. iOS decides when Hush can check your inbox in the background.")
-                }
-
-                // What the web version can't do, said plainly (see GoodToKnow).
-                Section {
-                    ForEach(GoodToKnow.items, id: \.self) { item in
-                        Text(item).font(.subheadline)
-                    }
-                } header: {
-                    Text("Good to know")
-                } footer: {
-                    Text(GoodToKnow.footer)
                 }
 
                 Section {

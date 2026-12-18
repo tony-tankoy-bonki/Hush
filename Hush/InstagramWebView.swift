@@ -176,6 +176,34 @@ final class WebController: ObservableObject {
     var rootURL: URL?
     /// The loading moon covers this tab (see LoadTracker).
     @Published private(set) var isLoading = false
+    /// The offline screen or capsule over this tab (see OfflinePolicy); nil when online.
+    @Published private(set) var offline: OfflineStyle? = nil {
+        didSet {
+            if oldValue == nil && offline != nil {
+                ConnectivityMonitor.shared.begin()
+            } else if oldValue != nil && offline == nil {
+                ConnectivityMonitor.shared.end()
+            }
+        }
+    }
+    /// The URL whose load failed for lack of a connection (what Try again loads).
+    private var failedURL: URL?
+    private var restoredObserver: NSObjectProtocol?
+
+    init() {
+        // The network came back: try the failed load once more.
+        restoredObserver = NotificationCenter.default.addObserver(forName: .hushNetworkRestored, object: nil,
+                                                                  queue: .main) { [weak self] _ in
+            guard let self, self.offline != nil else { return }
+            self.retry()
+        }
+    }
+
+    deinit {
+        if let o = restoredObserver { NotificationCenter.default.removeObserver(o) }
+        // Balance the monitor count (didSet does not run in deinit).
+        if offline != nil { ConnectivityMonitor.shared.end() }
+    }
     private var tracker = LoadTracker() {
         didSet {
             if isLoading != tracker.showing { isLoading = tracker.showing }
@@ -198,7 +226,32 @@ final class WebController: ObservableObject {
 
     func reload() {
         tracker.contentLost()
-        webView?.reload()
+        // After a failed first load WebKit has no URL, and reload() does nothing.
+        if let wv = webView, wv.url == nil, let url = failedURL ?? rootURL {
+            wv.load(URLRequest(url: url))
+        } else {
+            webView?.reload()
+        }
+    }
+
+    /// Try again (the button, the capsule, or the network coming back): loads
+    /// the URL that failed, or reloads the page. The offline note stays until
+    /// a load commits (see navigationCommitted).
+    func retry() {
+        guard let wv = webView else { return }
+        if let url = failedURL {
+            wv.load(URLRequest(url: url))
+        } else if wv.url != nil {
+            wv.reload()
+        } else if let root = rootURL {
+            wv.load(URLRequest(url: root))
+        }
+    }
+
+    /// Drops the offline note (e.g. the Notifications page is thrown away).
+    func clearOffline() {
+        offline = nil
+        failedURL = nil
     }
 
     /// Reloads while the old page stays on screen: no moon, unless nothing
@@ -212,7 +265,6 @@ final class WebController: ObservableObject {
     // MARK: Loading state (called on the main thread by the coordinator)
 
     func navigationStarted(_ navigation: WKNavigation?) {
-        offline = false
         currentNavigation = navigation
         timerGen += 1
         if quietNext {
@@ -225,6 +277,9 @@ final class WebController: ObservableObject {
 
     func navigationCommitted(_ navigation: WKNavigation?) {
         guard isCurrent(navigation) else { return }
+        // A page is arriving: the connection works.
+        if offline != nil { offline = nil }
+        failedURL = nil
         if tracker.commit() { after(LoadTracker.committedGrace) { $0.tracker.graceElapsed() } }
     }
 
@@ -233,30 +288,16 @@ final class WebController: ObservableObject {
         tracker.finish()
     }
 
-    /// The last page load failed for want of a connection: the tab shows
-    /// the calm offline screen (OfflineView) until a retry gets through.
-    @Published private(set) var offline = false
-
-    /// Errors that mean "no connection", not a broken page.
-    static func isOffline(_ error: Error) -> Bool {
-        let e = error as NSError
-        guard e.domain == NSURLErrorDomain else { return false }
-        return [NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost, NSURLErrorTimedOut,
-                NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost, NSURLErrorDataNotAllowed,
-                NSURLErrorInternationalRoamingOff].contains(e.code)
-    }
-
-    /// Try again from the offline screen (or when the connection comes back).
-    func retry() {
-        guard offline else { return }
-        offline = false
-        guard let wv = webView else { return }
-        if wv.url == nil, let root = rootURL { wv.load(URLRequest(url: root)) } else { wv.reload() }
-    }
-
     func navigationFailed(_ navigation: WKNavigation?, error: Error? = nil) {
-        if let error, Self.isOffline(error) { offline = true }
         guard isCurrent(navigation) else { return }
+        // Decide before tracker.fail() resets what it knows of this load.
+        if let error, !OfflinePolicy.isCancellation(error),
+           let style = OfflinePolicy.style(for: error, hasContent: tracker.hasContent, committed: tracker.committed) {
+            let url = (error as NSError).userInfo[NSURLErrorFailingURLErrorKey] as? URL
+            if let url, url.scheme == "http" || url.scheme == "https" { failedURL = url }
+            // Never downgrade a full screen to the capsule (nothing is on screen).
+            if offline != .full { offline = style }
+        }
         tracker.fail()
     }
 
