@@ -33,6 +33,7 @@ HOW TO REVIEW
 4. Messages tab: open the chat with a shared reel. It plays once, on its own, with no swiping into more reels.
 5. Tap the heart at the top right for the native Activity sheet. Tap + for the native Post/Story menu.
 6. Tap the sliders button (top right) for Settings: "This week in Hush", How Hush works, message alerts, app icons and Report a bug.
+7. On the Home Screen, touch and hold, tap Edit > Add Widget, and choose Hush for the "This week in Hush" widget.
 
 WHAT HUSH ADDS ON TOP OF THE WEBSITE (native SwiftUI)
 - Native tab bar (Home, Messages, Profile), each tab kept alive, with pull to refresh and swipe back
@@ -41,7 +42,7 @@ WHAT HUSH ADDS ON TOP OF THE WEBSITE (native SwiftUI)
 - Native photo and video picker for posting
 - "Posted" confirmation screen after sharing
 - Message alerts: background refresh checks the inbox and shows a notification and app badge (opt-in)
-- "This week in Hush" usage chart, stored only on the device
+- "This week in Hush" usage chart, stored only on the device, also as a Home Screen and Lock Screen widget
 - "How Hush works" page explaining what is and isn't available, with optional handoff to Safari or Instagram's app
 - Welcome screen, offline screen with automatic retry, signed-out screen, moon loading animation that respects Reduce Motion
 - Haptics, alternate app icons, Report a bug
