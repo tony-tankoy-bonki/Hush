@@ -39,6 +39,16 @@ struct LoadTracker: Equatable {
         return true
     }
 
+    /// A refresh in place (e.g. the preloaded Notifications sheet getting
+    /// newer content): the old page stays on screen and the moon never shows,
+    /// unless there is nothing on screen yet.
+    mutating func startQuietly() {
+        inFlight = true
+        committed = false
+        waitingForDelay = false
+        if !hasContent { showing = true }
+    }
+
     mutating func delayElapsed() {
         guard waitingForDelay else { return }
         waitingForDelay = false
@@ -103,10 +113,23 @@ final class WebController: ObservableObject {
     /// The navigation the tracker follows; callbacks for older ones are ignored.
     private var currentNavigation: WKNavigation?
     private var timerGen = 0
+    /// The next navigation is a refresh in place (see refreshInPlace).
+    private var quietNext = false
+
+    /// Something of the page has been drawn (see LoadTracker.hasContent).
+    var hasContent: Bool { tracker.hasContent }
 
     func reload() {
         tracker.contentLost()
         webView?.reload()
+    }
+
+    /// Reloads while the old page stays on screen: no moon, unless nothing
+    /// has been drawn yet.
+    func refreshInPlace() {
+        guard let wv = webView else { return }
+        quietNext = true
+        wv.reload()
     }
 
     // MARK: Loading state (called on the main thread by the coordinator)
@@ -114,6 +137,11 @@ final class WebController: ObservableObject {
     func navigationStarted(_ navigation: WKNavigation?) {
         currentNavigation = navigation
         timerGen += 1
+        if quietNext {
+            quietNext = false
+            tracker.startQuietly()
+            return
+        }
         if tracker.start() { after(LoadTracker.delay) { $0.tracker.delayElapsed() } }
     }
 
@@ -153,7 +181,12 @@ final class WebController: ObservableObject {
 
     func load(_ url: URL) { webView?.load(URLRequest(url: url)) }
 
-    /// "create" or "activity": taps Instagram's own control (see runAction in
+    /// What runAction may ask hush.js to do (see runAction in hush.js):
+    /// "create" opens Instagram's + menu, "createPost" / "createStory" pick
+    /// that item from it without showing it, "activity" opens the heart.
+    static let actions: Set<String> = ["create", "createPost", "createStory", "activity"]
+
+    /// One of `actions`: taps Instagram's own control (see runAction in
     /// hush.js). Instagram's + only exists on the feed, so when the page has
     /// none, go to the feed and try again while it renders (about 6s at most).
     /// A new tap cancels any earlier retry, so + is never tapped twice.
@@ -163,7 +196,7 @@ final class WebController: ObservableObject {
         runAction(kind, attempt: 0, gen: actionGen)
     }
     private func runAction(_ kind: String, attempt: Int, gen: Int) {
-        guard gen == actionGen, kind == "create" || kind == "activity", let wv = webView else { return }
+        guard gen == actionGen, Self.actions.contains(kind), let wv = webView else { return }
         wv.evaluateJavaScript("window.__instahushAction ? window.__instahushAction('\(kind)') : 'missing'") { [weak self] result, _ in
             guard let self, gen == self.actionGen, (result as? String) ?? "missing" == "missing", attempt < 15 else { return }
             if attempt == 0, let root = self.rootURL { wv.load(URLRequest(url: root)) }
@@ -204,19 +237,30 @@ struct InstagramWebView: UIViewRepresentable {
     /// Background tabs pause their videos instead (hush.js).
     var isActive: Bool = true
     var onState: ((PageState) -> Void)? = nil
+    /// Set for a web view shown in a sheet (e.g. "activity"): hush.js then
+    /// hides Instagram's own header row there (see prelude).
+    var sheet: String? = nil
 
     static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1"
 
-    func makeCoordinator() -> Coordinator { Coordinator(settings: settings, onState: onState) }
+    func makeCoordinator() -> Coordinator { Coordinator(settings: settings, onState: onState, sheet: sheet) }
 
     func makeUIView(context: Context) -> WKWebView {
+        Self.makeWebView(controller: controller, settings: settings, startURL: startURL,
+                         coordinator: context.coordinator)
+    }
+
+    /// Builds a configured web view and starts loading it. Also used by
+    /// ActivityPreloader, which owns its web view outside any one SwiftUI view.
+    static func makeWebView(controller: WebController, settings: HushSettings, startURL: URL?,
+                            coordinator: Coordinator) -> WKWebView {
         let config = WKWebViewConfiguration()
         // Persistent store keeps you logged in between launches.
         config.websiteDataStore = .default()
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = .all // no autoplay
-        config.userContentController = context.coordinator.contentController
-        context.coordinator.installScripts(settings: settings)
+        config.userContentController = coordinator.contentController
+        coordinator.installScripts(settings: settings)
 
         let webView = WKWebView(frame: .zero, configuration: config)
         // No white flash: until Instagram draws its page (a new tab, a reload,
@@ -228,22 +272,22 @@ struct InstagramWebView: UIViewRepresentable {
         // Stable mobile Safari identity, so Instagram serves the normal mobile site.
         webView.customUserAgent = Self.userAgent
         webView.allowsBackForwardNavigationGestures = true
-        webView.navigationDelegate = context.coordinator
-        webView.uiDelegate = context.coordinator
-        context.coordinator.observe(webView)
+        webView.navigationDelegate = coordinator
+        webView.uiDelegate = coordinator
+        coordinator.observe(webView)
         controller.webView = webView
         // Native pull to refresh.
         let refresh = UIRefreshControl()
-        refresh.addTarget(context.coordinator, action: #selector(Coordinator.pulled(_:)), for: .valueChanged)
+        refresh.addTarget(coordinator, action: #selector(Coordinator.pulled(_:)), for: .valueChanged)
         webView.scrollView.refreshControl = refresh
         // Swipe back from the left edge works even when there's no page to go
         // back to: it returns to the tab's first page.
-        let edge = UIScreenEdgePanGestureRecognizer(target: context.coordinator,
+        let edge = UIScreenEdgePanGestureRecognizer(target: coordinator,
                                                     action: #selector(Coordinator.edgeSwiped(_:)))
         edge.edges = .left
-        edge.delegate = context.coordinator
+        edge.delegate = coordinator
         webView.addGestureRecognizer(edge)
-        context.coordinator.controller = controller
+        coordinator.controller = controller
         #if DEBUG
         // Debug builds only: under unit tests, or with --offline-preview, load a
         // local placeholder instead of the live site, so nothing goes online.
@@ -301,15 +345,18 @@ struct InstagramWebView: UIViewRepresentable {
         private var settings: HushSettings
         private var urlObservation: NSKeyValueObservation?
         private let onState: ((PageState) -> Void)?
+        /// See InstagramWebView.sheet.
+        let sheet: String?
 
         private var rulesObserver: NSObjectProtocol?
         /// Recent web content crashes, so a page that keeps crashing WebKit
         /// isn't reloaded forever.
         private var crashTimes: [Date] = []
 
-        init(settings: HushSettings, onState: ((PageState) -> Void)?) {
+        init(settings: HushSettings, onState: ((PageState) -> Void)?, sheet: String? = nil) {
             self.settings = settings
             self.onState = onState
+            self.sheet = sheet
             super.init()
             contentController.add(WeakHandler(self), name: "hush")
             // Updated hide rules apply from the next page load.
@@ -355,9 +402,8 @@ struct InstagramWebView: UIViewRepresentable {
 
         func installScripts(settings: HushSettings) {
             contentController.removeAllUserScripts()
-            // Hide rules are plain data (validated by RulesStore), never code.
-            var prelude = "window.__instahush = \(settings.json); window.__instahushNative = true;"
-                + " window.__instahushRules = \(RulesStore.shared.json);"
+            var prelude = InstagramWebView.prelude(settingsJSON: settings.json,
+                                                   rulesJSON: RulesStore.shared.json, sheet: sheet)
             #if DEBUG
             // Debug builds only: --preview-tabs shows the logged-in look without logging in.
             if ProcessInfo.processInfo.arguments.contains("--preview-tabs") {
@@ -451,6 +497,21 @@ struct InstagramWebView: UIViewRepresentable {
             }
             return nil
         }
+    }
+}
+
+extension InstagramWebView {
+    /// The script that runs before hush.js at document start: settings, hide
+    /// rules (plain data, validated by RulesStore, never code) and, for a web
+    /// view in a sheet, which sheet it is (letters only).
+    static func prelude(settingsJSON: String, rulesJSON: String, sheet: String?) -> String {
+        var s = "window.__instahush = \(settingsJSON); window.__instahushNative = true;"
+            + " window.__instahushRules = \(rulesJSON);"
+        if let sheet {
+            let name = sheet.filter { $0.isASCII && $0.isLetter }
+            if !name.isEmpty { s += " window.__instahushSheet = \"\(name)\";" }
+        }
+        return s
     }
 }
 
