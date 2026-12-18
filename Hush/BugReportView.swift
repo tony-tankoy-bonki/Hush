@@ -10,10 +10,23 @@ struct BugReportView: View {
     @State private var showMail = false
     @State private var showThanks = false
     @State private var mailSent = false
+    /// Hush's latest crash (last 14 days), kept on the phone by MetricKit.
+    @State private var crash = CrashReports.shared.latest()
+    /// On by default: the person is already choosing to send a report.
+    @State private var includeCrash = true
     private let device = BugReport.DeviceInfo.current
 
     private var report: BugReport {
-        BugReport(whatWentWrong: whatWentWrong, whatWereYouDoing: whatWereYouDoing, device: device)
+        BugReport(whatWentWrong: whatWentWrong, whatWereYouDoing: whatWereYouDoing, device: device,
+                  crash: includeCrash ? crash : nil)
+    }
+
+    /// "yesterday", "3 days ago", …
+    private func relative(_ date: Date) -> String {
+        let f = RelativeDateTimeFormatter()
+        f.dateTimeStyle = .named
+        f.unitsStyle = .full
+        return f.localizedString(for: date, relativeTo: Date())
     }
 
     /// Email when an address is set and Mail is set up; otherwise GitHub.
@@ -45,7 +58,17 @@ struct BugReportView: View {
             } header: {
                 Text("Sent with your report")
             } footer: {
-                Text("Only what you write and these three details are sent. No messages, posts, cookies, screenshots or account information.")
+                Text(includeCrash && crash != nil
+                     ? "Only what you write, these three details and the crash details below are sent. No messages, posts, cookies, screenshots or account information."
+                     : "Only what you write and these three details are sent. No messages, posts, cookies, screenshots or account information.")
+            }
+
+            if let crash = crash {
+                Section {
+                    Toggle("Include crash details from \(relative(crash.date))", isOn: $includeCrash)
+                } footer: {
+                    Text("Crash details are technical lines from Hush only. Nothing from Instagram.")
+                }
             }
 
             Section {
@@ -66,7 +89,10 @@ struct BugReportView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showMail, onDismiss: {
             // Thank the user only after the composer has fully gone.
-            if mailSent { showThanks = true }
+            if mailSent {
+                reportHandedOff()
+                showThanks = true
+            }
         }) {
             if let address = mailAddress {
                 MailComposer(to: address, subject: report.title, body: report.body) { sent in
@@ -100,8 +126,18 @@ struct BugReportView: View {
             mailSent = false
             showMail = true
         } else {
-            openURL(report.githubIssueURL())
+            openURL(report.githubIssueURL()) { accepted in
+                if accepted { reportHandedOff() }
+            }
         }
+    }
+
+    /// Once crash details have gone with a report, forget them so the same
+    /// crash isn't sent twice.
+    private func reportHandedOff() {
+        guard includeCrash, crash != nil else { return }
+        CrashReports.shared.clear()
+        crash = nil
     }
 }
 

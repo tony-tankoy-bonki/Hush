@@ -2,9 +2,15 @@ import Foundation
 
 /// A bug report the user writes and sends themselves (bugs only, no feature requests).
 ///
-/// Besides what the user types, a report contains exactly four facts: the app
-/// version, the build number, the iOS version and the iPhone model (its name,
-/// e.g. "iPhone 18 Pro", worked out from the hardware identifier).
+/// A report contains exactly:
+/// - what the user types ("What went wrong" and, optionally, "What I was doing");
+/// - four facts: the app version, the build number, the iOS version and the
+///   iPhone model (its name, e.g. "iPhone 18 Pro", worked out from the hardware
+///   identifier);
+/// - only if the user leaves "Include crash details" on: a short "Crash details"
+///   section about Hush's latest crash, from Apple's MetricKit (date, build
+///   number, exception type, code and signal, Apple's termination reason and the
+///   top lines of the crashed thread as binary name plus offset). See `CrashSummary`.
 /// Nothing else: no web content, cookies, screenshots or account details.
 struct BugReport: Equatable {
     /// Where reports are emailed. The owner must choose an address (for example a
@@ -114,6 +120,9 @@ struct BugReport: Equatable {
     var whatWentWrong: String
     var whatWereYouDoing: String = ""
     var device: DeviceInfo
+    /// Crash details the user chose to include (nil when there are none or they
+    /// switched them off).
+    var crash: CrashSummary? = nil
 
     /// A report needs at least a description of what went wrong.
     var canSend: Bool { !Self.clean(whatWentWrong).isEmpty }
@@ -134,8 +143,10 @@ struct BugReport: Equatable {
     var body: String { text(limit: nil) }
 
     /// The report text. `limit` caps each of the user's fields (in characters);
+    /// `crashFrames` and `crashReasonLimit` shorten the crash section;
     /// the device lines are never cut.
-    func text(limit: Int?) -> String {
+    func text(limit: Int?, crashFrames: Int = CrashSummary.maxFrames,
+              crashReasonLimit: Int = CrashSummary.maxReasonLength) -> String {
         var wrong = Self.clean(whatWentWrong)
         var doing = Self.clean(whatWereYouDoing)
         if let limit = limit {
@@ -144,17 +155,26 @@ struct BugReport: Equatable {
         }
         var parts = ["What went wrong:\n" + wrong]
         if !doing.isEmpty { parts.append("What I was doing:\n" + doing) }
+        if let crash = crash { parts.append(crash.text(maxFrames: crashFrames, reasonLimit: crashReasonLimit)) }
         parts.append(deviceLines.joined(separator: "\n"))
         return parts.joined(separator: "\n\n")
     }
 
     /// A pre-filled "new issue" link, at most `maxIssueURLLength` characters.
-    /// Long descriptions are shortened (ending in "…") to fit.
+    /// To fit, crash frames are dropped first, then the crash reason is shortened,
+    /// and only then are long descriptions shortened (ending in "…").
     func githubIssueURL() -> URL {
+        var frames = CrashSummary.maxFrames
+        var reason = CrashSummary.maxReasonLength
         func link(_ limit: Int?) -> String {
-            Self.newIssueURL + "?title=" + Self.encode(title) + "&body=" + Self.encode(text(limit: limit))
+            Self.newIssueURL + "?title=" + Self.encode(title) + "&body="
+                + Self.encode(text(limit: limit, crashFrames: frames, crashReasonLimit: reason))
         }
         var best = link(nil)
+        if crash != nil {
+            while best.count > Self.maxIssueURLLength && frames > 0 { frames -= 1; best = link(nil) }
+            while best.count > Self.maxIssueURLLength && reason > 0 { reason = max(reason - 20, 0); best = link(nil) }
+        }
         if best.count > Self.maxIssueURLLength {
             // Largest per-field limit that still fits.
             var lo = 0, hi = max(Self.clean(whatWentWrong).count, Self.clean(whatWereYouDoing).count)
