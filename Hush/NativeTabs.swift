@@ -52,9 +52,12 @@ final class TabsModel: ObservableObject {
     /// goes to its own first page (the Following feed).
     private(set) var awaitingSignIn = false
 
-    init() {
+    /// `restorePlace`: a cold launch of the app (ContentView), so each tab may
+    /// come back on the page it was on (see PlaceMemory). Tests leave it off.
+    init(restorePlace: Bool = false) {
         let saved = UserDefaults.standard.string(forKey: Self.profileKey) ?? ""
         state.profilePath = Self.validProfile(saved)
+        if restorePlace { restoreSavedPlace(settings: HushSettings.load()) }
         // A tapped message alert opens that chat in Messages.
         if let url = MessageAlerts.shared.takePendingURL() { openInMessages(url) }
         MessageAlerts.shared.openURL = { [weak self] url in self?.openInMessages(url) }
@@ -212,6 +215,39 @@ final class TabsModel: ObservableObject {
     }
 
     func reloadSelected() { controller(selected).reload() }
+
+    // MARK: Remember your place (see PlaceMemory)
+
+    /// The tabs' first pages, for PlaceMemory. Profile only once its path is known.
+    private func placeRoots(settings: HushSettings) -> [HushTab: URL] {
+        var roots: [HushTab: URL] = [:]
+        for tab in HushTab.allCases where isEnabled(tab) { roots[tab] = root(tab, settings: settings) }
+        return roots
+    }
+
+    /// Going to the background: remember each open tab's page. Signed out,
+    /// nothing is remembered (and an older place is dropped).
+    func savePlace(settings: HushSettings, now: Date = Date(), defaults: UserDefaults = .standard) {
+        guard state.loggedIn, !awaitingSignIn else { PlaceMemory.clear(defaults: defaults); return }
+        var urls: [HushTab: URL] = [:]
+        for tab in opened {
+            if let url = controllers[tab]?.webView?.url { urls[tab] = url }
+        }
+        PlaceMemory.save(urls, selected: selected, now: now, settings: settings,
+                         roots: placeRoots(settings: settings), defaults: defaults)
+    }
+
+    /// Cold launch: each remembered tab starts on its saved page (once).
+    func restoreSavedPlace(settings: HushSettings, now: Date = Date(), defaults: UserDefaults = .standard) {
+        let restore = PlaceMemory.takeRestore(now: now, settings: settings,
+                                              roots: placeRoots(settings: settings), defaults: defaults)
+        for tab in HushTab.allCases {
+            guard let url = restore.urls[tab] else { continue }
+            pendingStart[tab] = url
+            if !opened.contains(tab) { opened.append(tab) }
+        }
+        if let tab = restore.selected { selected = tab }
+    }
 
     func show(_ kind: NoticeKind) { notice = kind }
     func dismissNotice() { notice = nil }
