@@ -276,6 +276,9 @@
       // Things Instagram pins under its own header (the Suggested | More
       // accounts tabs) move up to the top, or they leave a gap.
       "html.__ih-in .__ih-top0 { top: 0 !important; }\n" +
+      // Instagram's own "< Notifications" bar: the app shows Activity in a
+      // native sheet with its own title, so this second bar goes.
+      "html.__ih-in .__ih-activityhead { display: none !important; }\n" +
       "html.__ih-in .__ih-top0[style*='--ih-shift'] { top: 0 !important; margin-top: var(--ih-shift) !important; }\n" +
       "html.__ih-in .__ih-tabspace { padding-top: var(--ih-tabspace) !important; }\n" +
       // The first post moved up to close a gap Instagram keeps above it.
@@ -871,6 +874,7 @@
     safe(function () { collapseNavSlots(doc, s); });
     safe(function () { markActiveTab(doc); });
     safe(function () { markIgHeader(doc, s); });
+    safe(function () { markActivityHeader(doc, s); });
     safe(function () { handlePrompts(doc, s); });
     safe(function () { dropBarOffsets(doc, s); });
     safe(function () { reportState(doc); });
@@ -1315,7 +1319,68 @@
     }
     el.click();
   }
+  // Instagram's top bar on the activity page: a Back control and the
+  // "Notifications" title. Marked (not removed) so it collapses in the app.
+  function markActivityHeader(doc, s) {
+    var old = doc.querySelectorAll(".__ih-activityhead");
+    var head = null;
+    if (s.nativeTabs && doc.location && /^\/notifications(?:\/|$)/.test(doc.location.pathname)) {
+      var backs = doc.querySelectorAll('svg[aria-label="Back"], [aria-label="Back"]');
+      for (var i = 0; i < backs.length && !head; i++) {
+        if (backs[i].closest("main, [role='main'], [role='dialog']")) continue;
+        if (backs[i].getBoundingClientRect().top > 120) continue;
+        var box = null;
+        for (var cur = backs[i].parentElement, n = 0; cur && cur !== doc.body && n < 8; cur = cur.parentElement, n++) {
+          if (cur.matches("main, [role='main'], section, body") || cur.querySelector("main, [role='main'], article")) break;
+          var h = cur.getBoundingClientRect().height;
+          if (h > 90) break;
+          if (/^\s*Notifications\s*$/i.test(cur.textContent || "") || cur.querySelector("h1, h2")) box = cur;
+        }
+        head = box;
+      }
+    }
+    for (var o = 0; o < old.length; o++) if (old[o] !== head) old[o].classList.remove("__ih-activityhead");
+    if (head && !head.classList.contains("__ih-activityhead")) head.classList.add("__ih-activityhead");
+  }
+
+  // The app's own Post / Story menu: open Instagram's (hidden) + menu, then
+  // choose the item, so Instagram's own flow (photo picker) starts.
+  var CREATE_ITEMS = { "create-post": /^\s*post\s*$/i, "create-story": /^\s*story\s*$/i };
+  function createMenuItem(doc, want) {
+    var c = doc.querySelectorAll("[role='button'], [role='menuitem'], [role='link'], button, a");
+    var story = null;
+    for (var i = 0; i < c.length && !story; i++) {
+      if (CREATE_ITEMS["create-story"].test(c[i].textContent || "") && !c[i].closest(".__ih-hidden")) story = c[i];
+    }
+    if (!story) return null;
+    // The menu: the nearest box holding both items (never a comment's "Post").
+    for (var menu = story.parentElement; menu && menu !== doc.body; menu = menu.parentElement) {
+      var items = menu.querySelectorAll("[role='button'], [role='menuitem'], [role='link'], button, a");
+      for (var j = 0; j < items.length; j++) {
+        if (items[j] !== story && CREATE_ITEMS["create-post"].test(items[j].textContent || "")) {
+          return want === "create-story" ? story : items[j];
+        }
+      }
+      if (menu.getBoundingClientRect().height > 300) break;
+    }
+    return null;
+  }
+  function chooseCreate(doc, kind) {
+    var now = createMenuItem(doc, kind);
+    if (now) { tap(doc, now); return "clicked"; }
+    var result = runAction(doc, "create");
+    if (result === "missing") return result;
+    var tries = 0;
+    (function look() {
+      var item = createMenuItem(doc, kind);
+      if (item) { tap(doc, item); return; }
+      if (++tries < 40 && doc.defaultView) doc.defaultView.setTimeout(look, 25);
+    })();
+    return result;
+  }
+
   function runAction(doc, kind) {
+    if (CREATE_ITEMS[kind]) return chooseCreate(doc, kind);
     var sel = kind === "create" ? CREATE_SEL : ACTIVITY_SEL;
     var found = controls(doc, sel);
     if (!found.length) {

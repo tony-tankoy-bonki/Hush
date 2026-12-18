@@ -15,7 +15,7 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             HushTopBar(showActions: tabs.showBar,
-                       onCreate: { tabs.instagramAction("create", settings: store.settings) },
+                       onCreate: { kind in tabs.instagramAction(kind, settings: store.settings) },
                        onActivity: { showActivity = true },
                        onSettings: { showSettings = true })
             ZStack {

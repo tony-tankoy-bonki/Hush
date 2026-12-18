@@ -163,7 +163,7 @@ final class WebController: ObservableObject {
         runAction(kind, attempt: 0, gen: actionGen)
     }
     private func runAction(_ kind: String, attempt: Int, gen: Int) {
-        guard gen == actionGen, kind == "create" || kind == "activity", let wv = webView else { return }
+        guard gen == actionGen, ["create", "create-post", "create-story", "activity"].contains(kind), let wv = webView else { return }
         wv.evaluateJavaScript("window.__instahushAction ? window.__instahushAction('\(kind)') : 'missing'") { [weak self] result, _ in
             guard let self, gen == self.actionGen, (result as? String) ?? "missing" == "missing", attempt < 15 else { return }
             if attempt == 0, let root = self.rootURL { wv.load(URLRequest(url: root)) }
