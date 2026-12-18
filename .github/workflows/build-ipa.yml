@@ -38,8 +38,26 @@ jobs:
       HOME: /root
     steps:
       - uses: actions/checkout@v4
-      - run: npm install --no-save playwright@1.63.0
+      - run: npm install --no-save playwright@1.63.0 pngjs@7.0.0 pixelmatch@5.3.0
+      # Geometry checks (top gap, level icon rows, overlaps, dark-mode white) fail
+      # the run. Pixel differences from Tests/layout/baselines/webkit/ are reported
+      # as warnings so font or anti-aliasing drift never holds up the IPA; the
+      # actual, expected and diff images are in the layout-screens artifact.
       - run: node --test Tests/layout/*.test.js
+        env:
+          VISUAL_PIXELS: warn
+      - name: Report pixel differences
+        if: always()
+        run: |
+          if [ -f Tests/layout/out/pixel-diffs.txt ]; then
+            while read -r line; do echo "::warning title=Visual diff::$line"; done < Tests/layout/out/pixel-diffs.txt
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layout-screens
+          path: Tests/layout/out/
+          if-no-files-found: ignore
 
   # The two Mac jobs run side by side; publish waits for them and the Linux tests.
   unit-tests:
@@ -56,6 +74,61 @@ jobs:
           xcodebuild test -project Hush.xcodeproj -scheme Hush \
             -destination "platform=iOS Simulator,name=$SIM" CODE_SIGNING_ALLOWED=NO | tail -30
           exit ${PIPESTATUS[0]}
+
+  # Real app screenshots on the smallest and largest iPhones, light and dark, for
+  # a human to look at. Never a gate: it may fail without failing the run, and
+  # publish does not wait for it.
+  simulator-screenshots:
+    runs-on: macos-15
+    continue-on-error: true
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Stage sanitised feed for the simulator build only
+        run: cp Tests/layout/foryou.html Hush/Resources/foryou.html
+      - name: Generate Xcode project
+        run: xcodegen generate
+      - name: Build debug simulator app
+        run: |
+          xcodebuild -project Hush.xcodeproj -scheme Hush -configuration Debug \
+            -sdk iphonesimulator -derivedDataPath simbuild CODE_SIGNING_ALLOWED=NO build | tail -5
+          exit ${PIPESTATUS[0]}
+      - name: Screenshots on iPhone SE and Pro Max
+        run: |
+          APP=simbuild/Build/Products/Debug-iphonesimulator/Hush.app
+          ID=com.tankoybonki.hush
+          mkdir -p screenshots
+          shot() { # device, file, launch args...
+            local dev=$1 file=$2; shift 2
+            xcrun simctl launch --terminate-running-process "$dev" $ID "$@" || return 0
+            sleep 10
+            xcrun simctl io "$dev" screenshot "screenshots/$file.png" || true
+          }
+          for PAT in "iPhone SE" "Pro Max"; do
+            UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for r in d for x in d[r] if '$PAT' in x['name']))" || true)
+            if [ -z "$UDID" ]; then echo "::warning::no simulator matching $PAT"; continue; fi
+            NAME=$(echo "$PAT" | tr ' ' '-' | tr A-Z a-z)
+            xcrun simctl boot "$UDID" || true
+            xcrun simctl bootstatus "$UDID" -b
+            xcrun simctl install "$UDID" "$APP"
+            for MODE in light dark; do
+              xcrun simctl ui "$UDID" appearance $MODE
+              shot "$UDID" "launch-$NAME-$MODE" --offline-preview
+              shot "$UDID" "tabs-$NAME-$MODE" --offline-preview --preview-tabs
+              shot "$UDID" "settings-$NAME-$MODE" --offline-preview --show-settings
+              shot "$UDID" "alerts-prompt-$NAME-$MODE" --offline-preview --show-alerts-prompt
+            done
+            xcrun simctl shutdown "$UDID" || true
+          done
+          ls screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator-screenshots
+          path: screenshots/
+          if-no-files-found: ignore
 
   build:
     runs-on: macos-15
