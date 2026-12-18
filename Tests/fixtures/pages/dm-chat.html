@@ -1,0 +1,59 @@
+<!doctype html>
+<!--
+  DM CHAT with a friend (https://www.instagram.com/direct/t/340282366841700001/),
+  logged in. pal has sent a reel, a post and a story. Hand-built; names,
+  ids and messages are made up.
+
+  CONFIRMED: none of this chat markup has been checked on a real page yet.
+  It follows the older approximation in Tests/js/fixtures/dm-thread.html
+  (role=grid of role=row messages, shared items as links to /reel/ or
+  /reels/ID/, /p/ID/, /stories/NAME/ID/).
+  GUESSED: everything else (top bar with call buttons, bubbles, composer).
+  No bottom tab bar: Instagram hides it inside a chat (GUESSED).
+-->
+<html lang="en" class="_9dls" dir="ltr"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Instagram</title>
+<style>
+  html, body { margin: 0; background: #000; color: #f5f5f5; font: 14px -apple-system, system-ui, sans-serif; }
+  a { color: inherit; text-decoration: none; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  h1, h2 { margin: 0; font-size: 16px; }
+  svg { width: 24px; height: 24px; display: block; color: #f5f5f5; }
+  img { display: block; background: #262626; }
+  button { font: inherit; border: 0; border-radius: 8px; padding: 7px 16px; background: #0095f6; color: #fff; font-weight: 600; }
+  button.x2 { background: #363636; }
+  [role=button] { cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="mount_0_0_Ct"><div><div class="x9f619 x1n2onr6 x1ja2u2z">
+<section class="x78zum5 xdt5ytf x1iyjqo2">
+  <main role="main" class="xvbhtw8" style="display:flex;flex-direction:column;min-height:100vh">
+    <div data-fixture="chat-header" style="height:56px;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid #262626">
+      <a href="/direct/inbox/" role="link" aria-label="Back"><svg aria-label="Back" role="img" viewBox="0 0 24 24"><title>Back</title><path fill="currentColor" d="M15 4l-8 8 8 8"/></svg></a>
+      <a href="/pal/" role="link" style="display:flex;align-items:center;gap:8px;flex:1"><img alt="pal's profile picture" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="width:32px;height:32px;border-radius:50%"><div style="display:flex;flex-direction:column"><span style="font-weight:600">pal</span><span style="font-size:12px;color:#a8a8a8">Active 5m ago</span></div></a>
+      <div role="button" tabindex="0"><svg aria-label="Audio call" role="img" viewBox="0 0 24 24"><title>Audio call</title><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/></svg></div>
+      <div role="button" tabindex="0"><svg aria-label="Video call" role="img" viewBox="0 0 24 24"><title>Video call</title><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/></svg></div>
+      <div role="button" tabindex="0"><svg aria-label="Conversation information" role="img" viewBox="0 0 24 24"><title>Conversation information</title><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/></svg></div>
+    </div>
+    <div role="grid" aria-label="Messages in conversation with pal" data-fixture="messages" style="flex:1;padding:8px 12px;display:flex;flex-direction:column;gap:8px">
+      <div role="row" style="text-align:center;color:#a8a8a8;font-size:12px"><span>Today 10:42</span></div>
+      <div role="row" data-fixture="msg-text"><div role="gridcell" style="display:flex;gap:8px;align-items:flex-end"><img alt="pal" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="width:28px;height:28px;border-radius:50%"><div style="background:#262626;border-radius:18px;padding:8px 12px"><div dir="auto">look at this 😂</div></div></div></div>
+      <div role="row" data-fixture="msg-reel"><div role="gridcell" style="display:flex;gap:8px;align-items:flex-end"><img alt="pal" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="width:28px;height:28px;border-radius:50%"><div style="width:200px;border-radius:12px;overflow:hidden;background:#262626"><a href="/reels/DRx7Qm/" role="link" data-fixture="shared-reel"><div style="display:flex;gap:6px;align-items:center;padding:6px"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="width:24px;height:24px;border-radius:50%"><span>cat_vids</span></div><img alt="Reel by cat_vids" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="width:200px;height:300px"></a></div></div></div>
+      <div role="row" data-fixture="msg-post"><div role="gridcell" style="display:flex;gap:8px;align-items:flex-end"><img alt="pal" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="width:28px;height:28px;border-radius:50%"><div style="width:200px;border-radius:12px;overflow:hidden;background:#262626"><a href="/p/Px8Lmn/" role="link" data-fixture="shared-post"><div style="display:flex;gap:6px;align-items:center;padding:6px"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="width:24px;height:24px;border-radius:50%"><span>trail_pics</span></div><img alt="Photo by trail_pics" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="width:200px;height:200px"><div style="padding:6px;font-size:12px"><span>trail_pics</span> sunrise from the top</div></a></div></div></div>
+      <div role="row" data-fixture="msg-story"><div role="gridcell" style="display:flex;gap:8px;align-items:flex-end"><img alt="pal" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="width:28px;height:28px;border-radius:50%"><div style="width:140px;border-radius:12px;overflow:hidden;background:#262626"><a href="/stories/pal/3141592653/" role="link" data-fixture="shared-story"><img alt="Story by pal" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="width:140px;height:240px"><div style="padding:6px;font-size:12px">pal's story</div></a></div></div></div>
+      <div role="row" data-fixture="msg-reel-single"><div role="gridcell" style="display:flex;gap:8px;align-items:flex-end"><img alt="pal" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="width:28px;height:28px;border-radius:50%"><div style="width:200px;border-radius:12px;overflow:hidden;background:#262626"><a href="/reel/Cz5Kpq/" role="link" data-fixture="shared-reel-single"><img alt="Reel by dog_clips" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="width:200px;height:300px"></a></div></div></div>
+      <div role="row" data-fixture="msg-mine"><div role="gridcell" style="display:flex;justify-content:flex-end"><div style="background:#3797f0;border-radius:18px;padding:8px 12px"><div dir="auto">haha amazing</div></div></div></div>
+    </div>
+    <div data-fixture="composer" style="position:sticky;bottom:0;display:flex;align-items:center;gap:10px;margin:8px 12px;padding:6px 12px;border:1px solid #363636;border-radius:22px;background:#000">
+      <div role="button" tabindex="0"><svg aria-label="Camera" role="img" viewBox="0 0 24 24"><title>Camera</title><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/></svg></div>
+      <div role="textbox" contenteditable="true" aria-label="Message" aria-placeholder="Message..." style="flex:1;min-height:20px"></div>
+      <div role="button" tabindex="0"><svg aria-label="Voice Clip" role="img" viewBox="0 0 24 24"><title>Voice Clip</title><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/></svg></div>
+      <div role="button" tabindex="0"><svg aria-label="Add Photo or Video" role="img" viewBox="0 0 24 24"><title>Add Photo or Video</title><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/></svg></div>
+    </div>
+  </main>
+</section>
+</div></div></div>
+</body></html>

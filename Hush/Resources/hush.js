@@ -1,22 +1,26 @@
 // Hush hide rules. Injected at document start into instagram.com.
 // Settings come from window.__instahush (set by the app before this file runs).
+// Hush is one fixed calm experience with no switches: the app always passes
+// the values in DEFAULTS. The settings object stays as internal config, so a
+// future daily limit (limitFeed) or remote rules can still use it.
 // Live updates: the app calls window.__instahushApply(newSettings).
+// Remote rules (data only, never code): window.__instahushRules, see docs/RULES.md.
 //
-// Selectors lean on link targets (href) and visible text, because Instagram's
-// CSS class names are obfuscated and change often. GUESS: these are based on the
-// current mobile web layout and will need tuning as Instagram changes it.
+// Selectors lean on link targets (href), roles, aria-labels, landmarks and
+// visible text, never Instagram's class names, which are generated and change
+// often. GUESS: text matches are Instagram's current English web labels.
 (function (root) {
   "use strict";
 
   var DEFAULTS = {
     hideReels: true,
-    allowSingleReels: true, // a reel someone sends you still plays, on its own
+    allowSingleReels: true, // a reel a friend sends you in DMs still plays, on its own
     hideExplore: true,
     hideSuggested: true,
-    limitFeed: false,
+    limitFeed: false, // internal: room for a future daily limit
     feedLimit: 20,
-    hideStories: false,
-    followingFeed: true,
+    hideStories: false, // the Stories bar stays
+    followingFeed: true, // home opens on the Following feed
     hideAds: false // off: hiding Instagram's ads is the likeliest App Store / Meta objection
   };
 
@@ -35,10 +39,117 @@
     return out;
   }
 
-  // Path rules. Kept identical to URLBlocker.swift.
+  // ---- Remote rules: data only ----
+  // The app may set window.__instahushRules from a validated JSON file (bundled
+  // rules.json, or the copy published with the app's web pages). It is never
+  // code: only CSS selectors, short heading texts and path prefixes, each
+  // checked here again. Remote rules only ADD to the built-in ones, and the
+  // DM-safety rules always win. See docs/RULES.md.
+  var RULE_LIMITS = { selectors: 50, selectorLength: 200, headings: 30, headingLength: 60, paths: 20, pathLength: 100, matches: 30 };
+  // Never blockable: home, DMs, login, account checks, a single reel or post
+  // someone sends you, and a story.
+  var PROTECTED_PATHS = ["/", "/direct/", "/accounts/", "/challenge/", "/reel/", "/p/", "/stories/"];
+  // A selector that names the page itself, DMs or a text box is refused outright.
+  var PROTECTED_SELECTOR = /(^|[\s>+~,(])(html|body|head|main|textarea|input)(?![\w-])|:root|:scope|:host|role\s*=\s*["']?\s*(main|row|grid|textbox)|direct|contenteditable|__ih-/i;
+  // What a remote rule may never hide, or hide anything around (the CSS form is
+  // in REMOTE_GUARD, the scan's in remoteSafe).
+  var REMOTE_KEEP = "main, [role='main'], article, a[href*='/direct/'], [role='row'], [role='grid'], textarea, input, [contenteditable]";
+  var REMOTE_GUARD = ":not(body, main, [role='main'], #__ih-empty, :has(" + REMOTE_KEEP + "))" +
+    ":not([role='row'] *, [role='grid'] *, #__ih-empty *)";
+  var NO_RULES = { hideSelectors: [], hideHeadings: [], blockPaths: [], rejected: 0 };
+  var remote = NO_RULES;
+  // Selectors that matched far too much on a page: dropped for this session.
+  var brokenSel = {};
+
+  function balanced(s) {
+    var q2 = 0, q1 = 0, round = 0, square = 0;
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charAt(i);
+      if (c === '"' && !(q1 % 2)) q2++;
+      else if (c === "'" && !(q2 % 2)) q1++;
+      else if (q1 % 2 || q2 % 2) continue;
+      else if (c === "(") round++;
+      else if (c === ")") { if (--round < 0) return false; }
+      else if (c === "[") square++;
+      else if (c === "]") { if (--square < 0) return false; }
+    }
+    return !(q1 % 2) && !(q2 % 2) && round === 0 && square === 0;
+  }
+
+  function validSelector(sel, doc) {
+    if (typeof sel !== "string") return null;
+    sel = sel.trim();
+    if (!sel || sel.length > RULE_LIMITS.selectorLength) return null;
+    // No way out of the selector into CSS: no blocks, rules, at-rules,
+    // markup, escapes, comments or line breaks.
+    if (/[{}<;@\\\u0000-\u001f\u007f]/.test(sel) || sel.indexOf("/*") !== -1 || sel.indexOf("*/") !== -1) return null;
+    if (!balanced(sel)) return null;
+    // Must name something specific (an attribute, id or class): a bare "div"
+    // or "*" would take the whole page.
+    if (!/[\[#.]/.test(sel)) return null;
+    if (PROTECTED_SELECTOR.test(sel)) return null;
+    var d = doc || (typeof document !== "undefined" ? document : null);
+    if (!d || !d.createDocumentFragment) return null;
+    try { d.createDocumentFragment().querySelector(sel); } catch (e) { return null; }
+    return sel;
+  }
+
+  function validHeading(h) {
+    if (typeof h !== "string") return null;
+    var t = h.replace(/\s+/g, " ").trim().toLowerCase();
+    // Two words or more, so a rule can never match a lone "Like" or "Follow".
+    if (t.length < 3 || t.length > RULE_LIMITS.headingLength || t.indexOf(" ") === -1) return null;
+    if (/[<>{}]/.test(t)) return null;
+    return t;
+  }
+
+  function validPath(p) {
+    if (typeof p !== "string" || p.length < 2 || p.length > RULE_LIMITS.pathLength) return null;
+    if (!/^\/[A-Za-z0-9\/_-]+$/.test(p) || p.indexOf("//") !== -1) return null;
+    p = p.toLowerCase();
+    for (var i = 0; i < PROTECTED_PATHS.length; i++) {
+      var keep = PROTECTED_PATHS[i];
+      // Not a prefix of a protected page ("/d" would block "/direct/"), nor inside one.
+      if (keep.indexOf(p) === 0 || (keep !== "/" && p.indexOf(keep) === 0)) return null;
+    }
+    return p;
+  }
+
+  function validateRules(raw, doc) {
+    var out = { hideSelectors: [], hideHeadings: [], blockPaths: [], rejected: 0 };
+    if (!raw || typeof raw !== "object" || raw.version !== 1) return out;
+    function each(list, max, check, dest) {
+      if (list === undefined) return;
+      if (!Array.isArray(list)) { out.rejected++; return; }
+      for (var i = 0; i < list.length; i++) {
+        var v = i < max ? check(list[i], doc) : null;
+        if (v === null) out.rejected++;
+        else if (dest.indexOf(v) === -1) dest.push(v);
+      }
+    }
+    each(raw.hideSelectors, RULE_LIMITS.selectors, validSelector, out.hideSelectors);
+    each(raw.hideHeadings, RULE_LIMITS.headings, validHeading, out.hideHeadings);
+    each(raw.blockPaths, RULE_LIMITS.paths, validPath, out.blockPaths);
+    return out;
+  }
+
+  // Texts whose block is hidden: the built-in ones plus remote headings.
+  var labelText = SUGGESTED_TEXT.slice();
+  function setRules(raw, doc) {
+    remote = raw ? validateRules(raw, doc) : NO_RULES;
+    brokenSel = {};
+    labelText = SUGGESTED_TEXT.slice();
+    for (var i = 0; i < remote.hideHeadings.length; i++) {
+      if (labelText.indexOf(remote.hideHeadings[i]) === -1) labelText.push(remote.hideHeadings[i]);
+    }
+    return remote;
+  }
+
+  // Path rules. Kept identical to URLBlocker.swift (plus remote blockPaths).
   function shouldBlockPath(path, s) {
     s = merge(s);
     path = (path || "/").toLowerCase();
+    for (var r = 0; r < remote.blockPaths.length; r++) if (path.indexOf(remote.blockPaths[r]) === 0) return true;
     if (s.hideReels) {
       if (/^\/reels(\/|$)/.test(path)) return true; // /reels/, /reels/ID (the endless Reels feed)
       if (/^\/reel(\/|$)/.test(path) && !s.allowSingleReels) return true; // /reel/ID
@@ -64,7 +175,46 @@
     if (s.hideExplore) {
       rules.push('a[href="/explore/"]', 'a[href^="/explore/people"]');
     }
+    // Remote blockPaths: their links go too, outside chats (paths are only
+    // [a-z0-9/_-], checked in validPath, so they're safe inside quotes).
+    for (var i = 0; i < remote.blockPaths.length; i++) {
+      rules.push('html:not(.__ih-chat) a[href^="' + remote.blockPaths[i] + '"]');
+    }
     return rules;
+  }
+
+  // Remote hideSelectors as CSS, so they're hidden from the first paint. Each
+  // is its own rule (one a browser can't read drops only itself), and the
+  // guard keeps the page, posts, DMs and text boxes out of reach.
+  function remoteCSS() {
+    var css = "";
+    for (var i = 0; i < remote.hideSelectors.length; i++) {
+      var sel = remote.hideSelectors[i];
+      if (brokenSel[sel]) continue;
+      css += "html:not(.__ih-chat) :is(" + sel + ")" + REMOTE_GUARD + " { display: none !important; }\n";
+    }
+    return css;
+  }
+
+  // The scan's side of the same guard (and a fallback where :has isn't known).
+  function remoteSafe(doc, el) {
+    if (el === doc.body || el === doc.documentElement || el === doc.head) return false;
+    if (el.matches("main, [role='main'], #__ih-empty") || el.closest("[role='row'], [role='grid'], #__ih-empty")) return false;
+    return !el.querySelector(REMOTE_KEEP);
+  }
+  var cssDirty = false;
+  function applyRemoteSelectors(doc) {
+    if (inChat(doc)) return;
+    var list = remote.hideSelectors;
+    for (var i = 0; i < list.length; i++) {
+      var sel = list[i];
+      if (brokenSel[sel]) continue;
+      var found;
+      try { found = doc.querySelectorAll(sel); } catch (e) { found = null; }
+      // Too broad for a "hide this block" rule: drop it for the session.
+      if (!found || found.length > RULE_LIMITS.matches) { brokenSel[sel] = true; cssDirty = true; continue; }
+      for (var j = 0; j < found.length; j++) if (remoteSafe(doc, found[j])) hide(found[j]);
+    }
   }
 
   // Hush bar: settings, heart and + are 44pt buttons from 6pt off the right
@@ -79,10 +229,11 @@
       // and the story page it opens, stay visible.
       rules.push(
         'html:not(.__ih-viewing-story):not(.__ih-chat) a[href^="/stories/"]:not([role="row"] a):not([role="grid"] a)',
-        'html:not(.__ih-viewing-story):not(.__ih-chat) div[role="menu"] ul:has(a[href^="/stories/"])'
+        'html:not(.__ih-viewing-story):not(.__ih-chat) [role="menu"] :is(ul, [role="list"]):has(a[href^="/stories/"])'
       );
     }
     var css = rules.length ? rules.join(",\n") + " { display: none !important; }\n" : "";
+    css += remoteCSS();
     css += ".__ih-hidden { display: none !important; }\n";
     css += ".__ih-feedtitle { visibility: hidden !important; }\n";
     // A bar (bottom nav, profile tabs) that lost items: share the width out evenly
@@ -143,9 +294,24 @@
     return (el.textContent || "").toLowerCase();
   }
 
+  // A post carries a "Suggested for you" (or remote heading) label of its own:
+  // a short text that is exactly the label, not a caption that mentions it.
   function hasSuggestedLabel(el) {
-    var t = textOf(el);
-    for (var i = 0; i < SUGGESTED_TEXT.length; i++) if (t.indexOf(SUGGESTED_TEXT[i]) !== -1) return true;
+    var labels = scanText ? scanText.suggested : [];
+    for (var i = 0; i < labels.length; i++) if (el.contains(labels[i])) return true;
+    return false;
+  }
+
+  // Each short text inside el (trimmed, lower case), until fn returns true.
+  function someText(el, fn) {
+    var doc = el.ownerDocument;
+    var walker = doc.createTreeWalker(el, 4 /* SHOW_TEXT */);
+    var n;
+    while ((n = walker.nextNode())) {
+      var v = n.nodeValue;
+      if (!v || v.length > 64) continue;
+      if (fn(v.trim().toLowerCase(), n)) return true;
+    }
     return false;
   }
 
@@ -153,22 +319,17 @@
   // GUESS: matches Instagram's current English web labels.
   var AD_LABELS = ["sponsored", "ad", "paid partnership"];
   function isSponsored(article) {
-    var spans = article.querySelectorAll("span, a, div");
-    for (var i = 0; i < spans.length; i++) {
-      var el = spans[i];
-      if (el.children.length > 1) continue;
-      var t = (el.textContent || "").trim().toLowerCase();
-      if (AD_LABELS.indexOf(t) !== -1) return true;
-    }
-    return false;
+    return someText(article, function (t) { return AD_LABELS.indexOf(t) !== -1; });
   }
 
+  // A Follow button by the account name: any control (button, role=button or
+  // role=link, or something focusable) whose whole text is "Follow".
   function hasFollowButton(article) {
-    var btns = article.querySelectorAll("button, div[role='button'], a[role='link'] > div");
-    for (var i = 0; i < btns.length; i++) {
-      if ((btns[i].textContent || "").trim().toLowerCase() === "follow") return true;
-    }
-    return false;
+    return someText(article, function (t, n) {
+      if (t !== "follow") return false;
+      var c = n.parentElement && n.parentElement.closest(FOLLOW_SEL + ", [role='link']");
+      return !!(c && article.contains(c) && (c.textContent || "").trim().toLowerCase() === "follow");
+    });
   }
 
   // The feed header says "For you"; with suggestions hidden it really is your
@@ -413,6 +574,9 @@
         // Only Instagram's own prompt: a dialog titled this, with Turn On and
         // Not Now buttons. Tap Not Now (never hide it: its backdrop would stay).
         if (!s.nativeTabs) continue;
+        // Not while the page is still parsing: its buttons may not work yet,
+        // and a prompt is only ever tapped once.
+        if (doc.readyState === "loading") continue;
         var dlg = el.closest("[role='dialog'], [aria-modal='true'], dialog");
         if (!dlg || dlg.__ihDismissed) continue;
         var btns = dlg.querySelectorAll("button, [role='button']");
@@ -469,7 +633,7 @@
     var n;
     while ((n = walker.nextNode())) {
       var v = n.nodeValue;
-      if (!v || v.length > 40) continue;
+      if (!v || v.length > 64) continue; // labels are short (remote headings <= 60)
       var t = v.trim().toLowerCase();
       if (!t) continue;
       var el = n.parentElement;
@@ -477,7 +641,7 @@
       if (FOLLOW_TEXT.test(t)) {
         var b = el.closest(FOLLOW_SEL);
         if (b && out.follow.indexOf(b) === -1) out.follow.push(b);
-      } else if (SUGGESTED_TEXT.indexOf(t) !== -1) {
+      } else if (labelText.indexOf(t) !== -1) {
         out.suggested.push(el);
       }
       if (t === "for you" || t === "following") out.titles.push(n);
@@ -565,7 +729,8 @@
     // unlabeled posts after it. Everything after that header is suggested.
     var suggestedStart = null;
     if (s.hideSuggested && isFeedPage(doc)) {
-      var heads = doc.querySelectorAll("span, h2, h3, h4, div[role='heading']");
+      // Found by its text (whatever tag Instagram uses), from the one text pass.
+      var heads = scanText.suggested;
       for (var h = 0; h < heads.length; h++) {
         if (heads[h].children.length <= 2 && textOf(heads[h]).trim() === "suggested posts" && !heads[h].closest("article")) {
           suggestedStart = heads[h];
@@ -577,7 +742,8 @@
     for (var i = 0; i < articles.length; i++) {
       var a = articles[i];
       var hideIt = false;
-      if (s.hideSuggested && hasSuggestedLabel(a)) hideIt = true;
+      // Never in a chat: a message can read "Suggested for you".
+      if (s.hideSuggested && !inChat(doc) && hasSuggestedLabel(a)) hideIt = true;
       // "For you" mixes in posts from accounts you don't follow; those show a
       // Follow button by the name. Hiding them leaves only people you follow.
       if (s.hideSuggested && isFeedPage(doc) && hasFollowButton(a)) hideIt = true;
@@ -645,6 +811,9 @@
         if (row) hide(row);
       }
     });
+
+    // Remote hideSelectors (data from rules.json), with the same guards as their CSS.
+    safe(function () { applyRemoteSelectors(doc); });
 
     // Show again whatever this scan no longer hides (e.g. a setting turned off),
     // before the steps below look at what's visible.
@@ -1169,10 +1338,30 @@
     }
     return { loggedIn: !loggedOut && !!bar, loggedOut: loggedOut, profile: profile };
   }
+  // Logged in last time (this tab's session, or the app's hint): while a page
+  // is still loading its header can arrive before the tab bar that proves
+  // you're logged in, so keep the logged-in look (Instagram's header row
+  // hidden under the Hush bar) until the page says otherwise, or until a
+  // moment after it has loaded (doc.__ihStickyIn, see install). No flash.
+  var IN_KEY = "__ih_in";
+  var rememberedIn = null;
+  function readRememberedIn(win) {
+    if (win.__instahushLoggedIn === true) return true;
+    try { return win.sessionStorage.getItem(IN_KEY) === "1"; } catch (e) { return false; }
+  }
+  function rememberIn(win, on) {
+    if (rememberedIn === on) return;
+    rememberedIn = on;
+    try { win.sessionStorage.setItem(IN_KEY, on ? "1" : "0"); } catch (e) {}
+  }
   function reportState(doc) {
     var st = pageState(doc);
     var view0 = doc.defaultView;
-    doc.documentElement.classList.toggle("__ih-in", st.loggedIn || !!(view0 && view0.__instahushPreview));
+    if (view0 && st.loggedIn) rememberIn(view0, true);
+    else if (view0 && st.loggedOut) rememberIn(view0, false);
+    var on = st.loggedIn || !!(view0 && view0.__instahushPreview) ||
+      (!st.loggedOut && rememberedIn === true && !!doc.__ihStickyIn);
+    doc.documentElement.classList.toggle("__ih-in", on);
     var key = st.loggedIn + "|" + st.loggedOut + "|" + st.profile;
     if (doc.__ihState === key) return;
     doc.__ihState = key;
@@ -1211,6 +1400,7 @@
     if (!onInstagram(win)) return;
     // Injected twice (e.g. a reload race)? Re-apply settings instead of stacking hooks.
     if (typeof win.__instahushApply === "function") {
+      if (typeof win.__instahushSetRules === "function") win.__instahushSetRules(win.__instahushRules);
       win.__instahushApply(win.__instahush);
       return;
     }
@@ -1224,8 +1414,19 @@
     }
     var s = merge(win.__instahush);
     s.nativeTabs = !!win.__instahushNative;
+    curSettings = s;
+    setRules(win.__instahushRules, doc);
     var styleEl = null;
     var scheduled = false;
+
+    // Page classes the CSS keys on (a story you opened, a chat). Set before the
+    // CSS goes in, so a chat is never touched, even for a frame.
+    function markPage() {
+      var p = win.location.pathname || "";
+      doc.documentElement.classList.toggle("__ih-viewing-story", /^\/stories\//.test(p));
+      // In a chat, whatever friends send stays (see fixSharedReelLinks).
+      doc.documentElement.classList.toggle("__ih-chat", /^\/direct\//.test(p));
+    }
 
     function ensureStyle() {
       if (!styleEl) styleEl = doc.getElementById("__ih-style");
@@ -1239,8 +1440,22 @@
         styleEl.textContent = css;
         styleEl.__ihCSS = css;
       }
+      // At document start there is often no <head> yet: the style goes straight
+      // into <html> (it applies there just the same), and moves into <head> once
+      // that exists, so the page's own code never trips over it.
       if (!styleEl.parentNode) (doc.head || doc.documentElement).appendChild(styleEl);
+      else if (doc.head && styleEl.parentNode === doc.documentElement) doc.head.appendChild(styleEl);
     }
+
+    // First thing, synchronously: the hide CSS is in the page before Instagram
+    // has drawn anything, so Reels, Explore and suggestions never flash.
+    markPage();
+    rememberedIn = readRememberedIn(win);
+    if (s.nativeTabs && rememberedIn) {
+      doc.__ihStickyIn = true;
+      doc.documentElement.classList.add("__ih-in");
+    }
+    ensureStyle();
 
     function goHomeIfBlocked() {
       if (shouldBlockPath(win.location.pathname, s)) {
@@ -1281,17 +1496,17 @@
       scheduled = false;
       if (!win.location || !doc.documentElement) return;
       playReelOnce();
-      var viewingStory = /^\/stories\//.test(win.location.pathname || "");
-      doc.documentElement.classList.toggle("__ih-viewing-story", viewingStory);
-      // In a chat, whatever friends send stays (see fixSharedReelLinks).
-      doc.documentElement.classList.toggle("__ih-chat", /^\/direct\//.test(win.location.pathname || ""));
+      markPage();
       ensureStyle();
       if (!doc.body) return;
       var wasIn = doc.documentElement.classList.contains("__ih-in");
+      cssDirty = false;
       scan(doc, s);
       // Logging in (or out) switches the rules that hide Instagram's header, so
       // what was measured before (e.g. room under the tabs) is stale: measure again.
       if (doc.documentElement.classList.contains("__ih-in") !== wasIn) scan(doc, s);
+      // A remote selector turned out far too broad: take it out of the CSS.
+      if (cssDirty) { cssDirty = false; ensureStyle(); }
     }
 
     function schedule() {
@@ -1335,7 +1550,6 @@
     }, true);
 
     if (goHomeIfBlocked()) return;
-    ensureStyle();
     // MutationObserver callbacks run before the next paint, so scanning right here
     // means hidden things (e.g. reels in the feed after switching tabs) never flash.
     // Our own changes (end card, style tag) are made with the observer paused so
@@ -1348,17 +1562,29 @@
       var el = n && (n.nodeType === 1 ? n : n.parentElement);
       return !!(el && el.closest && el.closest(EDITABLE));
     }
+    // Only our own style tag moved or changed: nothing to scan.
+    function ours(rec) {
+      if (!styleEl) return false;
+      if (rec.target === styleEl || rec.target.parentNode === styleEl) return true;
+      if (rec.type !== "childList") return false;
+      var nodes = [].slice.call(rec.addedNodes).concat([].slice.call(rec.removedNodes));
+      for (var i = 0; i < nodes.length; i++) if (nodes[i] !== styleEl) return false;
+      return nodes.length > 0;
+    }
     var observer = new win.MutationObserver(function (records) {
       var typing = records.length > 0;
-      for (var r = 0; r < records.length && typing; r++) typing = inEditable(records[r].target);
+      for (var r = 0; r < records.length && typing; r++) typing = inEditable(records[r].target) || ours(records[r]);
       if (typing) return;
       observer.disconnect();
       if (!win.location || !doc.documentElement) return;
       try { run(); } finally { observer.observe(doc.documentElement, OBSERVE); }
     });
     observer.observe(doc.documentElement, OBSERVE);
+    // Installed late (the engine had no <html> at document start), part of the
+    // page may already be in: scan it now, before the next paint, rather than
+    // wait for DOMContentLoaded (a slow script can hold that up for seconds).
+    if (doc.body) run();
     if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", run);
-    else run();
 
     win.__instahushApply = function (next) {
       s = merge(next);
@@ -1370,7 +1596,32 @@
     // The app calls this when you switch away from this tab: nothing keeps
     // playing (or using battery) out of sight.
     win.__instahushPause = function () { return pauseMedia(doc); };
+    // ...and this when you come back to it. A kept-alive tab may have changed
+    // while hidden (rAF doesn't run out of sight), so check the page once:
+    // off a blocked page, then one scan. Media stays paused until you play it.
+    win.__instahushResume = function () {
+      if (goHomeIfBlocked()) return "redirected";
+      run();
+      return "scanned";
+    };
+    // Remote rules can also arrive after the page has loaded.
+    win.__instahushSetRules = function (raw) {
+      var r = setRules(raw, doc);
+      if (!goHomeIfBlocked()) run();
+      return { hideSelectors: r.hideSelectors.length, hideHeadings: r.hideHeadings.length, blockPaths: r.blockPaths.length, rejected: r.rejected };
+    };
+
+    // The remembered logged-in look lasts until a moment after the page has
+    // loaded; then the page itself decides (one more scan).
+    if (doc.__ihStickyIn) {
+      var endSticky = function () {
+        win.setTimeout(function () { doc.__ihStickyIn = false; run(); }, STICKY_IN_MS);
+      };
+      if (doc.readyState === "complete") endSticky();
+      else win.addEventListener("load", endSticky, { once: true });
+    }
   }
+  var STICKY_IN_MS = 1000;
 
   function pauseMedia(doc) {
     var media = doc.querySelectorAll("video, audio");
@@ -1381,7 +1632,7 @@
     return n;
   }
 
-  var api = { pageState: pageState, pauseMedia: pauseMedia, runAction: runAction, EMPTY_DELAY_MS: EMPTY_DELAY_MS, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
+  var api = { validateRules: validateRules, setRules: setRules, RULE_LIMITS: RULE_LIMITS, PROTECTED_PATHS: PROTECTED_PATHS, pageState: pageState, pauseMedia: pauseMedia, runAction: runAction, EMPTY_DELAY_MS: EMPTY_DELAY_MS, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else if (root && root.document) install(root);
 })(typeof window !== "undefined" ? window : this);

@@ -35,23 +35,14 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    row("Hide the Explore page", "safari", $store.settings.hideExplore)
-                    row("Hide suggested posts", "person.2.badge.plus", $store.settings.hideSuggested)
-                    row("Hide the Stories bar", "circle.dashed", $store.settings.hideStories)
+                    fact("Reels feed hidden", "play.slash")
+                    fact("Explore hidden", "safari")
+                    fact("Suggested posts hidden", "person.crop.circle.badge.xmark")
+                    fact("Home shows people you follow", "person.2")
+                    fact("Messages, Stories and profiles work as usual", "bubble.left.and.bubble.right")
+                    fact("Reels friends send you play once", "paperplane")
                 } header: {
-                    Text("Hide")
-                } footer: {
-                    Text("The Reels feed is always hidden. You can still open Stories shared in messages.")
-                }
-
-                Section {
-                    row("Only show people I follow", "person.2", $store.settings.followingFeed)
-                } header: {
-                    Text("Feed")
-                } footer: {
-                    Text(store.settings.followingFeed
-                         ? "Home opens Instagram’s Following feed, newest first."
-                         : "Home opens Instagram’s standard feed.")
+                    Text("What Hush does for you")
                 }
 
                 Section("App icon") {
@@ -59,37 +50,45 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    row("Tell me about new messages", "bell.badge", $store.settings.messageAlerts)
-                        .onChange(of: store.settings.messageAlerts) { on in
-                            if on { Task { await MessageAlerts.shared.requestPermission() } }
-                        }
-                    row("Play reels friends send me", "paperplane", $store.settings.allowSingleReels)
-                } header: {
-                    Text("Messages")
-                } footer: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Message alerts can be delayed. iOS decides when Hush can check your inbox in the background.")
-                        Text(store.settings.allowSingleReels
-                             ? "Shared reels play once without opening the Reels feed."
-                             : "Links to individual reels are blocked.")
+                    Toggle(isOn: $store.settings.messageAlerts) {
+                        Label("Tell me about new messages", systemImage: "bell.badge")
                     }
+                    .onChange(of: store.settings.messageAlerts) { on in
+                        if on { Task { await MessageAlerts.shared.requestPermission() } }
+                    }
+                } header: {
+                    Text("Message alerts")
+                } footer: {
+                    Text("Message alerts can be delayed. iOS decides when Hush can check your inbox in the background.")
                 }
 
                 Section {
+                    NavigationLink {
+                        BugReportView()
+                    } label: {
+                        Label("Report a bug", systemImage: "ladybug")
+                    }
+                    Link(destination: URL(string: "https://tony-tankoy-bonki.github.io/Hush/privacy/")!) {
+                        Label("Privacy policy", systemImage: "hand.raised")
+                    }
                     Button {
                         onReload()
                         dismiss()
                     } label: {
                         Label("Reload page", systemImage: "arrow.clockwise")
                     }
-                    Link(destination: URL(string: "https://tony-tankoy-bonki.github.io/Hush/privacy/")!) {
-                        Label("Privacy policy", systemImage: "hand.raised")
-                    }
                 } footer: {
-                    Text("Sign in directly with Instagram. Hush doesn’t require a separate account. Instagram receives your requests, including inbox checks when message alerts are enabled.\n\n© 2026 Hush. All rights reserved.")
+                    VStack(spacing: 6) {
+                        Text("Sign in directly with Instagram. Hush doesn’t require a separate account. Instagram receives your requests, including inbox checks when message alerts are enabled.")
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(BugReport.DeviceInfo.current.versionLabel)
+                            .padding(.top, 14)
+                        Text("© 2026 Hush. All rights reserved.")
+                    }
+                    .multilineTextAlignment(.center)
                 }
             }
-            .animation(.default, value: store.settings)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -98,8 +97,14 @@ struct SettingsView: View {
         }
     }
 
-    private func row(_ title: String, _ icon: String, _ isOn: Binding<Bool>) -> some View {
-        Toggle(isOn: isOn) { Label(title, systemImage: icon) }
+    /// A plain statement (not a switch) of what Hush does.
+    private func fact(_ title: String, _ icon: String) -> some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: icon)
+                .foregroundStyle(Color.hush)
+        }
     }
 }
 

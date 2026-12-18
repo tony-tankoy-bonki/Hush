@@ -14,12 +14,24 @@ struct HushApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var store = SettingsStore()
     @Environment(\.scenePhase) private var phase
+    /// First launch only: a calm welcome before the sign-in page.
+    @State private var showWelcome = WelcomeView.shouldShow()
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .environmentObject(store)
-                .tint(Color.hush)
+            ZStack {
+                // Loads the sign-in page underneath, so it is ready after the welcome.
+                ContentView()
+                    .environmentObject(store)
+                    .accessibilityHidden(showWelcome)
+                    .allowsHitTesting(!showWelcome)
+                if showWelcome {
+                    WelcomeView { showWelcome = false }
+                        .transition(.move(edge: .bottom))
+                        .zIndex(1)
+                }
+            }
+            .tint(Color.hush)
         }
             .onChange(of: phase) { newPhase in
                 let enabled = store.settings.messageAlerts

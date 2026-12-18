@@ -19,6 +19,8 @@ struct ContentView: View {
                                      startURL: tabs.startURL(tab, settings: store.settings),
                                      isActive: tabs.selected == tab,
                                      onState: tabs.update)
+                        // The moon, only while this tab has nothing to show yet.
+                        .overlay { MoonLoadingOverlay(controller: tabs.controller(tab)) }
                         .opacity(tabs.selected == tab ? 1 : 0)
                         .allowsHitTesting(tabs.selected == tab)
                         .accessibilityHidden(tabs.selected != tab)
@@ -26,6 +28,10 @@ struct ContentView: View {
             }
             // Behind every tab: the app's own background, never white.
             .background(Color(uiColor: .systemBackground))
+            // A calm note (e.g. signed out) over the top of the page only.
+            .overlay(alignment: .top) {
+                NoticeLayer(notice: tabs.notice) { tabs.dismissNotice() }
+            }
             .onAppear { tabs.syncRoots(settings: store.settings) }
             .onChange(of: tabs.opened) { _ in tabs.syncRoots(settings: store.settings) }
             .onChange(of: tabs.state) { _ in tabs.syncRoots(settings: store.settings) }
@@ -42,9 +48,15 @@ struct ContentView: View {
                 if args.contains("--show-settings") { showSettings = true }
                 if args.contains("--show-alerts-prompt") { showAlertsPrompt = true }
                 #endif
+                RulesStore.shared.refreshIfStale()
             }
             .onReceive(NotificationCenter.default.publisher(for: .hushPageLoaded)) { _ in maybeAskForAlerts() }
-            .onChange(of: phase) { p in if p == .active { maybeAskForAlerts() } }
+            .onChange(of: phase) { p in
+                guard p == .active else { return }
+                maybeAskForAlerts()
+                // Hide rules: checked at most every 12 hours.
+                RulesStore.shared.refreshIfStale()
+            }
             .sheet(isPresented: $showAlertsPrompt) {
                 AlertsPromptView()
                     .environmentObject(store)
@@ -60,7 +72,8 @@ struct ContentView: View {
 
     /// Ask once, after login, with our own screen first (see AlertsPromptView).
     private func maybeAskForAlerts() {
-        guard store.settings.messageAlerts, !showSettings, !showAlertsPrompt,
+        guard UserDefaults.standard.bool(forKey: WelcomeView.shownKey), // never over the welcome
+              store.settings.messageAlerts, !showSettings, !showAlertsPrompt,
               !UserDefaults.standard.bool(forKey: AlertsPromptView.shownKey) else { return }
         Task {
             guard await MessageAlerts.shared.permissionStatus() == .notDetermined,
