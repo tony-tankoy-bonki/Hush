@@ -94,7 +94,9 @@ struct SettingsView: View {
                             .navigationBarTitleDisplayMode(.inline)
                     } label: {
                         HStack {
-                            Label("Hush Supporter", systemImage: "heart")
+                            // Once they've paid, "Become" no longer fits.
+                            Label(supporter.isSupporter ? "Hush Supporter" : "Become a Hush Supporter",
+                                  systemImage: "heart")
                             Spacer()
                             if supporter.isSupporter {
                                 Text("Thank you")
