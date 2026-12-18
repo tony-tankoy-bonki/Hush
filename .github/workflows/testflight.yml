@@ -26,7 +26,7 @@ jobs:
   upload:
     # App Store Connect only accepts builds made with the iOS 26 SDK or later
     # (iOS 27 SDK from April 2027), so use the newest runner and Xcode.
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 45
     env:
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -41,7 +41,15 @@ jobs:
           xcode-version: latest-stable
 
       - name: Show Xcode and SDK
-        run: xcodebuild -version && xcodebuild -showsdks | grep -i iphoneos
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos
+          major=$(xcodebuild -version | head -1 | sed -E 's/Xcode ([0-9]+).*/\1/')
+          if [ "$major" -lt 26 ]; then
+            echo "::error title=Xcode too old::Xcode $major on this runner; App Store Connect needs Xcode 26 or later."
+            ls /Applications | grep -i xcode
+            exit 1
+          fi
 
       - name: Check secrets
         run: |
