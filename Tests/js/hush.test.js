@@ -386,3 +386,75 @@ test("activity bar is left alone outside the app and on other pages", async () =
   assert.ok(!web.document.getElementById("head").classList.contains("__ih-activityhead"));
   assert.ok(!other.document.getElementById("head").classList.contains("__ih-activityhead"));
 });
+
+function nativePage(body, url = "https://www.instagram.com/") {
+  const dom = new JSDOM(`<!doctype html><html><head></head><body>${body}</body></html>`, {
+    url, runScripts: "outside-only", pretendToBeVisual: true,
+  });
+  const sent = [];
+  dom.window.__instahush = {};
+  dom.window.__instahushNative = true;
+  dom.window.webkit = { messageHandlers: { hush: { postMessage: (m) => sent.push(m) } } };
+  dom.window.eval(SRC.replace("typeof module !== \"undefined\" && module.exports", "false"));
+  windows.push(dom.window);
+  return { w: dom.window, sent };
+}
+
+test("app photo picker: a file input asks the app instead of opening WebKit's menu", async () => {
+  const { w, sent } = nativePage(`<form><input type="file" id="f" accept="image/jpeg,video/mp4" multiple><label for="f" id="l">Pick</label></form>`);
+  const input = w.document.getElementById("f");
+  input.click();
+  assert.deepEqual(JSON.parse(JSON.stringify(sent.pop())), { pick: { accept: "image/jpeg,video/mp4", multiple: true } });
+  w.document.getElementById("l").click();
+  assert.ok(sent.pop().pick, "label tap asks too");
+  // The chosen photo comes back in pieces and lands in the input, with a change event.
+  let got = null, changed = 0;
+  Object.defineProperty(input, "files", { configurable: true, get: () => got, set: (v) => { got = v; } });
+  input.addEventListener("change", () => changed++);
+  w.DataTransfer = function () { const list = []; this.items = { add: (f) => list.push(f) }; this.files = list; };
+  const P = w.__instahushPicked;
+  P.file(0, "photo1.jpg", "image/jpeg");
+  P.add(0, Buffer.from("hel").toString("base64"));
+  P.add(0, Buffer.from("lo!").toString("base64"));
+  assert.equal(P.finish(), "done");
+  assert.equal(changed, 1);
+  assert.equal(got.length, 1);
+  assert.equal(got[0].name, "photo1.jpg");
+  assert.equal(got[0].type, "image/jpeg");
+  assert.equal(await got[0].text(), "hello!");
+});
+
+test("app photo picker: off in a browser, and other inputs click as usual", () => {
+  const w = page(`<input type="file" id="f">`);
+  assert.equal(w.__instahushPicked, undefined);
+  const { w: n, sent } = nativePage(`<input type="checkbox" id="c">`);
+  n.document.getElementById("c").click();
+  assert.ok(n.document.getElementById("c").checked);
+  assert.equal(sent.filter((m) => m.pick).length, 0);
+});
+
+test("Instagram's start-up logo is reported, so the moon waits for the real page", async () => {
+  const { w, sent } = nativePage(`<div id="splash-screen"><svg aria-label="Instagram"></svg></div>`);
+  await tick();
+  assert.ok(sent.some((m) => m.splash === true));
+  w.document.getElementById("splash-screen").style.display = "none";
+  await tick();
+  assert.equal(sent[sent.length - 1].splash, false);
+  assert.match(w.document.getElementById("__ih-style").textContent, /#splash-screen \{ opacity: 0/);
+});
+
+test("activity sheet: the row hides even when its Back icon has an svg title", async () => {
+  const dom = new JSDOM(`<!doctype html><html><head></head><body><section><div id="head"><div><a href="/" role="link"><svg aria-label="Back"><title>Back</title><path/></svg></a></div><h1>Notifications</h1></div><main><div>sam liked your post</div></main></section></body></html>`,
+    { url: "https://www.instagram.com/notifications/", runScripts: "outside-only", pretendToBeVisual: true });
+  dom.window.__instahush = {};
+  dom.window.__instahushNative = true;
+  dom.window.__instahushSheet = "activity";
+  dom.window.HTMLElement.prototype.getBoundingClientRect = function () {
+    const h = this.tagName === "MAIN" || this.tagName === "SECTION" || this.tagName === "BODY" ? 600 : 44;
+    return { top: 0, left: 0, width: 390, height: h, bottom: h, right: 390 };
+  };
+  dom.window.eval(SRC.replace("typeof module !== \"undefined\" && module.exports", "false"));
+  windows.push(dom.window);
+  await tick();
+  assert.ok(dom.window.document.getElementById("head").classList.contains("__ih-sheethead"));
+});

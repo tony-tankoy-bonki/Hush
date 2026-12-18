@@ -284,6 +284,8 @@
       "html.__ih-in .__ih-bottom0 { bottom: 0 !important; }\n" +
       // Instagram keeps room (margin) under the page for its bottom bar, which the app hides.
       "html.__ih-in .__ih-tabbox + *, html.__ih-in *:has(+ .__ih-tabbox) { margin-bottom: 0 !important; }\n";
+    // Instagram's own loading logo: the app shows its moon instead.
+    if (s.nativeTabs) css += "#splash-screen { opacity: 0 !important; }\n";
     // The Activity sheet: the app's own bar replaces Instagram's "< Notifications" row.
     css += "html.__ih-sheet .__ih-sheethead { display: none !important; }\n" +
       "html.__ih-sheet .__ih-sheetpad { padding-top: 0 !important; margin-top: 0 !important; }\n";
@@ -1270,7 +1272,17 @@
   var BACK_SEL = "[aria-label='Back'], [aria-label='Go back']";
   var NOT_SHEET_ROW = "main, [role='main'], article, ul, li, [role='list'], [role='listitem'], [role='row'], [role='grid'], " +
     "[role='tablist'], img, video, textarea, input, #__ih-empty";
-  function normText(el) { return (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase(); }
+  // The words a row shows. Text inside icons (an svg's <title>Back</title>)
+  // is not shown, so it doesn't count: "Back Notifications" is "notifications".
+  function normText(el) {
+    var t = "";
+    if (!el.querySelector || !el.querySelector("svg")) t = el.textContent || "";
+    else {
+      var w = el.ownerDocument.createTreeWalker(el, 4 /* SHOW_TEXT */), n;
+      while ((n = w.nextNode())) if (!(n.parentElement && n.parentElement.closest("svg"))) t += n.nodeValue + " ";
+    }
+    return t.replace(/\s+/g, " ").trim().toLowerCase();
+  }
   // Just the header row: a back control and the title, nothing else.
   function sheetRowOnly(el, text) {
     if (el.matches("body, html, section, " + NOT_SHEET_ROW) || el.querySelector(NOT_SHEET_ROW)) return false;
@@ -1530,6 +1542,86 @@
            !g.parentElement.querySelector("main, [role='main'], article, .__ih-tabbar, #__ih-empty")) g = g.parentElement;
     return g;
   }
+  // ---- The app's photo picker ----
+  // Instagram's uploads (Post, Story, a chat's photo button) open a file
+  // input, and WebKit shows its small Photo Library / Take Photo / Choose
+  // File menu beside it. In the app the input asks the app instead, which
+  // shows the full-screen iOS photo picker and hands the chosen photos and
+  // videos back here (window.__instahushPicked), as if picked in the page.
+  function setupPicker(win, doc) {
+    if (!win.__instahushNative || !win.HTMLInputElement || win.__ihPickerReady) return;
+    win.__ihPickerReady = true;
+    var pending = null, files = [], parts = [];
+    function ask(input) {
+      var h = win.webkit && win.webkit.messageHandlers && win.webkit.messageHandlers.hush;
+      if (!h || !input || input.type !== "file" || input.disabled) return false;
+      try { h.postMessage({ pick: { accept: String(input.accept || ""), multiple: !!input.multiple } }); } catch (e) { return false; }
+      pending = input;
+      doc.__ihPicking = true;
+      return true;
+    }
+    function done() { pending = null; files = []; parts = []; doc.__ihPicking = false; }
+    var proto = win.HTMLInputElement.prototype;
+    var click = proto.click;
+    proto.click = function () {
+      if (this.type === "file" && ask(this)) return;
+      return click.apply(this, arguments);
+    };
+    if (typeof proto.showPicker === "function") {
+      var show = proto.showPicker;
+      proto.showPicker = function () {
+        if (this.type === "file" && ask(this)) return;
+        return show.apply(this, arguments);
+      };
+    }
+    // A tap on the input itself or on its label.
+    doc.addEventListener("click", function (e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      var input = t.closest("input[type='file']");
+      if (!input) {
+        var label = t.closest("label");
+        if (label && label.control && label.control.type === "file") input = label.control;
+      }
+      if (input && ask(input)) e.preventDefault();
+    }, true);
+    win.__instahushPicked = {
+      file: function (i, name, type) { files[i] = { name: name, type: type }; parts[i] = []; },
+      add: function (i, b64) {
+        var bin = win.atob(b64), u = new Uint8Array(bin.length);
+        for (var k = 0; k < bin.length; k++) u[k] = bin.charCodeAt(k);
+        parts[i].push(u);
+      },
+      finish: function () {
+        var input = pending, list = [];
+        for (var i = 0; i < files.length; i++) {
+          if (files[i]) list.push(new win.File(parts[i], files[i].name, { type: files[i].type, lastModified: Date.now() }));
+        }
+        done();
+        if (!input || !list.length) return "none";
+        try {
+          var dt = new win.DataTransfer();
+          for (var j = 0; j < list.length; j++) dt.items.add(list[j]);
+          input.files = dt.files;
+        } catch (e) { return "failed"; }
+        input.dispatchEvent(new win.Event("input", { bubbles: true }));
+        input.dispatchEvent(new win.Event("change", { bubbles: true }));
+        return "done";
+      },
+      cancel: function () {
+        done();
+        // Instagram's + menu may still be open (invisible): close it.
+        var m = createMenu(doc, "post");
+        if (m) {
+          var esc = { key: "Escape", code: "Escape", keyCode: 27, bubbles: true };
+          doc.dispatchEvent(new win.KeyboardEvent("keydown", esc));
+          tap(doc, menuLayer(doc, m.menu));
+        }
+        return "cancelled";
+      }
+    };
+  }
+
   function runCreate(doc, kind) {
     var want = CREATE_ITEMS[kind];
     var found = actionControls(doc, CREATE_SEL);
@@ -1556,7 +1648,11 @@
       // Still invisible after the class comes off, until Instagram closes it.
       var layer = menuLayer(doc, m.menu);
       layer.classList.add("__ih-ghost");
-      if (view) view.setTimeout(function () { layer.classList.remove("__ih-ghost"); }, GHOST_MS);
+      if (view) view.setTimeout(function unghost() {
+        // Not while the app's photo picker is open: Instagram's menu may still be there.
+        if (doc.__ihPicking) { view.setTimeout(unghost, 300); return; }
+        layer.classList.remove("__ih-ghost");
+      }, GHOST_MS);
       try { tap(doc, m.item); } finally { job.stop("tapped"); }
     }
     doc.__ihCreating = job;
@@ -1619,7 +1715,12 @@
         if (/^\/[^\/?#]+\/?$/.test(h) && !NOT_PROFILE.test(firstSegment(h))) profile = h;
       }
     }
-    return { loggedIn: !loggedOut && !!bar, loggedOut: loggedOut, profile: profile };
+    return { loggedIn: !loggedOut && !!bar, loggedOut: loggedOut, profile: profile, splash: splashUp(doc) };
+  }
+  // Instagram's start-up screen (its logo) is still up: the page isn't there yet.
+  function splashUp(doc) {
+    var el = doc.getElementById("splash-screen");
+    return !!el && el.style.display !== "none" && !el.hidden && el.style.visibility !== "hidden";
   }
   // Instagram's signed-out welcome page ("Open Instagram", "Log In or Sign
   // Up") has no login link or form: its Log In and Sign Up are buttons.
@@ -1660,7 +1761,7 @@
     var on = st.loggedIn || !!(view0 && view0.__instahushPreview) ||
       (!st.loggedOut && rememberedIn === true && !!doc.__ihStickyIn);
     doc.documentElement.classList.toggle("__ih-in", on);
-    var key = st.loggedIn + "|" + st.loggedOut + "|" + st.profile;
+    var key = st.loggedIn + "|" + st.loggedOut + "|" + st.profile + "|" + st.splash;
     if (doc.__ihState === key) return;
     doc.__ihState = key;
     var view = doc.defaultView;
@@ -1763,6 +1864,7 @@
       doc.documentElement.classList.add("__ih-in");
     }
     ensureStyle();
+    setupPicker(win, doc);
 
     function goHomeIfBlocked() {
       if (shouldBlockPath(win.location.pathname, s)) {

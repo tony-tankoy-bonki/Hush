@@ -116,14 +116,24 @@ final class MoonLoaderView: UIView {
 }
 
 /// Covers one tab while it has nothing to show yet (see WebController.isLoading):
-/// the app's background with the moon in the middle. Appears at once and goes
-/// away in a blink (0.12s) as soon as the page is there.
+/// the app's background with the moon in the middle. Once up, it stays at
+/// least `minShow` (so it never blinks on and off) and then fades out gently.
 struct MoonLoadingOverlay: View {
+    static let minShow: TimeInterval = 1.0
+    static let fade: TimeInterval = 0.35
+
     @ObservedObject var controller: WebController
+    @State private var visible: Bool
+    @State private var shownAt = Date()
+
+    init(controller: WebController) {
+        self.controller = controller
+        _visible = State(initialValue: controller.isLoading)
+    }
 
     var body: some View {
         ZStack {
-            if controller.isLoading {
+            if visible {
                 ZStack {
                     Color(uiColor: .systemBackground)
                     MoonLoader()
@@ -132,6 +142,17 @@ struct MoonLoadingOverlay: View {
                 .transition(.asymmetric(insertion: .identity, removal: .opacity))
             }
         }
-        .animation(.easeOut(duration: 0.12), value: controller.isLoading)
+        .animation(.easeInOut(duration: Self.fade), value: visible)
+        .onChange(of: controller.isLoading) { loading in
+            if loading {
+                if !visible { shownAt = Date() }
+                visible = true
+            } else {
+                let wait = max(0, Self.minShow - Date().timeIntervalSince(shownAt))
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+                    if !controller.isLoading { visible = false }
+                }
+            }
+        }
     }
 }

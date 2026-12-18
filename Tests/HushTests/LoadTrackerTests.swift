@@ -1,5 +1,6 @@
 import XCTest
 import UIKit
+import PhotosUI
 @testable import Hush
 
 final class LoadTrackerTests: XCTestCase {
@@ -173,5 +174,39 @@ final class LoadTrackerTests: XCTestCase {
         XCTAssertTrue(t.showing)
         t.finish()
         XCTAssertFalse(t.showing)
+    }
+
+    func testInstagramStartUpLogoKeepsTheMoonPastDidFinish() {
+        var t = LoadTracker()
+        _ = t.start()
+        _ = t.commit()
+        t.splashShowing()
+        XCTAssertTrue(t.finish(), "waits for the start-up logo to go")
+        XCTAssertTrue(t.showing)
+        t.pageReady()
+        XCTAssertFalse(t.showing, "the real page is there")
+        XCTAssertTrue(t.hasContent)
+    }
+
+    func testStartUpLogoWaitIsCapped() {
+        var t = LoadTracker()
+        _ = t.start()
+        _ = t.commit()
+        t.splashShowing()
+        XCTAssertTrue(t.finish())
+        t.splashGraceElapsed()
+        XCTAssertFalse(t.showing)
+    }
+
+    func testNoLogoFinishesAsBefore() {
+        var t = LoadTracker()
+        _ = t.start()
+        XCTAssertFalse(t.finish())
+        XCTAssertFalse(t.showing)
+    }
+
+    func testPickerFilterFollowsAccept() {
+        XCTAssertEqual(NativePhotoPicker.filter(accept: "image/jpeg,image/png"), .images)
+        XCTAssertEqual(NativePhotoPicker.filter(accept: "video/mp4,video/quicktime"), .videos)
     }
 }

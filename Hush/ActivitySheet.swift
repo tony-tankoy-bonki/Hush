@@ -32,6 +32,16 @@ struct ActivitySheet: View {
                 .navigationTitle("Notifications")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
+                    // The Hush icon in the middle instead of a second "Notifications".
+                    ToolbarItem(placement: .principal) {
+                        Image("AppIconPreview")
+                            .resizable()
+                            .frame(width: 30, height: 30)
+                            .clipShape(RoundedRectangle(cornerRadius: 7.5, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+                            .accessibilityLabel("Notifications")
+                    }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { dismiss() }
                     }

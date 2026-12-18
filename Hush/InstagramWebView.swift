@@ -24,10 +24,16 @@ struct LoadTracker: Equatable {
     /// The current load has replaced the old page.
     private(set) var committed = false
     private(set) var waitingForDelay = false
+    /// hush.js saw Instagram's start-up screen (its logo) on this page: the
+    /// moon stays until the real page replaces it, not just until didFinish.
+    private(set) var held = false
+    /// How long the moon may wait for the start-up screen after didFinish.
+    static let splashGrace: TimeInterval = 3
 
     /// didStartProvisionalNavigation. Returns true when the caller should
     /// call `delayElapsed()` after `delay`.
     mutating func start() -> Bool {
+        held = false
         inFlight = true
         committed = false
         if !hasContent {
@@ -75,8 +81,26 @@ struct LoadTracker: Equatable {
         done()
     }
 
-    /// didFinish.
-    mutating func finish() { done() }
+    /// hush.js reported Instagram's start-up screen: keep covering it.
+    mutating func splashShowing() {
+        if inFlight && !committed { return }
+        if showing { held = true }
+    }
+
+    /// didFinish. Returns true when the moon waits for the start-up screen
+    /// to go: the caller then calls `splashGraceElapsed()` after `splashGrace`.
+    @discardableResult
+    mutating func finish() -> Bool {
+        guard held, showing else { done(); return false }
+        inFlight = false
+        committed = false
+        waitingForDelay = false
+        return true
+    }
+
+    mutating func splashGraceElapsed() {
+        if held && !inFlight { done() }
+    }
 
     /// didFail / didFailProvisionalNavigation: stop covering whatever is there.
     mutating func fail() {
@@ -91,6 +115,7 @@ struct LoadTracker: Equatable {
     mutating func contentLost() { hasContent = false }
 
     private mutating func done() {
+        held = false
         hasContent = true
         inFlight = false
         committed = false
@@ -152,7 +177,7 @@ final class WebController: ObservableObject {
 
     func navigationFinished(_ navigation: WKNavigation?) {
         guard isCurrent(navigation) else { return }
-        tracker.finish()
+        if tracker.finish() { after(LoadTracker.splashGrace) { $0.tracker.splashGraceElapsed() } }
     }
 
     func navigationFailed(_ navigation: WKNavigation?) {
@@ -160,7 +185,9 @@ final class WebController: ObservableObject {
         tracker.fail()
     }
 
-    func pageReported() { tracker.pageReady() }
+    func pageReported(splash: Bool = false) {
+        if splash { tracker.splashShowing() } else { tracker.pageReady() }
+    }
 
     func contentProcessTerminated() { tracker.contentLost() }
 
@@ -322,6 +349,7 @@ struct InstagramWebView: UIViewRepresentable {
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, UIGestureRecognizerDelegate {
         weak var controller: WebController?
+        let picker = NativePhotoPicker()
         var wasActive = true
 
         @objc func edgeSwiped(_ g: UIScreenEdgePanGestureRecognizer) {
@@ -379,12 +407,21 @@ struct InstagramWebView: UIViewRepresentable {
                 NotificationCenter.default.post(name: .hushOpenTab, object: tab)
                 return
             }
+            // A photo upload in the page: the iOS photo picker instead of WebKit's menu.
+            if let pick = body["pick"] as? [String: Any] {
+                if let wv = message.webView {
+                    picker.present(for: wv, accept: pick["accept"] as? String ?? "",
+                                   multiple: pick["multiple"] as? Bool ?? false)
+                }
+                return
+            }
             let state = PageState(loggedIn: body["loggedIn"] as? Bool ?? false,
                                   profilePath: body["profile"] as? String ?? "",
                                   loggedOut: body["loggedOut"] as? Bool ?? false,
                                   background: body["background"] as? String ?? "")
-            // hush.js runs on the page's content, so the page is there.
-            self.controller?.pageReported()
+            // hush.js runs on the page's content, so the page is there
+            // (unless Instagram's start-up logo is still up).
+            self.controller?.pageReported(splash: body["splash"] as? Bool ?? false)
             onState?(state)
         }
 
