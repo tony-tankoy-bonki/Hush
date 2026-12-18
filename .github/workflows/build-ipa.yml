@@ -71,9 +71,13 @@ jobs:
       - name: Unit tests
         run: |
           SIM=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [0-9]+[^(]*' | sed 's/ *$//')
+          status=0
           xcodebuild test -project Hush.xcodeproj -scheme Hush \
-            -destination "platform=iOS Simulator,name=$SIM" CODE_SIGNING_ALLOWED=NO | tail -30
-          exit ${PIPESTATUS[0]}
+            -destination "platform=iOS Simulator,name=$SIM" CODE_SIGNING_ALLOWED=NO > xctest.log 2>&1 || status=$?
+          tail -30 xctest.log
+          # A failed test's own message (file:line: error ...) is above the last 30 lines.
+          if [ $status -ne 0 ]; then grep -E "error:|' failed \(" xctest.log | head -40; fi
+          exit $status
 
   build:
     runs-on: macos-15

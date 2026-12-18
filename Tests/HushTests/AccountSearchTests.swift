@@ -128,7 +128,7 @@ final class AccountSearchTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(50))
         XCTAssertEqual(asked, ["sam"])
         let url = model.open(model.results[0])
-        XCTAssertEqual(url.path, "/sam/")
+        XCTAssertEqual(url.absoluteString, "https://www.instagram.com/sam/")
         XCTAssertEqual(model.recents.map(\.username), ["sam"])
 
         model.query = "zzz"
