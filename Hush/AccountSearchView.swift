@@ -37,6 +37,7 @@ struct AccountSearchView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .submitLabel(.search)
+                    .onSubmit { model.searchNow() }
                     .font(.system(size: 17))
                     .accessibilityLabel("Search people")
                 if !model.query.isEmpty {
@@ -45,7 +46,7 @@ struct AccountSearchView: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(.tertiary)
-                            .frame(width: 30, height: 36)
+                            .frame(width: 44, height: 38)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -53,7 +54,7 @@ struct AccountSearchView: View {
                 }
             }
             .padding(.leading, 10)
-            .padding(.trailing, model.query.isEmpty ? 10 : 2)
+            .padding(.trailing, model.query.isEmpty ? 10 : 0)
             .frame(height: 38)
             .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
 
@@ -89,15 +90,20 @@ struct AccountSearchView: View {
         case .searching:
             if model.results.isEmpty {
                 MoonLoader(size: 28)
+                    .frame(width: 44, height: 44)
                     .frame(maxWidth: .infinity)
+                    .accessibilityLabel("Searching")
                     .padding(.top, 48)
             } else {
-                results
+                // Typing more of the same name: keep the list, gently dimmed.
+                results.opacity(0.5)
             }
         case .results:
             results
         case .nothingFound:
             quietNote("No one found by that name.")
+        case .signedOut:
+            quietNote("Log in to Instagram in Home, then search again.")
         case .unavailable:
             VStack(spacing: 12) {
                 quietNote("Search isn't answering right now.")

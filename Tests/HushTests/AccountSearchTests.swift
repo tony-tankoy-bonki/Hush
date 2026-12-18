@@ -24,6 +24,18 @@ final class AccountSearchTests: XCTestCase {
         XCTAssertEqual(found[0].profileURL.absoluteString, "https://www.instagram.com/sam/")
     }
 
+    func testOnlyInstagramPictureServers() {
+        XCTAssertTrue(AccountSearchParser.isInstagramPicture(URL(string: "https://scontent-lhr8-1.cdninstagram.com/v/a.jpg")!))
+        XCTAssertTrue(AccountSearchParser.isInstagramPicture(URL(string: "https://instagram.flhr1-1.fna.fbcdn.net/a.jpg")!))
+        XCTAssertFalse(AccountSearchParser.isInstagramPicture(URL(string: "http://scontent.cdninstagram.com/a.jpg")!))
+        XCTAssertFalse(AccountSearchParser.isInstagramPicture(URL(string: "https://evilcdninstagram.com/a.jpg")!))
+        XCTAssertFalse(AccountSearchParser.isInstagramPicture(URL(string: "https://example.com/a.jpg")!))
+    }
+
+    func testLoginRequiredIsNotResults() {
+        XCTAssertNil(AccountSearchParser.parse(Data(#"{"users":[],"message":"login_required","status":"fail"}"#.utf8)))
+    }
+
     func testNotSearchJSONIsUnavailable() {
         XCTAssertNil(AccountSearchParser.parse(Data("<html>login</html>".utf8)))
         XCTAssertNil(AccountSearchParser.parse(Data(#"{"status":"fail"}"#.utf8)))
@@ -32,7 +44,9 @@ final class AccountSearchTests: XCTestCase {
 
     func testUsernames() {
         XCTAssertTrue(AccountSearchParser.isValidUsername("a.b_c9"))
-        for bad in ["", "a/b", "a b", "explore?x", String(repeating: "a", count: 31)] {
+        XCTAssertTrue(AccountSearchParser.isValidUsername("Sam.Ple"))
+        for bad in ["", "a/b", "a b", "explore?x", String(repeating: "a", count: 31),
+                    ".", "..", "_", ".sam", "sam.", "s..am", "reels", "Explore", "direct", "accounts", "p", "stories"] {
             XCTAssertFalse(AccountSearchParser.isValidUsername(bad), bad)
         }
     }
@@ -45,11 +59,31 @@ final class AccountSearchTests: XCTestCase {
         XCTAssertTrue(url.absoluteString.contains("query=sam%20%26%20co"), url.absoluteString)
     }
 
+    private var suites: [String] = []
+
+    override func tearDown() {
+        for name in suites { UserDefaults.standard.removePersistentDomain(forName: name) }
+        suites = []
+        super.tearDown()
+    }
+
     private func freshDefaults() -> UserDefaults {
         let name = "AccountSearchTests-\(UUID().uuidString)"
+        suites.append(name)
         let d = UserDefaults(suiteName: name)!
         d.removePersistentDomain(forName: name)
         return d
+    }
+
+    /// Waits (up to 3s) for the model to reach a phase, instead of a fixed sleep.
+    @MainActor
+    private func waitFor(_ phase: AccountSearchModel.Phase, in model: AccountSearchModel,
+                         file: StaticString = #filePath, line: UInt = #line) async {
+        for _ in 0..<300 {
+            if model.phase == phase { return }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("phase stayed \(model.phase), wanted \(phase)", file: file, line: line)
     }
 
     func testRecentsNewestFirstNoDuplicatesCapped() {
@@ -79,16 +113,22 @@ final class AccountSearchTests: XCTestCase {
         model.query = "sa"
         model.query = "sam"
         XCTAssertEqual(model.phase, .searching)
-        try await Task.sleep(for: .milliseconds(200))
+        await waitFor(.results, in: model)
         XCTAssertEqual(asked, ["sam"], "only the last query after typing stops")
+
+        // Same query with a space or an @: not asked again.
+        model.query = "sam "
+        model.query = "@sam"
         XCTAssertEqual(model.phase, .results)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(asked, ["sam"])
         let url = model.open(model.results[0])
         XCTAssertEqual(url.path, "/sam/")
         XCTAssertEqual(model.recents.map(\.username), ["sam"])
 
         model.query = "zzz"
-        try await Task.sleep(for: .milliseconds(200))
-        XCTAssertEqual(model.phase, .nothingFound)
+        XCTAssertEqual(model.results, [], "old results never stay under a different search")
+        await waitFor(.nothingFound, in: model)
 
         model.query = ""
         XCTAssertEqual(model.phase, .idle)
@@ -102,7 +142,63 @@ final class AccountSearchTests: XCTestCase {
         }
         model.debounce = .milliseconds(10)
         model.query = "sam"
-        try await Task.sleep(for: .milliseconds(200))
-        XCTAssertEqual(model.phase, .unavailable)
+        await waitFor(.unavailable, in: model)
+    }
+
+    @MainActor
+    func testSignedOutHasItsOwnMessage() async {
+        let model = AccountSearchModel(store: RecentSearches(defaults: freshDefaults())) { _ in
+            throw AccountSearchClient.Failure.signedOut
+        }
+        model.debounce = .milliseconds(10)
+        model.query = "sam"
+        await waitFor(.signedOut, in: model)
+    }
+
+    @MainActor
+    func testRetryAsksAgain() async {
+        var calls = 0
+        let model = AccountSearchModel(store: RecentSearches(defaults: freshDefaults())) { _ in
+            calls += 1
+            if calls == 1 { throw AccountSearchClient.Failure.unavailable }
+            return [SearchAccount(username: "sam", fullName: "")]
+        }
+        model.debounce = .milliseconds(10)
+        model.query = "sam"
+        await waitFor(.unavailable, in: model)
+        model.retry()
+        await waitFor(.results, in: model)
+        XCTAssertEqual(calls, 2)
+    }
+
+    @MainActor
+    func testClearingWhileSearchingNeverShowsLateResults() async throws {
+        let model = AccountSearchModel(store: RecentSearches(defaults: freshDefaults())) { _ in
+            try await Task.sleep(for: .milliseconds(150))
+            return [SearchAccount(username: "sam", fullName: "")]
+        }
+        model.debounce = .milliseconds(10)
+        model.query = "sam"
+        try await Task.sleep(for: .milliseconds(50)) // the slow search is under way
+        model.query = ""
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(model.phase, .idle)
+        XCTAssertEqual(model.results, [])
+    }
+
+    @MainActor
+    func testSearchKeySkipsTheWaitAndOnlyAtQueryIgnored() async {
+        var asked: [String] = []
+        let model = AccountSearchModel(store: RecentSearches(defaults: freshDefaults())) { q in
+            asked.append(q)
+            return []
+        }
+        model.debounce = .seconds(30)
+        model.query = "@"
+        XCTAssertEqual(model.phase, .idle, "a lone @ is nothing to search")
+        model.query = "kit"
+        model.searchNow()
+        await waitFor(.nothingFound, in: model)
+        XCTAssertEqual(asked, ["kit"])
     }
 }

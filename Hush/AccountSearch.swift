@@ -24,6 +24,7 @@ enum AccountSearchParser {
     static func parse(_ data: Data) -> [SearchAccount]? {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let users = root["users"] as? [[String: Any]] else { return nil }
+        if (root["message"] as? String) == "login_required" { return nil }
         var seen = Set<String>()
         let ranked = users.enumerated().sorted { a, b in
             let pa = a.element["position"] as? Int ?? a.offset
@@ -37,16 +38,33 @@ enum AccountSearchParser {
             let pic = (u["profile_pic_url"] as? String).flatMap(URL.init(string:))
             return SearchAccount(username: name,
                                  fullName: (u["full_name"] as? String) ?? "",
-                                 pictureURL: pic?.scheme == "https" ? pic : nil,
+                                 pictureURL: pic.flatMap { isInstagramPicture($0) ? $0 : nil },
                                  isVerified: (u["is_verified"] as? Bool) ?? false)
         }
     }
 
-    /// Instagram usernames: letters, numbers, dots and underscores, up to 30.
-    /// Anything else is never turned into a URL.
+    private static let usernameCharacters = CharacterSet(charactersIn:
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._")
+    /// Instagram's own pages, never people (e.g. /reels/ is the endless feed).
+    private static let reservedNames: Set<String> = [
+        "reels", "reel", "explore", "direct", "accounts", "p", "stories", "tv",
+        "api", "web", "create", "notifications", "about", "legal", "developer"]
+
+    /// Instagram usernames: letters, numbers, dots and underscores, up to 30,
+    /// no dot at either end or two in a row, and not one of Instagram's own
+    /// pages. Anything else is never turned into a URL.
     static func isValidUsername(_ name: String) -> Bool {
         !name.isEmpty && name.count <= 30 &&
-            name.unicodeScalars.allSatisfy { CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._").contains($0) }
+            name.unicodeScalars.allSatisfy { usernameCharacters.contains($0) } &&
+            !name.hasPrefix(".") && !name.hasSuffix(".") && !name.contains("..") &&
+            name != "_" && !reservedNames.contains(name.lowercased())
+    }
+
+    /// Profile pictures come from Instagram's picture servers over https only.
+    static func isInstagramPicture(_ url: URL) -> Bool {
+        guard url.scheme == "https", let host = url.host?.lowercased() else { return false }
+        return host == "cdninstagram.com" || host.hasSuffix(".cdninstagram.com") ||
+            host == "fbcdn.net" || host.hasSuffix(".fbcdn.net")
     }
 }
 
@@ -120,7 +138,12 @@ enum AccountSearchClient {
         let session = URLSession(configuration: .ephemeral)
         defer { session.finishTasksAndInvalidate() }
         let (data, response) = try await session.data(for: req, delegate: NoRedirectPolicy())
-        guard (response as? HTTPURLResponse)?.statusCode == 200,
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 401 || status == 403 || (300..<400).contains(status) ||
+            String(decoding: data.prefix(400), as: UTF8.self).contains("login_required") {
+            throw Failure.signedOut
+        }
+        guard status == 200,
               let accounts = AccountSearchParser.parse(data) else { throw Failure.unavailable }
         return accounts
     }
@@ -135,7 +158,7 @@ enum AccountSearchClient {
 /// The search screen's state: what you typed, the people found, your recents.
 @MainActor
 final class AccountSearchModel: ObservableObject {
-    enum Phase: Equatable { case idle, searching, results, nothingFound, unavailable }
+    enum Phase: Equatable { case idle, searching, results, nothingFound, unavailable, signedOut }
 
     @Published var query = "" { didSet { if query != oldValue { schedule() } } }
     @Published private(set) var results: [SearchAccount] = []
@@ -145,6 +168,8 @@ final class AccountSearchModel: ObservableObject {
     private let store: RecentSearches
     private let search: (String) async throws -> [SearchAccount]
     private var task: Task<Void, Never>?
+    /// The cleaned query last sent (or being sent), so "sam" -> "sam " doesn't ask again.
+    private var lastQuery: String?
     /// Wait this long after the last key before asking, so typing stays light.
     var debounce: Duration = .milliseconds(300)
 
@@ -155,16 +180,26 @@ final class AccountSearchModel: ObservableObject {
         self.recents = store.load()
     }
 
-    private func schedule() {
-        task?.cancel()
+    private func schedule(force: Bool = false, wait: Bool = true) {
         guard let q = AccountSearchClient.cleaned(query) else {
+            task?.cancel()
+            lastQuery = nil
             results = []
             phase = .idle
             return
         }
+        if !force && q == lastQuery { return }
+        task?.cancel()
+        lastQuery = q
+        // Old results never stay tappable under a different search, unless
+        // you're just typing more of the same name.
+        if let first = results.first, !first.username.lowercased().hasPrefix(q.lowercased()),
+           !first.fullName.lowercased().hasPrefix(q.lowercased()) {
+            results = []
+        }
         phase = .searching
         task = Task { [weak self, debounce] in
-            try? await Task.sleep(for: debounce)
+            if wait { try? await Task.sleep(for: debounce) }
             guard !Task.isCancelled, let self else { return }
             do {
                 let found = try await self.search(q)
@@ -174,12 +209,19 @@ final class AccountSearchModel: ObservableObject {
             } catch {
                 guard !Task.isCancelled else { return }
                 self.results = []
-                self.phase = .unavailable
+                self.lastQuery = nil
+                self.phase = (error as? AccountSearchClient.Failure) == .signedOut ? .signedOut : .unavailable
             }
         }
     }
 
-    func retry() { schedule() }
+    func retry() { schedule(force: true, wait: false) }
+
+    /// The keyboard's search key: ask now, without waiting for the pause.
+    func searchNow() {
+        guard phase == .searching || phase == .idle else { return }
+        schedule(force: true, wait: false)
+    }
 
     /// Remembers the account and returns its profile page.
     func open(_ account: SearchAccount) -> URL {

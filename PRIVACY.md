@@ -16,6 +16,10 @@ You log in on instagram.com inside the app. iOS stores your login on your device
 
 If Message alerts is on, the app checks your Instagram inbox from your device, using your own login, to see whether you have new messages. This request goes only to Instagram. The result is used to show a notification and an unread count on your device and is not sent anywhere else. You can turn this off at any time in Settings.
 
+## Search
+
+Searching for people sends what you type to Instagram from your device, with your own login, the same way Instagram's website does. The people you open from search are kept in a Recent list on your device only. You can remove them, or clear the list, at any time.
+
 ## Settings
 
 Your settings are stored only on your device.
