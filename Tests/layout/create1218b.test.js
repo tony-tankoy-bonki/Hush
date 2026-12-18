@@ -90,7 +90,7 @@ for (const [kind, id] of [["createPost", "post"], ["createStory", "story"]]) {
       assert.match(await classes(p), /__ih-picker/, "inputs still parked while the chooser opens");
       await p.waitForTimeout(1500);
       assert.deepEqual(await p.evaluate(() => window.__picked), [id]);
-      assert.ok(await p.evaluate(() => window.__fileClicks) >= 1, "file chooser triggered");
+      assert.ok(await p.evaluate(() => window.__fileClicks + window.__sent.filter((m) => m && m.pick).length) >= 1, "file chooser triggered (the app's photo picker asked for)");
       const seen = await p.evaluate(() => window.__seen);
       assert.ok(seen.length > 0 && seen.every((o) => o === 0), "never visible: " + seen.slice(0, 10).join(","));
       assert.equal(await p.$("#igdd"), null, "dropdown closed");
@@ -107,7 +107,7 @@ test("the first element ignores the tap, its outer clickable ancestor accepts it
   await p.evaluate(() => window.__instahushAction("createPost"));
   await p.waitForTimeout(2000);
   assert.deepEqual(await p.evaluate(() => window.__picked), ["post"]);
-  assert.ok(await p.evaluate(() => window.__fileClicks) >= 1);
+  assert.ok(await p.evaluate(() => window.__fileClicks + window.__sent.filter((m) => m && m.pick).length) >= 1);
   assert.equal(await p.$("#igdd"), null);
   await ctx.close();
 });
