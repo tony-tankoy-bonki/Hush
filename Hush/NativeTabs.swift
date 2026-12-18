@@ -59,6 +59,8 @@ final class TabsModel: ObservableObject {
     private var tabObserver: NSObjectProtocol?
     deinit { if let o = tabObserver { NotificationCenter.default.removeObserver(o) } }
 
+    /// Signed in: the tab bar, and the top bar's +, heart and settings.
+    /// Signed out (or not known yet): only the moon and "Hush".
     var showBar: Bool { state.loggedIn || forceBar }
 
     func controller(_ tab: HushTab) -> WebController {
@@ -138,9 +140,9 @@ final class TabsModel: ObservableObject {
             // Keep the last known profile if this page didn't show it.
             if merged.profilePath.isEmpty { merged.profilePath = self.state.profilePath }
             if merged.background.isEmpty { merged.background = self.state.background }
-            // Some pages (a chat) have no Instagram tab bar; only a login form
-            // means you're logged out.
-            merged.loggedIn = new.loggedIn || (self.state.loggedIn && !new.loggedOut)
+            // Some pages (a chat) have no Instagram tab bar, so stay signed in
+            // until a page reports signed out (handled above, at once).
+            merged.loggedIn = new.loggedIn || self.state.loggedIn
             _ = self.noticeRule.shouldShow(after: merged)
             if merged.loggedIn, self.notice == .signedOut { self.notice = nil }
             if merged.profilePath != self.state.profilePath {

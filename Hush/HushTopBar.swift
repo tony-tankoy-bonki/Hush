@@ -3,9 +3,11 @@ import SwiftUI
 /// Hush's own bar above Instagram: logo and name on the left; Instagram's
 /// new post (+) and activity (heart) buttons and Hush settings on the right.
 /// Instagram's own header row is hidden, so this is the only header.
+/// Signed out (the "Log In or Sign Up" page, the login form) it shows only the
+/// moon and "Hush", in the same place.
 struct HushTopBar: View {
     var background: Color = Color(.systemBackground)
-    /// + and heart only make sense once you're logged in.
+    /// +, heart and settings only show once you're signed in.
     var showActions: Bool = false
     var onCreate: () -> Void = {}
     var onActivity: () -> Void = {}
@@ -28,9 +30,12 @@ struct HushTopBar: View {
                 if showActions {
                     barButton("plus.app", label: "New post", tint: .primary, action: onCreate)
                     barButton("heart", label: "Activity", tint: .primary, action: onActivity)
+                    barButton("slider.horizontal.3", label: "Hush settings", tint: Color.hush, action: onSettings)
                 }
-                barButton("slider.horizontal.3", label: "Hush settings", tint: Color.hush, action: onSettings)
             }
+            // Same height with or without buttons, so the logo and wordmark
+            // never move.
+            .frame(height: 44)
         }
         // 16pt from each edge: the logo on the left, and the settings glyph on
         // the right (its 44pt tap target overhangs by 10pt).
