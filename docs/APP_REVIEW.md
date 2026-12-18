@@ -49,6 +49,7 @@ WHAT HUSH ADDS ON TOP OF THE WEBSITE (native SwiftUI)
 - "How Hush works" page explaining what is and isn't available, with optional handoff to Safari or Instagram's app
 - Welcome screen, offline screen with automatic retry, signed-out screen, moon loading animation that respects Reduce Motion
 - Haptics, alternate app icons, Report a bug
+- Shortcuts and Siri: open Hush on Messages or Profile, or ask for your time this week
 - Hush Supporter: optional one-time purchase with StoreKit 2, Restore Purchases and Family Sharing
 - Navigation rules that stop the Reels feed and Explore from opening
 
@@ -106,8 +107,9 @@ This is true because:
 - Instagram login and cookies stay in the app's web view on the device and go only to Instagram, which is Instagram's own collection, not Hush's.
 - Usage time ("This week in Hush") stays on the device.
 - Bug reports are sent by the user from Mail or a GitHub page they review first, so Apple counts them as user-initiated, not collected.
+- Crash details come from Apple's MetricKit (no third-party SDK, no network). They stay on the phone and are only included when the person sends a bug report themselves, with a switch to leave them out.
 
-If any analytics, crash reporter or purchase server is ever added, this label and the privacy policy must change in the same release.
+If any analytics, a crash reporter that sends data by itself, or a purchase server is ever added, this label and the privacy policy must change in the same release.
 
 ## 6. If it's rejected
 

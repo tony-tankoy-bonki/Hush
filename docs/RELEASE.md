@@ -24,7 +24,7 @@ No Mac needed: GitHub Actions signs and uploads Hush using an App Store Connect 
 
 ## Each release
 
-1. GitHub > Actions > **Upload to TestFlight** > Run workflow (branch main). Takes about 15 minutes.
+1. Merge to main. **Upload to TestFlight** runs by itself (or run it by hand from Actions). Takes about 15 minutes.
 2. About 10 to 30 minutes later the build appears in App Store Connect > your app > TestFlight. Apple emails when it has finished processing.
 3. **TestFlight on your iPhone**: in TestFlight > Internal Testing, add yourself as a tester, then install the TestFlight app from the App Store and open the invite. No AltStore, no 7-day expiry.
 4. **To submit**: on the app's 1.0 page, pick the build, fill in the listing from [APP_STORE.md](APP_STORE.md) and review info from [APP_REVIEW.md](APP_REVIEW.md), then Add for Review.
@@ -36,3 +36,7 @@ The version shown on the App Store is `MARKETING_VERSION` in `project.yml` (1.0.
 - "Missing secrets": one of the four secrets isn't set or is misspelled.
 - Signing or "No profiles" errors: the API key must have the **Admin** role.
 - "No suitable application records": step 2 (Create the app) hasn't been done, or the bundle ID doesn't match.
+
+## Xcode version
+
+App Store Connect needs builds from Xcode 26 (iOS 26 SDK) now, and Xcode 27 (iOS 27 SDK) from April 2027. The workflow uses the newest Xcode on the macos-15 runner and stops early if it's older than 26. When Xcode 27 is on GitHub's runners, raise that check to 27.

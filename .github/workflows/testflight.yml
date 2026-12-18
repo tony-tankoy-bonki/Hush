@@ -2,7 +2,8 @@ name: Upload to TestFlight
 
 # Signs Hush with tony's Apple Developer account and uploads it to App Store
 # Connect, where it appears in TestFlight (and can later be submitted for review).
-# Run it by hand: Actions > Upload to TestFlight > Run workflow.
+# Runs on every push to main (each merge goes to TestFlight), or by hand:
+# Actions > Upload to TestFlight > Run workflow.
 #
 # Needs these repository secrets (Settings > Secrets and variables > Actions):
 #   APPLE_TEAM_ID      10-character Team ID (developer.apple.com > Membership)
@@ -13,6 +14,8 @@ name: Upload to TestFlight
 # and profiles for the app and its widget by itself (no Mac needed).
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -24,6 +27,8 @@ concurrency:
 
 jobs:
   upload:
+    # App Store Connect only accepts builds made with the iOS 26 SDK or later
+    # (iOS 27 SDK from April 2027), so use the newest runner and Xcode.
     runs-on: macos-15
     timeout-minutes: 45
     env:
@@ -32,6 +37,22 @@ jobs:
       ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Use the newest Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Show Xcode and SDK
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos
+          major=$(xcodebuild -version | head -1 | sed -E 's/Xcode ([0-9]+).*/\1/')
+          if [ "$major" -lt 26 ]; then
+            echo "::error title=Xcode too old::Xcode $major on this runner; App Store Connect needs Xcode 26 or later."
+            ls /Applications | grep -i xcode
+            exit 1
+          fi
 
       - name: Check secrets
         run: |
@@ -50,8 +71,78 @@ jobs:
           KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
           mkdir -p "$RUNNER_TEMP/asc"
-          printf '%s\n' "$KEY_P8" > "$RUNNER_TEMP/asc/AuthKey_$KEY_ID.p8"
-          echo "KEY_PATH=$RUNNER_TEMP/asc/AuthKey_$KEY_ID.p8" >> "$GITHUB_ENV"
+          KEY_FILE="$RUNNER_TEMP/asc/AuthKey_$KEY_ID.p8"
+          # Rebuild a clean PEM from whatever was pasted: Windows line endings,
+          # lost line breaks, extra spaces, or the key without its BEGIN/END lines.
+          KEY_FILE="$KEY_FILE" python3 - <<'PY'
+          import base64, os, re, sys
+          raw = os.environ["KEY_P8"].replace("\r", "").strip()
+          body = re.sub(r"-----(BEGIN|END)[A-Z ]*-----", "", raw)
+          body = re.sub(r"\s+", "", body)
+          try:
+              der = base64.b64decode(body, validate=True)
+          except Exception:
+              der = b""
+          # An App Store Connect key is a P-256 key: about 138 bytes once decoded.
+          if not (100 <= len(der) <= 200):
+              print("::error title=ASC_KEY_P8 isn't a valid key::Open AuthKey_XXXX.p8 in Notepad, "
+                    "select all, copy, and paste it into the ASC_KEY_P8 secret again "
+                    f"(decoded {len(der)} bytes; expected about 138).")
+              sys.exit(1)
+          lines = [body[i:i + 64] for i in range(0, len(body), 64)]
+          pem = "-----BEGIN PRIVATE KEY-----\n" + "\n".join(lines) + "\n-----END PRIVATE KEY-----\n"
+          with open(os.environ["KEY_FILE"], "w") as f:
+              f.write(pem)
+          PY
+          echo "KEY_PATH=$KEY_FILE" >> "$GITHUB_ENV"
+
+      - name: Check the API key with Apple
+        # Signs a short-lived token with the key and asks App Store Connect for
+        # the app list. Prints only the HTTP status and Apple's error text.
+        run: |
+          python3 -m pip install --quiet --break-system-packages pyjwt cryptography 2>/dev/null \
+            || python3 -m pip install --quiet pyjwt cryptography
+          python3 - <<'PY'
+          import json, os, sys, time, urllib.request, urllib.error
+          import re
+          import jwt
+          # Shape checks first (values are never printed).
+          shapes = {
+              "ASC_ISSUER_ID": (os.environ["ISSUER_ID"].strip(), r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "a UUID like 69a6de7e-xxxx-xxxx-xxxx-xxxxxxxxxxxx"),
+              "ASC_KEY_ID": (os.environ["KEY_ID"].strip(), r"[A-Z0-9]{10}", "10 capital letters and digits"),
+              "APPLE_TEAM_ID": (os.environ["TEAM_ID"].strip(), r"[A-Z0-9]{10}", "10 capital letters and digits"),
+          }
+          bad = [f"{name} should be {hint} (it has {len(v)} characters)"
+                 for name, (v, pat, hint) in shapes.items() if not re.fullmatch(pat, v, re.I)]
+          for b in bad:
+              print("::error title=Secret looks wrong::" + b)
+          if bad:
+              sys.exit(1)
+          os.environ["ISSUER_ID"] = shapes["ASC_ISSUER_ID"][0]
+          os.environ["KEY_ID"] = shapes["ASC_KEY_ID"][0]
+          key = open(os.environ["KEY_PATH"]).read()
+          now = int(time.time())
+          token = jwt.encode({"iss": os.environ["ISSUER_ID"], "iat": now, "exp": now + 600,
+                              "aud": "appstoreconnect-v1"}, key, algorithm="ES256",
+                             headers={"kid": os.environ["KEY_ID"], "typ": "JWT"})
+          req = urllib.request.Request("https://api.appstoreconnect.apple.com/v1/apps?limit=5",
+                                       headers={"Authorization": "Bearer " + token})
+          try:
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  apps = json.load(r).get("data", [])
+                  print("API key works. Apps:", [a["attributes"].get("bundleId") for a in apps])
+          except urllib.error.HTTPError as e:
+              body = e.read().decode("utf-8", "replace")
+              try:
+                  errs = [x.get("title", "") + ": " + x.get("detail", "") for x in json.loads(body).get("errors", [])]
+              except Exception:
+                  errs = [body[:300]]
+              print(f"::error title=Apple refused the API key (HTTP {e.code})::" + " | ".join(errs) +
+                    " Check: ASC_ISSUER_ID is the Issuer ID (a UUID shown above the Team Keys list), "
+                    "ASC_KEY_ID is the 10-character Key ID of the same key, and the key is a Team key "
+                    "(not an Individual key) with the Admin role.")
+              sys.exit(1)
+          PY
 
       - name: Install XcodeGen
         run: brew install xcodegen
