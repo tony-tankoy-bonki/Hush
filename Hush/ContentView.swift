@@ -28,6 +28,17 @@ struct ContentView: View {
             }
             // Behind every tab: the app's own background, never white.
             .background(Color(uiColor: .systemBackground))
+            // A calm note (e.g. signed out) over the top of the page only.
+            .overlay(alignment: .top) {
+                ZStack {
+                    if let notice = tabs.notice {
+                        NoticeCard(kind: notice) { tabs.dismissNotice() }
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                }
+                .clipped() // slides in from under the top bar, not over it
+                .animation(.easeOut(duration: 0.25), value: tabs.notice)
+            }
             .onAppear { tabs.syncRoots(settings: store.settings) }
             .onChange(of: tabs.opened) { _ in tabs.syncRoots(settings: store.settings) }
             .onChange(of: tabs.state) { _ in tabs.syncRoots(settings: store.settings) }

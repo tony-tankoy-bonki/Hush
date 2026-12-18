@@ -29,6 +29,9 @@ final class TabsModel: ObservableObject {
     /// Tabs whose page has been created (created on first visit).
     @Published private(set) var opened: [HushTab] = [.home]
     @Published private(set) var state = PageState()
+    /// The calm note shown over the top of the page, if any (see NoticeView).
+    @Published private(set) var notice: NoticeKind?
+    var noticeRule = SignOutNoticeRule()
     #if DEBUG
     /// Debug builds: --preview-tabs shows the bar without logging in.
     let forceBar = ProcessInfo.processInfo.arguments.contains("--preview-tabs")
@@ -124,6 +127,7 @@ final class TabsModel: ObservableObject {
             if new.loggedOut {
                 // Logged out: drop the old account's alert history, badge and alerts.
                 if !self.state.loggedOut { MessageAlerts.shared.resetAfterLogout() }
+                if self.noticeRule.shouldShow(after: new) { self.notice = .signedOut }
                 self.state = PageState(loggedOut: true)
                 self.routes = [:]
                 UserDefaults.standard.removeObject(forKey: Self.profileKey)
@@ -137,6 +141,8 @@ final class TabsModel: ObservableObject {
             // Some pages (a chat) have no Instagram tab bar; only a login form
             // means you're logged out.
             merged.loggedIn = new.loggedIn || (self.state.loggedIn && !new.loggedOut)
+            _ = self.noticeRule.shouldShow(after: merged)
+            if merged.loggedIn, self.notice == .signedOut { self.notice = nil }
             if merged.profilePath != self.state.profilePath {
                 UserDefaults.standard.set(merged.profilePath, forKey: Self.profileKey)
             }
@@ -145,6 +151,9 @@ final class TabsModel: ObservableObject {
     }
 
     func reloadSelected() { controller(selected).reload() }
+
+    func show(_ kind: NoticeKind) { notice = kind }
+    func dismissNotice() { notice = nil }
 
     /// The Hush bar's + (new post) and heart (activity) run Instagram's own
     /// controls in the Home tab, so they behave exactly like Instagram's.
