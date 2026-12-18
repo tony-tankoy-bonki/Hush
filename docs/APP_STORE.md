@@ -28,6 +28,9 @@ You log in on Instagram's own website, and your login stays on your phone.
 Good to know
 Hush uses Instagram's mobile website, not Instagram's app. That's what lets it leave out the endless parts, and it means a few app-only features aren't here: making Reels, going Live, voice and video calls, and some story stickers and music. For those, use Instagram's app now and then. For everything else, Hush gives you a calmer feed and more of your day back.
 
+Why I made Hush
+I'm Tony, I'm 25, and for years Instagram took more from me than it gave: endless Reels and comparing my life to strangers. I didn't want to lose my friends or messages, just the endless parts. So I made Hush. I hope it gives you some time and attention back. – Tony
+
 What Hush isn't: Hush isn't Instagram's app and isn't made by Instagram. It's a calmer way in.
 
 Hush is an independent app and is not affiliated with, endorsed or sponsored by Instagram or Meta Platforms, Inc. Instagram is a trademark of Meta Platforms, Inc.
