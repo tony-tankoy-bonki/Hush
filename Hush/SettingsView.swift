@@ -81,12 +81,7 @@ struct SettingsView: View {
                     NavigationLink {
                         MakerNoteView()
                     } label: {
-                        // Label keeps the text on the same line as the other rows' text.
-                        Label {
-                            Text("Why I made Hush")
-                        } icon: {
-                            MakerAvatar(size: 26)
-                        }
+                        Label("Why I made Hush", systemImage: "lightbulb")
                     }
                     NavigationLink {
                         SupporterView()

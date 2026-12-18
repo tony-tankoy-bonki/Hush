@@ -6,6 +6,8 @@ import SwiftUI
 struct AccountSearchView: View {
     @StateObject private var model = AccountSearchModel.live()
     @FocusState private var focused: Bool
+    /// The keyboard is on screen (from iOS's keyboard notifications).
+    @State private var keyboardShown = false
     var onOpen: (URL) -> Void
     var onClose: () -> Void
 
@@ -21,6 +23,21 @@ struct AccountSearchView: View {
         // Instagram's search page, loading out of sight behind the screen.
         .background { if let page = model.page { WebSearchPageHost(page: page).frame(width: 1, height: 1) } }
         .onDisappear { model.page?.stop() }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            keyboardShown = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardShown = false
+        }
+        // If anything else takes the keyboard while it stays up (the hidden
+        // search page must never, see KeyboardlessWebView), typing comes back
+        // to this field. Swiping the keyboard away hides it, so that's left alone.
+        .onChange(of: focused) { isFocused in
+            guard !isFocused else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                if keyboardShown && !focused { focused = true }
+            }
+        }
         .onAppear {
             // A beat after the slide starts, so the keyboard rises with it.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { focused = true }

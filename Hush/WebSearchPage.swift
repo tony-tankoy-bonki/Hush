@@ -32,7 +32,7 @@ final class WebSearchPage: NSObject, WKNavigationDelegate {
         config.allowsInlineMediaPlayback = true
         config.userContentController.addUserScript(
             WKUserScript(source: Self.script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
-        let wv = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: config)
+        let wv = KeyboardlessWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: config)
         wv.customUserAgent = InstagramWebView.userAgent
         wv.navigationDelegate = self
         wv.isUserInteractionEnabled = false
@@ -136,6 +136,15 @@ final class WebSearchPage: NSObject, WKNavigationDelegate {
         loadFailed = true
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { reload(webView) }
+}
+
+/// A web view that can never take the keyboard, so typing always stays in
+/// Hush's own search field (tony's phone, 18 Dec 23:56: after a few letters
+/// the hidden page grabbed the keyboard and the field stopped typing).
+final class KeyboardlessWebView: WKWebView {
+    override var canBecomeFirstResponder: Bool { false }
+    override func becomeFirstResponder() -> Bool { false }
+    override var inputAccessoryView: UIView? { nil }
 }
 
 /// Puts the search page in the window, invisibly and behind everything, so
