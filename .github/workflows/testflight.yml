@@ -75,6 +75,39 @@ jobs:
           PY
           echo "KEY_PATH=$KEY_FILE" >> "$GITHUB_ENV"
 
+      - name: Check the API key with Apple
+        # Signs a short-lived token with the key and asks App Store Connect for
+        # the app list. Prints only the HTTP status and Apple's error text.
+        run: |
+          python3 -m pip install --quiet --break-system-packages pyjwt cryptography 2>/dev/null \
+            || python3 -m pip install --quiet pyjwt cryptography
+          python3 - <<'PY'
+          import json, os, sys, time, urllib.request, urllib.error
+          import jwt
+          key = open(os.environ["KEY_PATH"]).read()
+          now = int(time.time())
+          token = jwt.encode({"iss": os.environ["ISSUER_ID"], "iat": now, "exp": now + 600,
+                              "aud": "appstoreconnect-v1"}, key, algorithm="ES256",
+                             headers={"kid": os.environ["KEY_ID"], "typ": "JWT"})
+          req = urllib.request.Request("https://api.appstoreconnect.apple.com/v1/apps?limit=5",
+                                       headers={"Authorization": "Bearer " + token})
+          try:
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  apps = json.load(r).get("data", [])
+                  print("API key works. Apps:", [a["attributes"].get("bundleId") for a in apps])
+          except urllib.error.HTTPError as e:
+              body = e.read().decode("utf-8", "replace")
+              try:
+                  errs = [x.get("title", "") + ": " + x.get("detail", "") for x in json.loads(body).get("errors", [])]
+              except Exception:
+                  errs = [body[:300]]
+              print(f"::error title=Apple refused the API key (HTTP {e.code})::" + " | ".join(errs) +
+                    " Check: ASC_ISSUER_ID is the Issuer ID (a UUID shown above the Team Keys list), "
+                    "ASC_KEY_ID is the 10-character Key ID of the same key, and the key is a Team key "
+                    "(not an Individual key) with the Admin role.")
+              sys.exit(1)
+          PY
+
       - name: Install XcodeGen
         run: brew install xcodegen
 

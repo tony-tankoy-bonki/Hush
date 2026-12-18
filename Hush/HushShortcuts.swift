@@ -41,6 +41,36 @@ struct OpenHushIntent: AppIntent {
     }
 }
 
+// Separate, parameterless intents for the spoken shortcuts: iOS 16's App
+// Shortcuts metadata can't rely on preset parameter values.
+struct OpenHushMessagesIntent: AppIntent {
+    static var title: LocalizedStringResource = "Open Messages in Hush"
+    static var description = IntentDescription("Opens Hush on Messages.")
+    static var openAppWhenRun: Bool = true
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        ShortcutRouter.open(HushTabChoice.messages.rawValue)
+        return .result()
+    }
+}
+
+struct OpenHushProfileIntent: AppIntent {
+    static var title: LocalizedStringResource = "Open Profile in Hush"
+    static var description = IntentDescription("Opens Hush on your profile.")
+    static var openAppWhenRun: Bool = true
+
+    init() {}
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        ShortcutRouter.open(HushTabChoice.profile.rawValue)
+        return .result()
+    }
+}
+
 struct WeekInHushIntent: AppIntent {
     static var title: LocalizedStringResource = "Time in Hush this week"
     static var description = IntentDescription("Tells you how long you've spent in Hush this week and today.")
@@ -68,11 +98,11 @@ struct HushShortcuts: AppShortcutsProvider {
         AppShortcut(intent: OpenHushIntent(), phrases: [
             "Open \(.applicationName)",
         ])
-        AppShortcut(intent: OpenHushIntent(page: .messages), phrases: [
+        AppShortcut(intent: OpenHushMessagesIntent(), phrases: [
             "Open my messages in \(.applicationName)",
             "Show my \(.applicationName) messages",
         ])
-        AppShortcut(intent: OpenHushIntent(page: .profile), phrases: [
+        AppShortcut(intent: OpenHushProfileIntent(), phrases: [
             "Open my profile in \(.applicationName)",
         ])
         AppShortcut(intent: WeekInHushIntent(), phrases: [
