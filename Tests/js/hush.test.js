@@ -126,10 +126,27 @@ test("empty feed shows the all-caught-up screen after a moment, not on the login
   await tick();
   assert.equal(w.document.getElementById("__ih-empty"), null); // not straight away
   await new Promise((r) => setTimeout(r, 1700));
+  assert.equal(w.document.getElementById("__ih-empty"), null, "not before the page has had time to bring its posts");
+  await new Promise((r) => setTimeout(r, hush.EMPTY_FLOOR_MS - 1700 + 400));
   assert.ok(w.document.getElementById("__ih-empty"));
   const out = page(`<main><a href="/accounts/login/">Log in</a></main>`, {});
-  await new Promise((r) => setTimeout(r, 1700));
+  await new Promise((r) => setTimeout(r, hush.EMPTY_FLOOR_MS + 400));
   assert.equal(out.document.getElementById("__ih-empty"), null);
+});
+
+// tony's phone (18 Dec): "You're all caught up", then his own post arrived.
+test("caught-up card waits while posts are still arriving or a spinner shows", async () => {
+  const w = page(`<main><div id="feed"></div><svg id="spin" aria-label="Loading..." style="width:20px;height:20px"></svg></main>`, {});
+  await tick();
+  // A post arrives at 2.5s, while the spinner was up: no card first.
+  await new Promise((r) => setTimeout(r, 2500));
+  assert.equal(w.document.getElementById("__ih-empty"), null);
+  const art = w.document.createElement("article");
+  art.innerHTML = "<span>tonybxy</span><span>Starting from 0</span>";
+  w.document.getElementById("spin").remove();
+  w.document.getElementById("feed").appendChild(art);
+  await new Promise((r) => setTimeout(r, hush.EMPTY_FLOOR_MS + 400));
+  assert.equal(w.document.getElementById("__ih-empty"), null, "the post shows, never the card");
 });
 
 test("empty space left above the first post is collapsed, real content stays", async () => {
@@ -200,7 +217,7 @@ test("Following feed with only accounts to follow: rows hidden, header kept, cau
   const $ = (id) => w.document.getElementById(id);
   for (let i = 0; i < 8; i++) assert.ok(hidden($("row" + i)), "row " + i);
   for (const id of ["top", "plus", "heart", "list", "bar", "home", "dm", "me"]) assert.ok(!hidden($(id)), id + " stays");
-  await new Promise((r) => setTimeout(r, hush.EMPTY_DELAY_MS + 200));
+  await new Promise((r) => setTimeout(r, hush.EMPTY_FLOOR_MS + 400));
   assert.ok($("__ih-empty"), "caught-up card appears once the feed stays empty");
 });
 

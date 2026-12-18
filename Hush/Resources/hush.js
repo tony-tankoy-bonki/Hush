@@ -429,6 +429,22 @@
   }
 
   var EMPTY_DELAY_MS = 1500;
+  // tony's phone (18 Dec): "You're all caught up", then his own post arrived.
+  // The feed comes in after the page has loaded, so the card also waits for:
+  // the page to finish loading, no loading spinner, EMPTY_DELAY_MS with
+  // nothing new added to the page, and at least EMPTY_FLOOR_MS since it began.
+  var EMPTY_FLOOR_MS = 3000;
+  var LOADING = "[role='progressbar'], [aria-busy='true'], svg[aria-label^='Loading' i], [data-visualcompletion='loading-state']";
+  function feedStillLoading(doc) {
+    if (doc.readyState !== "complete") return true;
+    var l;
+    try { l = doc.querySelectorAll(LOADING); } catch (e) { l = []; }
+    for (var i = 0; i < l.length; i++) {
+      if (l[i].closest(".__ih-hidden, #__ih-empty")) continue;
+      if (l[i].getClientRects && l[i].getClientRects().length) return true;
+    }
+    return false;
+  }
   function updateEmptyState(doc, s, articles) {
     var card = doc.getElementById("__ih-empty");
     var anyVisible = false;
@@ -462,8 +478,15 @@
     // Wait until the feed has stayed empty for a moment, so it never flashes
     // while posts are still loading.
     var now = Date.now();
-    if (!doc.__ihEmptySince) doc.__ihEmptySince = now;
+    // Anything added to the page (posts on their way) starts the wait again.
+    var size = doc.body ? doc.body.getElementsByTagName("*").length : 0;
+    if (!doc.__ihEmptySince || doc.__ihEmptySize !== size || feedStillLoading(doc)) {
+      doc.__ihEmptySince = now;
+      doc.__ihEmptySize = size;
+    }
     var wait = EMPTY_DELAY_MS - (now - doc.__ihEmptySince);
+    var perf = doc.defaultView && doc.defaultView.performance;
+    if (perf && typeof perf.now === "function") wait = Math.max(wait, EMPTY_FLOOR_MS - perf.now());
     if (wait > 0) {
       var view = doc.defaultView;
       if (view && !doc.__ihEmptyTimer) {
@@ -2435,7 +2458,7 @@
     return n;
   }
 
-  var api = { validateRules: validateRules, setRules: setRules, RULE_LIMITS: RULE_LIMITS, PROTECTED_PATHS: PROTECTED_PATHS, pageState: pageState, pauseMedia: pauseMedia, runAction: runAction, EMPTY_DELAY_MS: EMPTY_DELAY_MS, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
+  var api = { validateRules: validateRules, setRules: setRules, RULE_LIMITS: RULE_LIMITS, PROTECTED_PATHS: PROTECTED_PATHS, pageState: pageState, pauseMedia: pauseMedia, runAction: runAction, EMPTY_DELAY_MS: EMPTY_DELAY_MS, EMPTY_FLOOR_MS: EMPTY_FLOOR_MS, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else if (root && root.document) install(root);
 })(typeof window !== "undefined" ? window : this);

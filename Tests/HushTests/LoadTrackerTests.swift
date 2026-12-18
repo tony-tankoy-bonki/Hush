@@ -175,6 +175,25 @@ final class LoadTrackerTests: XCTestCase {
         XCTAssertFalse(t.showing)
     }
 
+    // tony's phone (18 Dec): pulling to refresh flashed Instagram's splash
+    // and "You're all caught up". A refresh is held like a cold launch.
+    func testRefreshIsHeldUntilThePostsAreBack() {
+        var t = warmTracker()
+        t.refreshing()
+        XCTAssertFalse(t.start(), "the moon at once")
+        XCTAssertTrue(t.showing)
+        XCTAssertTrue(t.held)
+        _ = t.commit()
+        t.finish()
+        t.pageReady()
+        XCTAssertTrue(t.showing, "splash and grey boxes stay covered")
+        t.minimumShowElapsed()
+        XCTAssertTrue(t.showing, "still no posts")
+        t.contentReady()
+        XCTAssertFalse(t.showing)
+        XCTAssertFalse(t.cold)
+    }
+
     func testInPageReportsWithoutALoadChangeNothing() {
         var t = warmTracker()
         t.pageReady()

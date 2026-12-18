@@ -103,7 +103,7 @@ test("story editor with the ellipsis character and no Uploading step at all", as
 test("the app's Story from the feed, editor over the feed (route unknown): \"Posted\" says story", async () => {
   const { ctx, page: p, errors } = await load(FEED, "/");
   assert.equal(await p.evaluate(() => window.__instahushAction("createStory")), "clicked");
-  await p.waitForTimeout(1700);
+  await p.waitForTimeout(3600);
   await add(p, STORY_OVER_FEED);
   await settle(p);
   await add(p, TOPBAR("Uploading..."));
@@ -119,7 +119,7 @@ test("the app's Story from the feed, editor over the feed (route unknown): \"Pos
 test('the app\'s Post from the feed, then a dialog "Your post has been shared.": {posted: "post"}', async () => {
   const { ctx, page: p, errors } = await load(FEED, "/");
   await p.evaluate(() => window.__instahushAction("createPost"));
-  await p.waitForTimeout(1700);
+  await p.waitForTimeout(3600);
   await p.evaluate(() => history.pushState(null, "", "/create/details/"));
   await settle(p);
   await add(p, SHARED_DIALOG());
@@ -134,7 +134,7 @@ for (const text of ["Post shared", "Your post was shared", "Your story has been 
     const story = /story/i.test(text);
     const { ctx, page: p } = await load(FEED, "/");
     await p.evaluate((k) => window.__instahushAction(k), story ? "createStory" : "createPost");
-    await p.waitForTimeout(1700);
+    await p.waitForTimeout(3600);
     await add(p, TOAST(text));
     await settle(p);
     assert.deepEqual(await posted(p), [{ posted: story ? "story" : "post" }]);
@@ -197,7 +197,7 @@ test('a caption that says "Posted" in the feed: nothing, with or without a creat
   await settle(p);
   assert.deepEqual(await posted(p), [], "no flow");
   await p.evaluate(() => window.__instahushAction("createPost"));
-  await p.waitForTimeout(1700);
+  await p.waitForTimeout(3600);
   // A new caption arrives (the feed grows) while the flow is on.
   await p.evaluate(() => document.querySelector("main").insertAdjacentHTML("afterbegin",
     '<article style="height:200px"><div style="padding-top:60px"><span>Posted</span></div></article>'));
@@ -221,7 +221,7 @@ test('a profile with "Posted" text (bio, header, a pinned row): nothing without 
 test('during the app\'s Post, a bare "Posted" toast on the feed (no composer, nothing uploaded) does not count', async () => {
   const { ctx, page: p } = await load(FEED, "/");
   await p.evaluate(() => window.__instahushAction("createPost"));
-  await p.waitForTimeout(1700);
+  await p.waitForTimeout(3600);
   await add(p, TOAST("Posted"));
   await settle(p);
   assert.deepEqual(await posted(p), []);
