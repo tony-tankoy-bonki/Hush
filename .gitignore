@@ -5,3 +5,4 @@ Hush.xcodeproj/
 node_modules/
 .DS_Store
 Hush/Info.plist
+Tests/layout/out/

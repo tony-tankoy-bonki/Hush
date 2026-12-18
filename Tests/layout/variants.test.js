@@ -10,7 +10,7 @@ const path = require("node:path");
 const pw = require("playwright");
 
 const SRC = fs.readFileSync(path.join(__dirname, "../../Hush/Resources/hush.js"), "utf8");
-const BASE = fs.readFileSync(path.join(__dirname, "foryou.html"), "utf8");
+const { BASE, REAL } = require("./pages");
 const ENGINE = process.env.BROWSER || "webkit";
 
 const row = (i, fb, btn) => `<div class="r"><a href="/u${i}/"><img alt=""></a><div class="who"><a href="/u${i}/"><span>u${i}</span></a><span>Name ${i}</span><span>${fb}</span></div>${btn}<div role="button" aria-label="Dismiss"><svg></svg></div></div>`;
@@ -107,21 +107,6 @@ test("a fixed header row with a spacer holding its height leaves no gap", async 
   assert.equal(await page.evaluate(() => window.__instahushAction("activity") && document.querySelector('a[href="/notifications/"]') !== null), true);
   await ctx.close();
 });
-
-// tony's real logged-in header (PC check, 17 Dec 2026, sanitised): title left,
-// + (<a href="#">, opens the photo picker) and heart right, in a fixed <header>
-// inside nav > div wrappers that hold its 45px in the page.
-const REAL = BASE
-  .replace(/<div class="hdr" id="hdr">[\s\S]*?<\/a><\/div>/,
-    '</div></main><span id="x"></span>')
-  .replace('<div id="root"><section><main role="main"><div>',
-    '<div id="root"><section><nav id="nav" style="position:relative;height:45px"><div style="position:relative;height:45px">' +
-    '<header id="real" style="position:fixed;top:0;left:0;right:0;height:44px;display:flex;z-index:1"><div style="display:flex;flex:1;align-items:center;justify-content:space-between;height:44px">' +
-    '<h1><div><div><div role="button" id="title">For you</div><div role="button" style="width:28px;height:28px"><svg></svg></div></div></div></h1>' +
-    '<div style="display:flex;height:48px"><a href="#" role="link" id="plus"><svg aria-label="Create" style="width:24px;height:24px"></svg></a>' +
-    '<div><span><div style="position:relative"><a href="/notifications/" role="link" id="heart"><svg aria-label="Notifications" style="width:24px;height:24px"></svg></a></div></span></div></div>' +
-    '</div></header></div></nav><main role="main"><div>')
-  .replace('</div></main><span id="x"></span>', '');
 
 test("real logged-in header: whole row and its 45px wrapper hidden, + and heart still work", async () => {
   const { ctx, page, errors } = await load(REAL, "https://www.instagram.com/");
