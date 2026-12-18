@@ -154,6 +154,7 @@ jobs:
         run: |
           # Every upload needs a higher build number than the last one.
           BUILD_NUMBER="$(date -u +%Y%m%d).${GITHUB_RUN_NUMBER}"
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
           xcodebuild archive \
             -project Hush.xcodeproj -scheme Hush -configuration Release \
             -destination "generic/platform=iOS" \
@@ -192,6 +193,11 @@ jobs:
             -authenticationKeyID "$KEY_ID" \
             -authenticationKeyIssuerID "$ISSUER_ID" | tail -40
           exit ${PIPESTATUS[0]}
+
+      - name: Fill in "What to Test"
+        # Copies docs/TESTFLIGHT_NOTES.txt into TestFlight's notes for this
+        # build. Waits for Apple to list it; never fails the run.
+        run: python3 .github/scripts/testflight_notes.py docs/TESTFLIGHT_NOTES.txt
 
       - name: Remove API key
         if: always()

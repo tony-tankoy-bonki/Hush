@@ -1,0 +1,17 @@
+Hush 1.0 beta. Thank you for testing!
+
+Hush is Instagram without Reels, Explore and suggested posts. Sign in with your own Instagram account. Nothing to set up.
+
+Please try:
+1. Sign in, then use Home, Messages and Profile from the bar at the bottom.
+2. Pull down to refresh the feed. The moon should cover the page until posts are back, with no grey boxes or flashes.
+3. If your feed is quiet, you should see "You're all caught up", but only after the feed has finished loading.
+4. Tap the magnifier in the Hush bar and search for a person by name.
+5. Open a profile or a chat, leave Hush for a few minutes, then come back. You should still be there.
+6. Ask Siri "Open Messages in Hush", or find Hush in the Shortcuts app.
+7. Add the Hush widget to your Home Screen to see your time this week.
+8. Settings: "Why I made Hush", "Become a Hush Supporter" (TestFlight purchases are free) and "Report a bug".
+
+Something wrong? Use Settings > Report a bug, or send feedback from TestFlight with a screenshot.
+
+Good to know: Hush uses Instagram's mobile website, so some things work like the website. Settings > How Hush works explains what's different.
