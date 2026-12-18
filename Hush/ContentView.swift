@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ContentView: View {
     @EnvironmentObject var store: SettingsStore
@@ -7,6 +8,9 @@ struct ContentView: View {
     @State private var showAlertsPrompt = false
     @Environment(\.scenePhase) private var phase
     @StateObject private var tabs = TabsModel()
+    /// The keyboard is up (e.g. writing a comment): the tab bar steps aside so
+    /// the page's comment box sits right on the keyboard.
+    @State private var keyboardUp = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -37,7 +41,7 @@ struct ContentView: View {
             .onChange(of: tabs.opened) { _ in tabs.syncRoots(settings: store.settings) }
             .onChange(of: tabs.state) { _ in tabs.syncRoots(settings: store.settings) }
             .onChange(of: store.settings) { _ in tabs.syncRoots(settings: store.settings) }
-            if tabs.showBar {
+            if tabs.showBar && !keyboardUp {
                 HushTabBar(tabs: tabs, settings: store.settings)
             }
         }
@@ -52,6 +56,14 @@ struct ContentView: View {
                 RulesStore.shared.refreshIfStale()
             }
             .onReceive(NotificationCenter.default.publisher(for: .hushPageLoaded)) { _ in maybeAskForAlerts() }
+            // Will (not Did) show and hide, so the bar goes before the keyboard
+            // moves and comes back as it leaves: no gap and no flicker.
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                if !keyboardUp { keyboardUp = true }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                if keyboardUp { keyboardUp = false }
+            }
             .onChange(of: phase) { p in
                 guard p == .active else { return }
                 maybeAskForAlerts()

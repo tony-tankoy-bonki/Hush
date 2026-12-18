@@ -24,13 +24,15 @@ struct SettingsView: View {
                         VStack(spacing: 2) {
                             Text("Hush")
                                 .font(.title3.weight(.semibold))
-                            Text("A calmer way to use social")
+                            Text("A calmer way to use Instagram")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 4)
+                    // No row padding below the slogan, so "What Hush does for
+                    // you" follows at the usual section spacing (tony, 18 Dec).
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 0, trailing: 0))
                     .listRowBackground(Color.clear)
                 }
 

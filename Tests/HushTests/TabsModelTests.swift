@@ -58,6 +58,29 @@ final class TabsModelTests: XCTestCase {
         XCTAssertNil(UserDefaults.standard.string(forKey: "profilePath"))
     }
 
+    func testSignedOutReportHidesTheBarsAtOnceAndStaysSignedOut() {
+        let t = TabsModel()
+        t.update(PageState(loggedIn: true, profilePath: "/someone/"))
+        settle()
+        XCTAssertTrue(t.showBar)
+        // The "Log In or Sign Up" page: signed out wins over any stale signed in.
+        t.update(PageState(loggedIn: true, profilePath: "/someone/", loggedOut: true))
+        settle()
+        XCTAssertFalse(t.state.loggedIn)
+        XCTAssertFalse(t.showBar, "no tab bar, no +, heart or settings")
+        // A page that says neither (still loading) doesn't bring the bars back.
+        t.update(PageState(loggedIn: false, profilePath: "", loggedOut: false))
+        settle()
+        XCTAssertFalse(t.showBar)
+        t.update(PageState(loggedIn: true, profilePath: "/someone/"))
+        settle()
+        XCTAssertTrue(t.showBar, "signed in again")
+    }
+
+    func testNothingShowsBeforeThePageSaysYouAreSignedIn() {
+        XCTAssertFalse(TabsModel().showBar)
+    }
+
     func testVisibleRouteDrivesSelectionWithoutLosingHistory() {
         let t = TabsModel()
         t.update(PageState(loggedIn: true, profilePath: "/someone/"))

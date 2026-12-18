@@ -3,7 +3,8 @@ import Foundation
 /// A bug report the user writes and sends themselves (bugs only, no feature requests).
 ///
 /// Besides what the user types, a report contains exactly four facts: the app
-/// version, the build number, the iOS version and the iPhone model identifier.
+/// version, the build number, the iOS version and the iPhone model (its name,
+/// e.g. "iPhone 18 Pro", worked out from the hardware identifier).
 /// Nothing else: no web content, cookies, screenshots or account details.
 struct BugReport: Equatable {
     /// Where reports are emailed. The owner must choose an address (for example a
@@ -30,8 +31,65 @@ struct BugReport: Equatable {
             return DeviceInfo(appVersion: info["CFBundleShortVersionString"] as? String ?? "?",
                               build: info["CFBundleVersion"] as? String ?? "?",
                               systemVersion: system,
-                              model: machineIdentifier())
+                              model: modelName(machineIdentifier(), isSimulator: isSimulator))
         }
+
+        static var isSimulator: Bool {
+            #if targetEnvironment(simulator)
+            return true
+            #else
+            return false
+            #endif
+        }
+
+        /// The name people know their phone by, e.g. "iPhone 18 Pro" for
+        /// "iPhone19,2". An identifier that isn't listed yet (a newer phone)
+        /// shows as "iPhone (iPhone19,9)"; the simulator as "Simulator (…)".
+        static func modelName(_ identifier: String, isSimulator: Bool = false) -> String {
+            if isSimulator { return "Simulator (\(identifier))" }
+            if let name = modelNames[identifier] { return name }
+            return identifier.hasPrefix("iPhone") ? "iPhone (\(identifier))" : identifier
+        }
+
+        /// Hardware identifiers of recent iPhones. Only identifiers confirmed by
+        /// public listings (everymac.com, theapplewiki.com) or a real device.
+        static let modelNames: [String: String] = [
+            "iPhone12,1": "iPhone 11",
+            "iPhone12,3": "iPhone 11 Pro",
+            "iPhone12,5": "iPhone 11 Pro Max",
+            "iPhone12,8": "iPhone SE (2nd generation)",
+            "iPhone13,1": "iPhone 12 mini",
+            "iPhone13,2": "iPhone 12",
+            "iPhone13,3": "iPhone 12 Pro",
+            "iPhone13,4": "iPhone 12 Pro Max",
+            "iPhone14,4": "iPhone 13 mini",
+            "iPhone14,5": "iPhone 13",
+            "iPhone14,2": "iPhone 13 Pro",
+            "iPhone14,3": "iPhone 13 Pro Max",
+            "iPhone14,6": "iPhone SE (3rd generation)",
+            "iPhone14,7": "iPhone 14",
+            "iPhone14,8": "iPhone 14 Plus",
+            "iPhone15,2": "iPhone 14 Pro",
+            "iPhone15,3": "iPhone 14 Pro Max",
+            "iPhone15,4": "iPhone 15",
+            "iPhone15,5": "iPhone 15 Plus",
+            "iPhone16,1": "iPhone 15 Pro",
+            "iPhone16,2": "iPhone 15 Pro Max",
+            "iPhone17,3": "iPhone 16",
+            "iPhone17,4": "iPhone 16 Plus",
+            "iPhone17,1": "iPhone 16 Pro",
+            "iPhone17,2": "iPhone 16 Pro Max",
+            "iPhone17,5": "iPhone 16e",
+            "iPhone18,3": "iPhone 17",
+            "iPhone18,4": "iPhone Air",
+            "iPhone18,1": "iPhone 17 Pro",
+            "iPhone18,2": "iPhone 17 Pro Max",
+            "iPhone18,5": "iPhone 17e",
+            "iPhone19,2": "iPhone 18 Pro",
+            "iPhone19,3": "iPhone 18 Pro Max",
+            "iPhone19,7": "iPhone 18 Pro Max",
+            "iPhone19,4": "iPhone Duo",
+        ]
 
         /// "Version 0.1.0 (build 1)", shown at the bottom of Settings.
         var versionLabel: String { "Version \(appVersion) (build \(build))" }

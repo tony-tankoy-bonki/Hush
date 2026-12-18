@@ -93,6 +93,8 @@ test("first paint: hidden things in the initial HTML are never painted", async (
   const { ctx, page: p, errors } = await newPage({ "/": { body: shell(HEADER + FEED + BAR) } });
   await p.goto("https://www.instagram.com/");
   await p.waitForTimeout(500);
+  // A busy CI runner can draw only one frame in 500ms: wait for a few more.
+  await p.waitForFunction(() => window.__probe && window.__probe.frames > 3, null, { timeout: 5000 }).catch(() => {});
   const probe = await p.evaluate(() => window.__probe);
   assert.ok(probe.frames > 3, "frames were checked: " + probe.frames);
   for (const sel of WATCH) assert.ok(probe.everExisted[sel], sel + " was on the page");
@@ -121,6 +123,7 @@ test("first paint: a page that streams in slowly (header before the tab bar) nev
   // Next page load in the same tab: Instagram's header arrives ~800ms before its tab bar.
   await p.goto("https://www.instagram.com/?again=1");
   await p.waitForTimeout(400);
+  await p.waitForFunction(() => window.__probe && window.__probe.frames > 3, null, { timeout: 5000 }).catch(() => {});
   const probe = await p.evaluate(() => window.__probe);
   assert.ok(probe.frames > 3, "frames were checked while the page streamed: " + probe.frames);
   assert.ok(probe.everExisted["#hdr"] && probe.everExisted["#barbox"]);

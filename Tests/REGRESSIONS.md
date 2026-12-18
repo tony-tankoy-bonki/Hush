@@ -38,6 +38,10 @@ Source: tony's phone or screen recording, unless the row says otherwise. "tony's
 | 17 Dec 18:47 ("flash") | Opening the heart briefly showed Instagram's feed header. | dc0d724 | `Tests/layout/variants.test.js` "leaving the feed (heart), Instagram's feed header never flashes while the page changes" |
 | 17 Dec (IMG_0480, "gap") | About 130pt of empty space between the Hush bar and the first post. | b4cb6b4, a8209a0 | `Tests/layout/feedgap.test.js` "feed gap closed: …" (4 shapes), "a stories tray that fills in late pushes the post back down", "with Hide Stories on, the hidden tray leaves no gap", "small scrolls near the top never snap the feed back (review, 17 Dec)", "a pinned strip that shows up later never covers the first post"; `Tests/js/hush.test.js` "empty space left above the first post is collapsed, real content stays" |
 | 17 Dec (IMG_0480, "flash") | A white flash on every tab switch. | b4cb6b4, a8209a0 | **new** `Tests/js/swift-guards.test.js` "…no white flash on tab switch, web view is see-through on the system background", "…tabs in the background are never isHidden…", "…the tab stack has the system background and switches tabs by opacity" |
+| 18 Dec (IMG_0484) | Signed-out welcome page still showed +, heart, settings and the tab bar. | this PR | `Tests/layout/phone1218.test.js` "signed-out welcome page reads as signed out…"; `Tests/HushTests/TabsModelTests.swift` |
+| 18 Dec (IMG_0485, IMG_0487) | "Use the app" banner showed on the caught-up screen and profiles. | this PR | `Tests/layout/phone1218.test.js` "\"Use the app\" banner above Instagram's bottom bar is hidden" |
+| 18 Dec (IMG_0486) | Comment box floated above an empty strip; tab bar sat on the keyboard. | this PR | `Tests/layout/phone1218.test.js` "comment box sits on the bottom…"; `Tests/js/swift-guards.test.js` keyboard check |
+| 18 Dec (IMG_0488) | Report a bug showed "iPhone19,2" instead of iPhone 18 Pro. | this PR | `Tests/HushTests/BugReportTests.swift` |
 
 Not covered by an automated test:
 - Whether WebKit really draws without a flash on a phone. The tests check the settings that prevent it. Check on the phone with `docs/TESTING.md`.

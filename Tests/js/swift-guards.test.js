@@ -58,3 +58,30 @@ test("tony's recording + request (17 Dec, 5186ca0, fceaf32): no page or tab fade
   for (const f of files) assert.doesNotMatch(code(f), /snapshotView\(/, f + " takes a snapshot to fade");
   assert.doesNotMatch(read("ContentView.swift"), /\.transition\(|\.animation\(|withAnimation/, "tab switches are instant");
 });
+
+test("tony's phone (18 Dec): signed out, the top bar shows only the moon and Hush (no +, heart or settings) and there is no tab bar", () => {
+  const bar = read("HushTopBar.swift");
+  const actions = bar.match(/if showActions \{([\s\S]*?)\n\s*\}/);
+  assert.ok(actions, "the right-hand buttons sit behind showActions");
+  for (const label of ["New post", "Activity", "Hush settings"]) {
+    assert.ok(actions[1].includes('"' + label + '"'), label + " is hidden while signed out");
+    assert.equal(bar.split('"' + label + '"').length, 2, label + " appears only once");
+  }
+  const content = read("ContentView.swift");
+  assert.match(content, /HushTopBar\(showActions: tabs\.showBar/, "the top bar's buttons follow the signed-in state");
+  assert.match(content, /if tabs\.showBar && !keyboardUp \{\s*HushTabBar/, "the tab bar shows only when signed in");
+  assert.match(read("NativeTabs.swift"), /var showBar: Bool \{ state\.loggedIn \|\| forceBar \}/);
+});
+
+test("tony's phone (18 Dec): the tab bar steps aside while the keyboard is up, so the comment box sits on the keyboard", () => {
+  const content = read("ContentView.swift");
+  assert.match(content, /keyboardWillShowNotification[\s\S]*?keyboardUp = true/);
+  assert.match(content, /keyboardWillHideNotification[\s\S]*?keyboardUp = false/);
+});
+
+test("tony (18 Dec): the loading moon breathes (scale and opacity), never spins or shrinks to a dot", () => {
+  const src = read("MoonLoader.swift");
+  assert.doesNotMatch(src, /rotation/, "no rotation");
+  assert.match(src, /static let cycle: CFTimeInterval = 2\.4/);
+  assert.match(src, /static let minScale = 0\.9\d/);
+});

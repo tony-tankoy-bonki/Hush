@@ -101,6 +101,34 @@ final class BugReportTests: XCTestCase {
         XCTAssertNotEqual(d.model, "unknown")
     }
 
+    func testModelNamesForRecentIPhones() {
+        let name = BugReport.DeviceInfo.modelName
+        // tony's own iPhone 18 Pro reports iPhone19,2 (17 Dec).
+        XCTAssertEqual(name("iPhone19,2", false), "iPhone 18 Pro")
+        XCTAssertEqual(name("iPhone19,3", false), "iPhone 18 Pro Max")
+        XCTAssertEqual(name("iPhone19,7", false), "iPhone 18 Pro Max")
+        XCTAssertEqual(name("iPhone18,4", false), "iPhone Air")
+        XCTAssertEqual(name("iPhone18,1", false), "iPhone 17 Pro")
+        XCTAssertEqual(name("iPhone17,5", false), "iPhone 16e")
+        XCTAssertEqual(name("iPhone17,3", false), "iPhone 16")
+        XCTAssertEqual(name("iPhone13,1", false), "iPhone 12 mini")
+        XCTAssertEqual(name("iPhone14,6", false), "iPhone SE (3rd generation)")
+    }
+
+    func testUnknownModelAndSimulatorShowTheIdentifier() {
+        let name = BugReport.DeviceInfo.modelName
+        XCTAssertEqual(name("iPhone19,9", false), "iPhone (iPhone19,9)")
+        XCTAssertEqual(name("iPhone19,2", true), "Simulator (iPhone19,2)")
+        XCTAssertEqual(name("unknown", false), "unknown")
+    }
+
+    func testEveryListedModelIsAnIPhoneName() {
+        for (id, model) in BugReport.DeviceInfo.modelNames {
+            XCTAssertTrue(id.hasPrefix("iPhone") && id.contains(","), id)
+            XCTAssertTrue(model.hasPrefix("iPhone "), model)
+        }
+    }
+
     func testNoSupportEmailUntilTheOwnerChoosesOne() {
         // Reports fall back to GitHub until an address is set on purpose.
         if let email = BugReport.supportEmail { XCTAssertTrue(email.contains("@")) }
