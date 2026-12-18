@@ -8,6 +8,8 @@ struct ContentView: View {
     @State private var showAlertsPrompt = false
     @Environment(\.scenePhase) private var phase
     @StateObject private var tabs = TabsModel()
+    /// The heart's Notifications page, loaded ahead of time (see ActivityPreloader).
+    @StateObject private var activity = ActivityPreloader()
     /// The keyboard is up (e.g. writing a comment): the tab bar steps aside so
     /// the page's comment box sits right on the keyboard.
     @State private var keyboardUp = false
@@ -15,10 +17,19 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             HushTopBar(showActions: tabs.showBar,
-                       onCreate: { tabs.instagramAction("create", settings: store.settings) },
+                       onCreatePost: { tabs.instagramAction("createPost", settings: store.settings) },
+                       onCreateStory: { tabs.instagramAction("createStory", settings: store.settings) },
                        onActivity: { showActivity = true },
                        onSettings: { showSettings = true })
             ZStack {
+                // Behind the tabs, see-through: the preloaded Notifications
+                // page waits here while its sheet is closed.
+                if tabs.showBar {
+                    ActivityParking(preloader: activity)
+                        .opacity(0)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
                 ForEach(tabs.opened) { tab in
                     InstagramWebView(controller: tabs.controller(tab), settings: store.settings,
                                      startURL: tabs.startURL(tab, settings: store.settings),
@@ -39,8 +50,14 @@ struct ContentView: View {
             }
             .onAppear { tabs.syncRoots(settings: store.settings) }
             .onChange(of: tabs.opened) { _ in tabs.syncRoots(settings: store.settings) }
-            .onChange(of: tabs.state) { _ in tabs.syncRoots(settings: store.settings) }
-            .onChange(of: store.settings) { _ in tabs.syncRoots(settings: store.settings) }
+            .onChange(of: tabs.state) { _ in
+                tabs.syncRoots(settings: store.settings)
+                preloadActivity()
+            }
+            .onChange(of: store.settings) { new in
+                tabs.syncRoots(settings: new)
+                activity.apply(new)
+            }
             if tabs.showBar && !keyboardUp {
                 HushTabBar(tabs: tabs, settings: store.settings)
             }
@@ -55,7 +72,10 @@ struct ContentView: View {
                 #endif
                 RulesStore.shared.refreshIfStale()
             }
-            .onReceive(NotificationCenter.default.publisher(for: .hushPageLoaded)) { _ in maybeAskForAlerts() }
+            .onReceive(NotificationCenter.default.publisher(for: .hushPageLoaded)) { _ in
+                maybeAskForAlerts()
+                preloadActivity()
+            }
             // Will (not Did) show and hide, so the bar goes before the keyboard
             // moves and comes back as it leaves: no gap and no flicker.
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
@@ -69,6 +89,7 @@ struct ContentView: View {
                 maybeAskForAlerts()
                 // Hide rules: checked at most every 12 hours.
                 RulesStore.shared.refreshIfStale()
+                activity.refreshIfStale()
             }
             .sheet(isPresented: $showAlertsPrompt) {
                 AlertsPromptView()
@@ -77,7 +98,7 @@ struct ContentView: View {
                     .presentationDetents([.large])
             }
             .sheet(isPresented: $showActivity) {
-                ActivitySheet(onOpen: { url in tabs.openInHome(url) })
+                ActivitySheet(preloader: activity, onOpen: { url in tabs.openInHome(url) })
                     .environmentObject(store)
                     .tint(Color.hush)
             }
@@ -86,6 +107,22 @@ struct ContentView: View {
                     .environmentObject(store)
                     .tint(Color.hush)
             }
+    }
+
+    /// Signed in, once Home has drawn its first page (so app start isn't
+    /// slowed): load the heart's Notifications page quietly in the background.
+    /// Signed out: drop it, so another account never sees the old one.
+    private func preloadActivity() {
+        guard tabs.showBar else {
+            if activity.isStarted { activity.stop() }
+            return
+        }
+        guard !activity.isStarted, tabs.controller(.home).hasContent else { return }
+        // A moment later, so Home's own pictures come first.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            guard tabs.showBar else { return }
+            activity.start(settings: store.settings)
+        }
     }
 
     /// Ask once, after login, with our own screen first (see AlertsPromptView).

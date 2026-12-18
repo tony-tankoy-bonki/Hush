@@ -153,4 +153,25 @@ final class LoadTrackerTests: XCTestCase {
         XCTAssertGreaterThan(calmMin, 0.55, "gentler than the full pulse")
         XCTAssertNotNil(MoonLoaderView.moonImage(pointSize: MoonLoader().size))
     }
+
+    func testQuietRefreshKeepsTheOldPageWithoutTheMoon() {
+        var t = LoadTracker()
+        _ = t.start(); t.finish()
+        t.startQuietly()
+        XCTAssertFalse(t.showing, "the old page stays on screen")
+        t.delayElapsed()
+        XCTAssertFalse(t.showing, "and the moon never comes")
+        XCTAssertFalse(t.commit())
+        t.finish()
+        XCTAssertFalse(t.showing)
+        XCTAssertTrue(t.hasContent)
+    }
+
+    func testQuietRefreshWithNothingOnScreenShowsTheMoon() {
+        var t = LoadTracker()
+        t.startQuietly()
+        XCTAssertTrue(t.showing)
+        t.finish()
+        XCTAssertFalse(t.showing)
+    }
 }

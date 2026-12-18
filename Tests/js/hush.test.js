@@ -377,3 +377,12 @@ test("typing in a text box doesn't rescan the page", async () => {
   await tick();
   assert.ok(calls > 0, "other page changes still scan");
 });
+
+test("activity bar is left alone outside the app and on other pages", async () => {
+  const body = `<div id="head"><a href="/" aria-label="Back"><svg aria-label="Back"></svg></a><h1>Notifications</h1></div><main></main>`;
+  const web = page(body, {}, "https://www.instagram.com/notifications/");
+  const other = page(body, { nativeTabs: true }, "https://www.instagram.com/someone/");
+  await tick();
+  assert.ok(!web.document.getElementById("head").classList.contains("__ih-activityhead"));
+  assert.ok(!other.document.getElementById("head").classList.contains("__ih-activityhead"));
+});

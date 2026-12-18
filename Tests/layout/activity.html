@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- Instagram's notifications page as it shows in the app's Activity sheet
+     (tony's phone, 18 Dec 2026): Instagram's own "<  Notifications" row (back
+     chevron, centred title) pinned at the top with a wrapper holding its
+     height, the "This week" list, an "Open in app" banner at the bottom and
+     Instagram's own bottom bar. Hand-built: made-up names, real wording. -->
+<html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{margin:0;font:14px -apple-system,system-ui,sans-serif;background:#000;color:#fff} svg{width:24px;height:24px}
+.n{display:flex;align-items:center;gap:10px;height:60px;padding:0 16px}.n img{width:44px;height:44px;border-radius:50%;background:#555}</style></head>
+<body><div id="root"><section>
+<div id="hdrwrap" style="position:relative;height:44px"><div style="position:relative;height:44px">
+<div id="ighead" style="position:fixed;top:0;left:0;right:0;height:44px;display:flex;align-items:center;background:#000;z-index:2">
+<div role="button" tabindex="0" id="back" style="padding:0 12px"><svg aria-label="Back"></svg></div>
+<div style="flex:1;text-align:center"><h1 style="margin:0;font-size:16px"><span dir="auto" id="ntitle">Notifications</span></h1></div>
+<div style="width:48px"></div>
+</div></div></div>
+<main role="main"><div>
+<div id="thisweek" style="font-weight:600;font-size:16px;padding:0 16px;line-height:30px">This week</div>
+<div role="list">
+<div class="n" role="listitem"><a href="/pal/"><img alt=""></a><span><a href="/pal/">pal</a> liked your photo. 2d</span></div>
+<div class="n" role="listitem"><a href="/kit/"><img alt=""></a><span><a href="/kit/">kit</a> started following you. 3d</span></div>
+<div class="n" role="listitem"><a href="/sam/"><img alt=""></a><span><a href="/sam/">sam</a> commented: nice! 4d</span></div>
+</div>
+<div style="font-weight:600;font-size:16px;padding:0 16px;line-height:30px">Earlier</div>
+<div class="n"><a href="/jo/"><img alt=""></a><span><a href="/jo/">jo</a> liked your reel. 2w</span></div>
+</div></main>
+<div id="banner" style="position:fixed;left:0;right:0;bottom:50px;height:130px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:#111">
+<svg aria-label="Instagram" style="width:32px;height:32px"></svg><span>See more in the Instagram app</span>
+<a href="https://apps.apple.com/app/instagram/id389801252" role="link"><div role="button">Open in app</div></a></div>
+<div id="barbox" style="position:fixed;bottom:0;left:0;right:0;height:50px;display:flex">
+<a href="/"><svg aria-label="Home"></svg></a><a href="/direct/inbox/"><svg aria-label="Direct"></svg></a><a href="/tester/"><img alt="" style="width:26px;height:26px"></a></div>
+</section></div></body></html>

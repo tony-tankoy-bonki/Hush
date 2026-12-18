@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Hush's own bar above Instagram: logo and name on the left; Instagram's
-/// new post (+) and activity (heart) buttons and Hush settings on the right.
+/// Hush's own bar above Instagram: logo and name on the left; new post (+),
+/// activity (heart) and Hush settings on the right. The + opens a native iOS
+/// menu (Post, Story); Hush then runs Instagram's own item for it.
 /// Instagram's own header row is hidden, so this is the only header.
 /// Signed out (the "Log In or Sign Up" page, the login form) it shows only the
 /// moon and "Hush", in the same place.
@@ -9,7 +10,8 @@ struct HushTopBar: View {
     var background: Color = Color(.systemBackground)
     /// +, heart and settings only show once you're signed in.
     var showActions: Bool = false
-    var onCreate: () -> Void = {}
+    var onCreatePost: () -> Void = {}
+    var onCreateStory: () -> Void = {}
     var onActivity: () -> Void = {}
     var onSettings: () -> Void
 
@@ -28,7 +30,7 @@ struct HushTopBar: View {
             Spacer(minLength: 0)
             HStack(spacing: 0) {
                 if showActions {
-                    barButton("plus.app", label: "New post", tint: .primary, action: onCreate)
+                    createMenu(label: "New post")
                     barButton("heart", label: "Activity", tint: .primary, action: onActivity)
                     barButton("slider.horizontal.3", label: "Hush settings", tint: Color.hush, action: onSettings)
                 }
@@ -50,17 +52,38 @@ struct HushTopBar: View {
         }
     }
 
+    /// The +: looks and lines up exactly like barButton (same glyph size,
+    /// weight, colour and 44pt tap target), but opens a native menu.
+    private func createMenu(label: String) -> some View {
+        Menu {
+            Button(action: onCreatePost) { Label("Post", systemImage: "square.grid.3x3") }
+            Button(action: onCreateStory) { Label("Story", systemImage: "plus.circle.dashed") }
+        } label: {
+            barGlyph("plus.app", tint: .primary)
+        }
+        .menuIndicator(.hidden)
+        .menuOrder(.fixed) // Post first, as written, wherever the menu opens
+        .tint(.primary) // not the app's accent colour
+        // A light tap as the menu opens, like the other buttons.
+        .simultaneousGesture(TapGesture().onEnded { Haptics.tap() })
+        .accessibilityLabel(label)
+    }
+
+    private func barGlyph(_ symbol: String, tint: Color) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 22, weight: .medium))
+            .foregroundStyle(tint)
+            .frame(width: 44, height: 44) // full-size tap target
+            .contentShape(Rectangle())
+    }
+
     private func barButton(_ symbol: String, label: String, tint: Color,
                            action: @escaping () -> Void) -> some View {
         Button {
             Haptics.tap()
             action()
         } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 22, weight: .medium))
-                .foregroundStyle(tint)
-                .frame(width: 44, height: 44) // full-size tap target
-                .contentShape(Rectangle())
+            barGlyph(symbol, tint: tint)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)

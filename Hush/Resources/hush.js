@@ -284,6 +284,13 @@
       "html.__ih-in .__ih-bottom0 { bottom: 0 !important; }\n" +
       // Instagram keeps room (margin) under the page for its bottom bar, which the app hides.
       "html.__ih-in .__ih-tabbox + *, html.__ih-in *:has(+ .__ih-tabbox) { margin-bottom: 0 !important; }\n";
+    // The Activity sheet: the app's own bar replaces Instagram's "< Notifications" row.
+    css += "html.__ih-sheet .__ih-sheethead { display: none !important; }\n" +
+      "html.__ih-sheet .__ih-sheetpad { padding-top: 0 !important; margin-top: 0 !important; }\n";
+    // The app's own Post / Story menu: Instagram's little + menu still opens
+    // (and works) but is never seen. Not display:none, so it still lays out.
+    css += "html.__ih-creating [role='menu'], html.__ih-creating [role='listbox'], html.__ih-creating [role='dialog'], .__ih-ghost" +
+      " { opacity: 0 !important; pointer-events: none !important; }\n";
     // Bottom tabs: the current one is indigo, colour fades on change.
     css +=
       ".__ih-tabbar a svg { transition: color 0.2s ease-out; }\n" +
@@ -564,6 +571,13 @@
   var PROMPT_TEXT = ["turn on notifications", "use the app", "add instagram to your home screen?"];
   // Instagram web prompts the app replaces: title -> its dismiss button.
   var PROMPT_DISMISS = { "turn on notifications": "not now", "add instagram to your home screen?": "cancel" };
+  // The "get the app" banner comes in several wordings (tony's Activity sheet,
+  // 18 Dec: "Open in app"). GUESS: Instagram's current English web labels.
+  var APP_PROMPT = /^(?:(?:use|open|get|try|download|switch to|continue in|open in|see this in|view in) (?:the )?(?:instagram )?app|(?:open|get) instagram|(?:open|continue|view) in (?:the )?instagram(?: app)?)[.!]?$/;
+  function isPromptText(t) { return PROMPT_TEXT.indexOf(t) !== -1 || APP_PROMPT.test(t); }
+  // Links that only lead to the App Store or the Instagram app.
+  // (App Store hosts matched by parts: no dotted names in our strings.)
+  var APP_LINK = "a[href*='//apps'][href*='apple'], a[href*='itunes'][href*='apple'], a[href^='itms'], a[href^='instagram:'], a[href*='/download']";
   function handlePrompts(doc, s) {
     var view = doc.defaultView;
     var vh = (view && view.innerHeight) || 0;
@@ -592,25 +606,63 @@
         dlg.__ihDismissed = true;
         notNow.click();
       } else {
-        // "Use the app": a short bar pinned to the bottom of the screen.
+        // "Use the app" / "Open in app": a short bar at the bottom of the screen.
         if (inChat(doc)) continue;
-        var cur = el;
-        for (var k = 0; k < 8 && cur && cur !== doc.body; k++) {
-          if (cur.matches("main, article, [role='main']") || cur.querySelector("main, article, [role='main'], .__ih-tabbar")) break;
-          var pos = view && view.getComputedStyle ? view.getComputedStyle(cur).position : "";
-          if (pos === "fixed" || pos === "sticky") {
-            // Once hidden it measures 0, so keep hiding what we hid.
-            if (cur.classList.contains("__ih-hidden") && cur.__ihBanner) { hide(cur); break; }
-            var r = cur.getBoundingClientRect();
-            // At the bottom, or just above the space Instagram keeps for its
-            // own (hidden) bottom bar.
-            if (r.height > 0 && r.height <= 120 && (!vh || r.bottom >= vh - 80)) { cur.__ihBanner = true; hide(cur); }
-            break;
-          }
-          cur = cur.parentElement;
-        }
+        if (el.closest("article, li, [role='dialog'], [aria-modal='true'], dialog")) continue;
+        var banner = appBannerOf(doc, el, vh, s);
+        if (banner) { banner.__ihBanner = true; hide(banner); }
       }
     }
+  }
+
+  // The banner around an app prompt's text: a pinned bar (fixed or sticky) in
+  // the lower part of the screen, or, in the app, a small block in the page
+  // that offers only the app (e.g. at the end of the short Activity sheet).
+  // Never the page: Instagram wraps it all in <section>, so no closest("section").
+  var BANNER_STOP = "main, article, [role='main'], .__ih-tabbar, textarea, input, [contenteditable='true']";
+  function appBannerOf(doc, el, vh, s) {
+    var view = doc.defaultView;
+    var cur = el;
+    for (var k = 0; k < 8 && cur && cur !== doc.body; k++) {
+      if (cur.matches("main, article, [role='main']") || cur.querySelector(BANNER_STOP)) break;
+      var pos = view && view.getComputedStyle ? view.getComputedStyle(cur).position : "";
+      if (pos === "fixed" || pos === "sticky") {
+        // Once hidden it measures 0, so keep hiding what we hid.
+        if (cur.classList.contains("__ih-hidden") && cur.__ihBanner) return cur;
+        var r = cur.getBoundingClientRect();
+        // At the bottom, just above the space Instagram keeps for its own
+        // (hidden) bottom bar, or anywhere in the lower half (a sheet's
+        // screen is shorter). A logo and two lines can be ~130pt tall.
+        if (r.height > 0 && r.height <= 160 && (!vh || r.bottom >= vh - 80 || r.top >= vh * 0.5)) return cur;
+        return null;
+      }
+      cur = cur.parentElement;
+    }
+    // In the page itself: only in the app (logged in, or the Activity sheet),
+    // never on the signed-out welcome page ("Open Instagram" sits in its middle).
+    var root = doc.documentElement;
+    if (!s.sheet && !root.classList.contains("__ih-sheet") && !root.classList.contains("__ih-in")) return null;
+    var STOP = STRUCTURE + ", section, ul, li, [role='list'], [role='listitem'], [role='row'], [role='grid'], [role='dialog'], " +
+      "a[href^='/']:not([href='/']), .__ih-tabbar, .__ih-tabbox, .__ih-igheader, .__ih-sheethead, #__ih-empty";
+    var block = el;
+    while (block.parentElement && block.parentElement !== doc.body) {
+      var p = block.parentElement;
+      if (p.matches(STOP) || p.querySelector(STOP)) break;
+      if ((p.textContent || "").trim().length > 100) break;
+      var ph = p.getBoundingClientRect().height;
+      if (ph > 160 && !(p.classList.contains("__ih-hidden") && p.__ihBanner)) break;
+      block = p;
+    }
+    if (block.classList.contains("__ih-hidden") && block.__ihBanner) return block;
+    if (block === el && !el.closest("a, button, [role='button'], [role='link']")) return null;
+    // It offers only the app: a link to the App Store or the app, or the
+    // prompt is a button of its own.
+    if (!block.querySelector(APP_LINK) && !block.matches(APP_LINK) && !el.closest("a, button, [role='button'], [role='link']")) return null;
+    var br = block.getBoundingClientRect();
+    if (!(br.height > 0) || br.height > 160) return null;
+    var y = br.top + ((view && view.scrollY) || 0);
+    if (y < 80) return null; // never a header row with an "Open app" button
+    return block;
   }
 
   // Instagram lifts things pinned to the bottom (the comment box, a chat's
@@ -643,7 +695,7 @@
   }
 
   function indexText(doc) {
-    var out = { follow: [], suggested: [], titles: [], prompts: [] };
+    var out = { follow: [], suggested: [], titles: [], prompts: [], notif: [] };
     if (!doc.body) return out;
     // A chat can hold thousands of messages and changes on every keystroke;
     // there only pop-ups need reading.
@@ -678,7 +730,8 @@
         out.suggested.push(el);
       }
       if (t === "for you" || t === "following") out.titles.push(n);
-      if (PROMPT_TEXT.indexOf(t) !== -1) out.prompts.push(el);
+      if (isPromptText(t)) out.prompts.push(el);
+      if (t === "notifications") out.notif.push(el);
     }
   }
 
@@ -741,7 +794,13 @@
     return cur === btn ? null : cur;
   }
 
+  // The app's Activity sheet (the heart): window.__instahushSheet = "activity".
+  // Never a feed there, so no caught-up screen or end card.
+  function sheetMode(doc) {
+    return !!(doc.documentElement && doc.documentElement.classList.contains("__ih-sheet"));
+  }
   function isFeedPage(doc) {
+    if (sheetMode(doc)) return false;
     var p = (doc.location && doc.location.pathname) || "/";
     return p === "/" || p === "";
   }
@@ -752,6 +811,7 @@
     scanId++;
     lateHides = false;
     curSettings = s;
+    if (s.sheet && doc.documentElement && !sheetMode(doc)) doc.documentElement.classList.add("__ih-sheet");
     scanText = indexText(doc);
 
     var articles = doc.querySelectorAll("article");
@@ -871,6 +931,7 @@
     safe(function () { collapseNavSlots(doc, s); });
     safe(function () { markActiveTab(doc); });
     safe(function () { markIgHeader(doc, s); });
+    safe(function () { markSheetHeader(doc, s); });
     safe(function () { handlePrompts(doc, s); });
     safe(function () { dropBarOffsets(doc, s); });
     safe(function () { reportState(doc); });
@@ -1202,6 +1263,92 @@
     markPinnedUnderHeader(doc, s, keep.length > 0);
   }
 
+  // In the Activity sheet the app draws its own bar ("Activity", Done), so
+  // Instagram's "<  Notifications" row under it would be a second bar (tony's
+  // phone, 18 Dec). Hide that row, the wrappers and any empty spacer holding
+  // its height, so the list ("This week") starts right under the app's bar.
+  var BACK_SEL = "[aria-label='Back'], [aria-label='Go back']";
+  var NOT_SHEET_ROW = "main, [role='main'], article, ul, li, [role='list'], [role='listitem'], [role='row'], [role='grid'], " +
+    "[role='tablist'], img, video, textarea, input, #__ih-empty";
+  function normText(el) { return (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase(); }
+  // Just the header row: a back control and the title, nothing else.
+  function sheetRowOnly(el, text) {
+    if (el.matches("body, html, section, " + NOT_SHEET_ROW) || el.querySelector(NOT_SHEET_ROW)) return false;
+    return normText(el) === text;
+  }
+  function sheetHeaderRow(doc, el) {
+    if (el.closest("article, li, [role='listitem'], [role='row'], [role='dialog'], .__ih-hidden, #__ih-empty")) return null;
+    var r = el.getBoundingClientRect();
+    if (!(r.height > 0) || r.top >= 80 || r.height > 80) return null;
+    var text = normText(el);
+    var row = null;
+    for (var cur = el, k = 0; k < 8 && cur && cur !== doc.body; k++, cur = cur.parentElement) {
+      if (!sheetRowOnly(cur, text) || cur.getBoundingClientRect().height > 80) break;
+      if (cur.matches(BACK_SEL) || cur.querySelector(BACK_SEL)) { row = cur; break; }
+    }
+    if (!row) return null;
+    // The widest ancestor that is still only this row (wrappers that hold its height).
+    var box = row;
+    for (var p = row.parentElement, j = 0; j < 8 && p && p !== doc.body; j++, p = p.parentElement) {
+      if (!sheetRowOnly(p, text) || p.getBoundingClientRect().height > 80) break;
+      box = p;
+    }
+    return box;
+  }
+  function markSheetHeader(doc, s) {
+    var old = doc.querySelectorAll(".__ih-sheethead, .__ih-sheetpad");
+    var keep = [];
+    if (sheetMode(doc)) {
+      var box = null;
+      // Hidden, it measures 0: keep the one we hid while it's still that row.
+      for (var q = 0; q < old.length && !box; q++) {
+        var o = old[q];
+        if (o.__ihSheetHead && o.isConnected && o.querySelector(BACK_SEL) && sheetRowOnly(o, "notifications")) box = o;
+      }
+      var els = box ? [] : (scanText ? scanText.notif : []);
+      for (var i = 0; i < els.length && !box; i++) box = sheetHeaderRow(doc, els[i]);
+      if (box) {
+        if (!box.__ihSheetHead) {
+          box.__ihSheetHead = true;
+          var view = doc.defaultView;
+          var hh = box.getBoundingClientRect().height;
+          var pos = view && view.getComputedStyle ? view.getComputedStyle(box).position : "";
+          var spacers = [];
+          var sibs = box.parentElement ? box.parentElement.children : [];
+          for (var j = 0; j < sibs.length; j++) {
+            var sb = sibs[j];
+            if (sb === box || /^(SCRIPT|STYLE)$/.test(sb.tagName) || sb.matches(NOT_SHEET_ROW)) continue;
+            if ((sb.textContent || "").trim() || sb.querySelector("a, img, svg, video, button, input, [role]")) continue;
+            var h = sb.getBoundingClientRect().height;
+            if (h > 0 && h <= 80) spacers.push(sb);
+          }
+          // A pinned row: Instagram may keep its room as padding (or margin)
+          // on the block after it instead.
+          var next = box.nextElementSibling;
+          if ((pos === "fixed" || pos === "absolute") && next && view && spacers.indexOf(next) === -1) {
+            var ns = view.getComputedStyle(next);
+            var room = parseFloat(ns.paddingTop) + parseFloat(ns.marginTop);
+            if (hh > 0 && Math.abs(room - hh) <= 8) box.__ihPad = next;
+          }
+          box.__ihSpacers = spacers;
+        }
+        keep.push(box);
+        var sp = box.__ihSpacers || [];
+        for (var n = 0; n < sp.length; n++) if (sp[n].isConnected) keep.push(sp[n]);
+        if (box.__ihPad && box.__ihPad.isConnected) keep.push(box.__ihPad);
+      }
+    }
+    for (var x = 0; x < old.length; x++) {
+      if (keep.indexOf(old[x]) !== -1) continue;
+      old[x].classList.remove("__ih-sheethead", "__ih-sheetpad");
+      delete old[x].__ihSheetHead;
+    }
+    for (var y = 0; y < keep.length; y++) {
+      var cls = keep[0].__ihPad === keep[y] ? "__ih-sheetpad" : "__ih-sheethead";
+      if (!keep[y].classList.contains(cls)) keep[y].classList.add(cls);
+    }
+  }
+
   // Instagram pins some blocks (the Suggested | More accounts tabs) just
   // under its own header, e.g. sticky with top: 45px. With that header gone
   // they'd stop 45px down and leave a gap under the Hush bar.
@@ -1315,17 +1462,118 @@
     }
     el.click();
   }
-  function runAction(doc, kind) {
-    var sel = kind === "create" ? CREATE_SEL : ACTIVITY_SEL;
+  function actionControls(doc, sel) {
     var found = controls(doc, sel);
     if (!found.length) {
       // Instagram's own (hidden) bottom bar may have the + instead.
       var inBar = doc.querySelectorAll(".__ih-tabbox " + sel.split(", ").join(", .__ih-tabbox "));
       for (var i = 0; i < inBar.length; i++) found.push(inBar[i].closest("a, [role='link'], [role='button'], button") || inBar[i]);
     }
+    return found;
+  }
+  function runAction(doc, kind) {
+    if (CREATE_ITEMS[kind]) return runCreate(doc, kind);
+    var sel = kind === "create" ? CREATE_SEL : ACTIVITY_SEL;
+    var found = actionControls(doc, sel);
     if (found.length) { tap(doc, found[0]); return "clicked"; }
     if (kind === "activity" && doc.location) { doc.location.assign("/notifications/"); return "opened"; }
     return "missing";
+  }
+
+  // The app's own Post / Story menu (from the Hush bar's +): tap Instagram's
+  // +, then its "Post" or "Story" item, with Instagram's own little menu kept
+  // invisible the whole time (html.__ih-creating, then .__ih-ghost on the
+  // menu). Post opens Instagram's photo picker. Returns "clicked" (or
+  // "missing" with no + on the page) at once; the rest happens as the menu
+  // appears. window.__instahushCreateState ends as "tapped", or "nomenu" if
+  // no menu came (Instagram may have gone straight to its picker).
+  var CREATE_ITEMS = { createPost: "post", createStory: "story" };
+  var CREATE_WAIT_MS = 1500;
+  var GHOST_MS = 1000;
+  var MENU_ITEM = "a, button, [role='button'], [role='menuitem'], [role='link'], [tabindex]";
+  // Instagram's menu: a "Post" and a "Story" item together in one small
+  // block (so a comment box's own "Post" button never counts).
+  function createMenu(doc, want) {
+    if (!doc.body) return null;
+    var found = { post: [], story: [] };
+    var walker = doc.createTreeWalker(doc.body, 4 /* SHOW_TEXT */);
+    var n;
+    while ((n = walker.nextNode())) {
+      var v = n.nodeValue;
+      if (!v || v.length > 16) continue;
+      var t = v.trim().toLowerCase();
+      if (t !== "post" && t !== "story") continue;
+      var el = n.parentElement;
+      if (!el || el.closest("article, .__ih-hidden, #__ih-empty") || !el.getClientRects().length) continue;
+      found[t].push(el);
+    }
+    var other = want === "post" ? "story" : "post";
+    for (var i = 0; i < found[want].length; i++) {
+      for (var j = 0; j < found[other].length; j++) {
+        var menu = found[want][i].parentElement;
+        while (menu && !menu.contains(found[other][j])) menu = menu.parentElement;
+        if (!menu || menu === doc.body || menu === doc.documentElement) continue;
+        if ((menu.textContent || "").trim().length > 80 || menu.querySelector("main, [role='main'], article")) continue;
+        // The real control around the label (Instagram's handler is on it).
+        var item = found[want][i], c = item;
+        for (; c && c !== menu; c = c.parentElement) if (c.matches(MENU_ITEM)) { item = c; break; }
+        return { item: item, menu: menu };
+      }
+    }
+    return null;
+  }
+  // The layer the menu sits in (a full-screen catcher, say), up to anything
+  // that holds the page itself.
+  function menuLayer(doc, menu) {
+    var g = menu;
+    while (g.parentElement && g.parentElement !== doc.body &&
+           !g.parentElement.querySelector("main, [role='main'], article, .__ih-tabbar, #__ih-empty")) g = g.parentElement;
+    return g;
+  }
+  function runCreate(doc, kind) {
+    var want = CREATE_ITEMS[kind];
+    var found = actionControls(doc, CREATE_SEL);
+    if (!found.length) return "missing";
+    var view = doc.defaultView;
+    var root = doc.documentElement;
+    if (doc.__ihCreating) doc.__ihCreating.stop("cancelled");
+    var job = { done: false };
+    var obs = null, timer = 0, poll = 0;
+    job.stop = function (state) {
+      if (job.done) return;
+      job.done = true;
+      if (obs) obs.disconnect();
+      if (timer) view.clearTimeout(timer);
+      if (poll) view.clearInterval(poll);
+      if (doc.__ihCreating === job) doc.__ihCreating = null;
+      root.classList.remove("__ih-creating");
+      if (view) view.__instahushCreateState = state;
+    };
+    function check() {
+      if (job.done) return;
+      var m = createMenu(doc, want);
+      if (!m) return;
+      // Still invisible after the class comes off, until Instagram closes it.
+      var layer = menuLayer(doc, m.menu);
+      layer.classList.add("__ih-ghost");
+      if (view) view.setTimeout(function () { layer.classList.remove("__ih-ghost"); }, GHOST_MS);
+      try { tap(doc, m.item); } finally { job.stop("tapped"); }
+    }
+    doc.__ihCreating = job;
+    root.classList.add("__ih-creating");
+    if (view) view.__instahushCreateState = "pending";
+    try { tap(doc, found[0]); } catch (e) { job.stop("missing"); return "missing"; }
+    check();
+    if (!job.done) {
+      if (!view) { job.stop("nomenu"); return "clicked"; }
+      // MutationObserver callbacks run before the next paint, so the menu is
+      // found (and tapped) before it could ever be drawn.
+      obs = new view.MutationObserver(check);
+      obs.observe(root, { childList: true, subtree: true, characterData: true });
+      poll = view.setInterval(check, 100);
+      timer = view.setTimeout(function () { job.stop("nomenu"); }, CREATE_WAIT_MS);
+    }
+    return "clicked";
   }
 
   function markActiveTab(doc) {
@@ -1422,7 +1670,7 @@
 
   function updateEndCard(doc, s, limitHit, articles) {
     var card = doc.getElementById("__ih-endcard");
-    if (!limitHit) {
+    if (!limitHit || sheetMode(doc)) {
       if (card) card.parentNode.removeChild(card);
       return;
     }
@@ -1438,6 +1686,12 @@
     if (last && last.parentNode && card.previousSibling !== last) {
       last.parentNode.insertBefore(card, last.nextSibling);
     }
+  }
+
+  // Set by the app's prelude for its Activity sheet: window.__instahushSheet = "activity".
+  function sheetKind(win) {
+    var k = win.__instahushSheet;
+    return typeof k === "string" && k ? k : "";
   }
 
   function onInstagram(win) {
@@ -1464,6 +1718,7 @@
     }
     var s = merge(win.__instahush);
     s.nativeTabs = !!win.__instahushNative;
+    s.sheet = sheetKind(win);
     curSettings = s;
     setRules(win.__instahushRules, doc);
     var styleEl = null;
@@ -1476,6 +1731,8 @@
       doc.documentElement.classList.toggle("__ih-viewing-story", /^\/stories\//.test(p));
       // In a chat, whatever friends send stays (see fixSharedReelLinks).
       doc.documentElement.classList.toggle("__ih-chat", /^\/direct\//.test(p));
+      // The app's Activity sheet (the heart) has its own bar and is never a feed.
+      doc.documentElement.classList.toggle("__ih-sheet", !!s.sheet);
     }
 
     function ensureStyle() {
@@ -1639,6 +1896,7 @@
     win.__instahushApply = function (next) {
       s = merge(next);
       s.nativeTabs = !!win.__instahushNative;
+      s.sheet = sheetKind(win);
       win.__instahush = s;
       if (!goHomeIfBlocked()) run();
     };
