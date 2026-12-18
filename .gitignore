@@ -1,7 +1,7 @@
 build/
 Payload/
 *.ipa
-InstaHush.xcodeproj/
+Hush.xcodeproj/
 node_modules/
 .DS_Store
-InstaHush/Info.plist
+Hush/Info.plist

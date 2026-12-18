@@ -1,4 +1,4 @@
-// Real-browser layout test: after InstaHush hides tabs, the icons left in the
+// Real-browser layout test: after Hush hides tabs, the icons left in the
 // bottom bar and the profile tab row must be centred, level and evenly spaced.
 // Runs in WebKit (Safari's engine) when installed, else Chromium.
 //   npm install --no-save playwright && npx playwright install webkit
@@ -10,7 +10,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const pw = require("playwright");
 
-const SRC = fs.readFileSync(path.join(__dirname, "../../InstaHush/Resources/hush.js"), "utf8");
+const SRC = fs.readFileSync(path.join(__dirname, "../../Hush/Resources/hush.js"), "utf8");
 const BAR = fs.readFileSync(path.join(__dirname, "bar.html"), "utf8");
 const ENGINE = process.env.BROWSER || "webkit";
 const TOL = 1.5; // px

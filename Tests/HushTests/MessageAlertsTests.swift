@@ -1,5 +1,5 @@
 import XCTest
-@testable import InstaHush
+@testable import Hush
 
 final class MessageAlertsTests: XCTestCase {
     // Shaped like Instagram web's direct_v2/inbox response (trimmed).

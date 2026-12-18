@@ -4,8 +4,8 @@ const path = require("node:path");
 const fs = require("node:fs");
 const { JSDOM } = require("jsdom");
 
-const SRC = fs.readFileSync(path.join(__dirname, "../../InstaHush/Resources/hush.js"), "utf8");
-const hush = require("../../InstaHush/Resources/hush.js");
+const SRC = fs.readFileSync(path.join(__dirname, "../../Hush/Resources/hush.js"), "utf8");
+const hush = require("../../Hush/Resources/hush.js");
 
 const windows = [];
 test.after(() => windows.forEach((w) => w.close()));

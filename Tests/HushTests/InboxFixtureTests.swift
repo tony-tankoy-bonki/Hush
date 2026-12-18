@@ -1,8 +1,8 @@
 import XCTest
-@testable import InstaHush
+@testable import Hush
 
 /// DM alerts against hand-built inbox responses (see Fixtures/inbox/README.md).
-/// Covers things sent by friends who don't use InstaHush.
+/// Covers things sent by friends who don't use Hush.
 final class InboxFixtureTests: XCTestCase {
     static let viewer = "17841400000000001"
     static let friendThread = "340282366841710300949128100000000001"

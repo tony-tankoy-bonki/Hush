@@ -8,7 +8,7 @@ const fs = require("node:fs");
 const { JSDOM } = require("jsdom");
 
 const SRC = fs
-  .readFileSync(path.join(__dirname, "../../InstaHush/Resources/hush.js"), "utf8")
+  .readFileSync(path.join(__dirname, "../../Hush/Resources/hush.js"), "utf8")
   .replace('typeof module !== "undefined" && module.exports', "false");
 
 const URLS = {

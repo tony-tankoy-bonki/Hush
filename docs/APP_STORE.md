@@ -5,7 +5,7 @@
 **Category:** Productivity (secondary: Social Networking)
 **Age rating:** 12+ (shows third-party user content)
 **Price:** Free
-**Privacy policy URL:** https://github.com/tony-tankoy-bonki/InstaHush/blob/main/PRIVACY.md
+**Privacy policy URL:** https://tony-tankoy-bonki.github.io/Hush/privacy/
 **App Privacy label:** Data Not Collected
 
 ## Promotional text (170 chars)

@@ -1,5 +1,5 @@
 import XCTest
-@testable import InstaHush
+@testable import Hush
 
 final class URLBlockerTests: XCTestCase {
     let on = HushSettings()
@@ -163,7 +163,7 @@ final class URLBlockerTableTests: XCTestCase {
     }
 }
 
-/// Reels, posts and stories that friends (who don't use InstaHush) send in DMs
+/// Reels, posts and stories that friends (who don't use Hush) send in DMs
 /// must still open with every hiding option on.
 final class SharedInDMTests: XCTestCase {
     var allOn: HushSettings {

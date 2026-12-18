@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 }
 
 @main
-struct InstaHushApp: App {
+struct HushApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var store = SettingsStore()
     @Environment(\.scenePhase) private var phase

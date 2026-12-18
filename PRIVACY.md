@@ -1,6 +1,6 @@
 # Hush: Calm Social — Privacy Policy
 
-_Last updated: 16 December 2026_
+_Last updated: 17 December 2026. Web version: https://tony-tankoy-bonki.github.io/Hush/privacy/_
 
 Hush is a calmer way to use Instagram's website. It hides Reels, Explore and suggested content, and can alert you to new direct messages.
 
@@ -32,4 +32,4 @@ Hush is not directed at children under 13. Instagram requires users to be at lea
 
 ## Contact
 
-Questions: open an issue at https://github.com/tony-tankoy-bonki/InstaHush/issues
+Questions: open an issue at https://github.com/tony-tankoy-bonki/Hush/issues

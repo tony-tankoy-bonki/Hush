@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-/// What InstaHush hides. Saved in UserDefaults and passed to hush.js as window.__instahush.
+/// What Hush hides. Saved in UserDefaults and passed to hush.js as window.__instahush.
 struct HushSettings: Codable, Equatable {
     var hideReels = true
     var allowSingleReels = true

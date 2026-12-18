@@ -9,7 +9,7 @@ import WebKit
 /// background time (usually every 15 minutes to a few hours) and when the app opens.
 final class MessageAlerts: NSObject, UNUserNotificationCenterDelegate {
     static let shared = MessageAlerts()
-    static let refreshTaskID = "com.instahush.app.refresh"
+    static let refreshTaskID = "com.tankoybonki.hush.refresh"
     private static let alertedKey = "alertedItems"
     private static let inboxURL = URL(string: "https://www.instagram.com/api/v1/direct_v2/inbox/?persistentBadging=true&folder=&limit=20")!
     /// Instagram web's public app ID, sent by the website itself. GUESS: may change.
