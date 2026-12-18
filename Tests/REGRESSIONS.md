@@ -54,3 +54,4 @@ Not covered by an automated test:
 - Whether WebKit really draws without a flash on a phone. The tests check the settings that prevent it. Check on the phone with `docs/TESTING.md`.
 - Whether Instagram's real + menu on the phone uses the words "Post" and "Story" and opens the photo picker from a scripted tap in the Activity flow. Check on the phone with `docs/TESTING.md`.
 - A second + tap cancelling an earlier retry (a438ef8, `WebController.runAction`). This depends on timing against a live page. Check by hand.
+| 18 Dec 22:17 | Search said "Search isn't answering right now" for "Messi" (TestFlight). Instagram's JSON search refused the app's request. | this PR | **new** `Tests/js/swift-guards.test.js` "tony's phone (18 Dec 22:17): search said \"isn't answering\" for Messi; people now come from Instagram's own search page first"; `Tests/js/search-page.test.js`; `Tests/HushTests/AccountSearchTests.swift` page outcome tests |

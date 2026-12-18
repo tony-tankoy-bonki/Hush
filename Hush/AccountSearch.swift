@@ -111,8 +111,9 @@ enum AccountSearchClient {
 
     static func url(for query: String, endpoint: String = endpoints[0]) -> URL? {
         var c = URLComponents(string: endpoint)!
-        c.queryItems = [URLQueryItem(name: "context", value: "user"),
-                        URLQueryItem(name: "query", value: query)]
+        c.queryItems = [URLQueryItem(name: "context", value: "blended"),
+                        URLQueryItem(name: "query", value: query),
+                        URLQueryItem(name: "include_reel", value: "false")]
         return c.url
     }
 
@@ -138,10 +139,11 @@ enum AccountSearchClient {
         let all = await cookies().filter { MessageAlerts.appliesToInstagram($0, path: url.path) }
         guard all.contains(where: { $0.name == "sessionid" }) else { throw Failure.signedOut }
         var req = URLRequest(url: url)
-        req.timeoutInterval = 15
+        req.timeoutInterval = 8
         req.setValue(InstagramWebView.userAgent, forHTTPHeaderField: "User-Agent")
         req.setValue(MessageAlerts.webAppID, forHTTPHeaderField: "X-IG-App-ID")
         req.setValue("https://www.instagram.com/explore/search/", forHTTPHeaderField: "Referer")
+        req.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
         if let csrf = all.first(where: { $0.name == "csrftoken" })?.value {
             req.setValue(csrf, forHTTPHeaderField: "X-CSRFToken")
         }
@@ -185,6 +187,26 @@ final class AccountSearchModel: ObservableObject {
     private var lastQuery: String?
     /// Wait this long after the last key before asking, so typing stays light.
     var debounce: Duration = .milliseconds(300)
+
+    /// Instagram's own search page, hidden (see WebSearchPage); nil in tests.
+    private(set) var page: WebSearchPage?
+
+    /// The real screen: Instagram's own search page first, then the website's
+    /// JSON search as a backup.
+    static func live() -> AccountSearchModel {
+        let page = WebSearchPage()
+        let model = AccountSearchModel(search: { q in
+            switch await page.search(q) {
+            case .people(let people): return people
+            case .signedOut: throw AccountSearchClient.Failure.signedOut
+            case .unavailable:
+                try Task.checkCancellation()
+                return try await AccountSearchClient.search(q)
+            }
+        })
+        model.page = page
+        return model
+    }
 
     init(store: RecentSearches = RecentSearches(),
          search: @escaping (String) async throws -> [SearchAccount] = AccountSearchClient.search) {
