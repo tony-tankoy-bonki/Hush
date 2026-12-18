@@ -1,6 +1,9 @@
 // tony's phone, 18 Dec 2026 (topbar-menu):
 // - The heart opens the app's own Activity sheet (title, Done). Instagram's
-//   "<  Notifications" row showed under it: two bars. It goes, with no gap.
+//   "<  Notifications" row showed under it: two bars. The row stays as the
+//   page's heading (the app's bar now shows the Hush logo, not a title), but
+//   its back chevron goes (it does nothing useful in a sheet) and the row is
+//   compact: "This week" sits right under it.
 // - An "Open in app" banner showed at the bottom of that sheet.
 // - The Hush bar's + now shows a native Post / Story menu: Hush taps
 //   Instagram's + and then its "Post" or "Story" item, with Instagram's own
@@ -55,25 +58,53 @@ const SHAPES = {
     .replace('<div id="ighead"', '<header id="ighead"').replace('<div style="width:48px"></div>\n</div>', '<div style="width:48px"></div>\n</header>'),
 };
 
+// The real page's markup is unknown: the back control may have no aria label
+// at all, so it is also found by where it sits (small, icon only, top left).
+Object.assign(SHAPES, {
+  "back control without any aria label": ACTIVITY.replace('<svg aria-label="Back"></svg>', "<svg></svg>"),
+  "back link to / with a bare svg": ACTIVITY
+    .replace('<div role="button" tabindex="0" id="back" style="padding:0 12px"><svg aria-label="Back"></svg></div>',
+      '<a href="/" id="back" style="padding:0 12px"><span style="display:flex"><svg viewBox="0 0 24 24"></svg></span></a>'),
+});
+
 for (const [name, html] of Object.entries(SHAPES)) {
-  test(`Activity sheet (${name}): Instagram's "< Notifications" row is gone and "This week" is at the top`, async () => {
+  test(`Activity sheet (${name}): the back chevron is hidden, the title stays, "This week" sits right under`, async () => {
     const { ctx, page: p, errors } = await load(html, NOTIF, { sheet: true });
     assert.equal(await p.evaluate(() => document.documentElement.classList.contains("__ih-sheet")), true);
-    assert.equal((await rect(p, "#ighead")).height, 0, "Instagram's header row hidden");
-    assert.equal((await rect(p, "#ntitle")).height, 0, "its title hidden");
-    assert.equal(Math.round((await rect(p, "#thisweek")).top), 0, "This week right under the app's bar, no gap");
-    // The list itself stays.
+    const hidden = (sel) => p.$eval(sel, (e) => getComputedStyle(e).visibility === "hidden");
+    assert.equal(await hidden("#back"), true, "back control hidden");
+    assert.equal(await p.$eval("#ntitle", (e) => getComputedStyle(e).visibility), "visible", "title stays");
+    assert.ok((await rect(p, "#ntitle")).height > 0, "title has room");
+    const head = await rect(p, "#ighead");
+    assert.ok(head.height > 0 && head.height <= 48, "row is compact: " + head.height);
+    const week = Math.round((await rect(p, "#thisweek")).top);
+    assert.ok(week >= 40 && week <= 56, "This week right under the row, no big gap: " + week);
     assert.equal(await p.$$eval(".n", (rs) => rs.filter((r) => r.getBoundingClientRect().height > 0).length), 4);
     // Stays hidden as Instagram changes the page.
     await p.evaluate(() => document.querySelector("[role=list]").insertAdjacentHTML("beforeend",
       '<div class="n" role="listitem"><a href="/new/"><img alt=""></a><span><a href="/new/">new</a> liked your photo. 1m</span></div>'));
     await p.waitForTimeout(200);
-    assert.equal((await rect(p, "#ighead")).height, 0, "still hidden");
-    assert.equal(Math.round((await rect(p, "#thisweek")).top), 0, "still no gap");
+    assert.equal(await hidden("#back"), true, "still hidden");
+    assert.equal(Math.round((await rect(p, "#thisweek")).top), week, "no gap appears");
     assert.deepEqual(errors, []);
     await ctx.close();
   });
 }
+
+test("Activity sheet: Instagram re-renders the row (a new back control): hidden again", async () => {
+  const { ctx, page: p } = await load(ACTIVITY, NOTIF, { sheet: true });
+  await p.evaluate(() => { const b = document.getElementById("back"); const n = b.cloneNode(true); b.replaceWith(n); });
+  await p.waitForTimeout(200);
+  assert.equal(await p.$eval("#back", (e) => getComputedStyle(e).visibility), "hidden");
+  await ctx.close();
+});
+
+test("Activity sheet: the title row keeps centring its title (the back control still takes its room)", async () => {
+  const { ctx, page: p } = await load(ACTIVITY, NOTIF, { sheet: true });
+  const c = await p.$eval("#ntitle", (e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; });
+  assert.ok(Math.abs(c - 201) < 30, "title near the centre: " + c);
+  await ctx.close();
+});
 
 test("outside the sheet (Home tab, /notifications), Instagram's row and its back button stay", async () => {
   const { ctx, page: p } = await load(ACTIVITY, NOTIF);
@@ -82,15 +113,22 @@ test("outside the sheet (Home tab, /notifications), Instagram's row and its back
   assert.equal(r.top, 0);
   assert.equal(r.height, 44);
   assert.ok((await rect(p, "#back")).height > 0, "back button visible");
+  assert.equal(await p.$eval("#back", (e) => getComputedStyle(e).visibility), "visible");
   await ctx.close();
 });
 
-test("a list row that says Notifications is never taken for the header", async () => {
+test("a list row with a Back-labelled control and text is never taken for the header's back button", async () => {
   const html = ACTIVITY.replace('<div id="thisweek"',
     '<div id="row" class="n" style="position:relative"><div role="button" aria-label="Back">x</div><span>Notifications</span></div><div id="thisweek"');
   const { ctx, page: p } = await load(html, NOTIF, { sheet: true });
-  assert.equal((await rect(p, "#ighead")).height, 0);
+  assert.equal(await p.$eval("#row [aria-label=Back]", (e) => getComputedStyle(e).visibility), "visible");
   assert.ok((await rect(p, "#row")).height > 0, "the row in the page stays");
+  await ctx.close();
+});
+
+test("a profile picture link in a row near the top left is never hidden as the back control", async () => {
+  const { ctx, page: p } = await load(ACTIVITY, NOTIF, { sheet: true });
+  assert.equal(await p.$eval(".n a", (e) => getComputedStyle(e).visibility), "visible");
   await ctx.close();
 });
 

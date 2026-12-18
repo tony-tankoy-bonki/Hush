@@ -433,28 +433,4 @@ test("app photo picker: off in a browser, and other inputs click as usual", () =
   assert.equal(sent.filter((m) => m.pick).length, 0);
 });
 
-test("Instagram's start-up logo is reported, so the moon waits for the real page", async () => {
-  const { w, sent } = nativePage(`<div id="splash-screen"><svg aria-label="Instagram"></svg></div>`);
-  await tick();
-  assert.ok(sent.some((m) => m.splash === true));
-  w.document.getElementById("splash-screen").style.display = "none";
-  await new Promise((r) => setTimeout(r, 250));
-  assert.equal(sent[sent.length - 1].splash, false);
-  assert.match(w.document.getElementById("__ih-style").textContent, /#splash-screen \{ opacity: 0/);
-});
 
-test("activity sheet: the row hides even when its Back icon has an svg title", async () => {
-  const dom = new JSDOM(`<!doctype html><html><head></head><body><section><div id="head"><div><a href="/" role="link"><svg aria-label="Back"><title>Back</title><path/></svg></a></div><h1>Notifications</h1></div><main><div>sam liked your post</div></main></section></body></html>`,
-    { url: "https://www.instagram.com/notifications/", runScripts: "outside-only", pretendToBeVisual: true });
-  dom.window.__instahush = {};
-  dom.window.__instahushNative = true;
-  dom.window.__instahushSheet = "activity";
-  dom.window.HTMLElement.prototype.getBoundingClientRect = function () {
-    const h = this.tagName === "MAIN" || this.tagName === "SECTION" || this.tagName === "BODY" ? 600 : 44;
-    return { top: 0, left: 0, width: 390, height: h, bottom: h, right: 390 };
-  };
-  dom.window.eval(SRC.replace("typeof module !== \"undefined\" && module.exports", "false"));
-  windows.push(dom.window);
-  await tick();
-  assert.ok(dom.window.document.getElementById("head").classList.contains("__ih-sheethead"));
-});

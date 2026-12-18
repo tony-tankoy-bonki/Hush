@@ -4,21 +4,107 @@ import PhotosUI
 @testable import Hush
 
 final class LoadTrackerTests: XCTestCase {
-    func testFirstLoadShowsAtOnceUntilFinished() {
+    /// A tracker past its cold launch hold: later loads are the quick kind.
+    private func warmTracker() -> LoadTracker {
+        var t = LoadTracker()
+        _ = t.start(); _ = t.commit()
+        t.minimumShowElapsed(); t.contentReady()
+        XCTAssertFalse(t.showing)
+        XCTAssertFalse(t.cold)
+        return t
+    }
+
+    func testColdFirstLoadIsHeldUntilReadyAndTheMinimumTime() {
         var t = LoadTracker()
         XCTAssertFalse(t.showing)
         XCTAssertFalse(t.start(), "no delay on a first load")
         XCTAssertTrue(t.showing)
-        XCTAssertTrue(t.commit(), "keep a fallback timer while it's showing")
-        XCTAssertTrue(t.showing, "committed is not yet drawn")
-        t.finish()
+        XCTAssertTrue(t.held)
+        XCTAssertFalse(t.commit(), "no fallback grace for a held load")
+        t.finish() // didFinish: Instagram's splash is probably still up
+        XCTAssertTrue(t.showing)
+        t.pageReady() // hush.js running is not the page being there
+        XCTAssertTrue(t.showing)
+        t.contentReady() // ready, but not for 1.1s yet
+        XCTAssertTrue(t.showing)
+        t.minimumShowElapsed()
+        XCTAssertFalse(t.showing)
+        XCTAssertTrue(t.hasContent)
+        XCTAssertFalse(t.held)
+    }
+
+    func testColdLoadReadyAfterTheMinimumEndsAtReady() {
+        var t = LoadTracker()
+        _ = t.start(); _ = t.commit()
+        t.minimumShowElapsed()
+        XCTAssertTrue(t.showing, "the minimum alone is not enough")
+        t.contentReady()
+        XCTAssertFalse(t.showing)
+    }
+
+    func testColdLoadGivesUpWaitingAfterTheMaximum() {
+        var t = LoadTracker()
+        _ = t.start(); _ = t.commit()
+        t.holdExpired()
         XCTAssertFalse(t.showing)
         XCTAssertTrue(t.hasContent)
     }
 
-    func testPageReportHidesItAfterCommit() {
+    func testColdLoadIgnoresReadyFromTheOldPage() {
         var t = LoadTracker()
         _ = t.start()
+        t.contentReady() // before the new document commits
+        t.minimumShowElapsed()
+        XCTAssertTrue(t.showing)
+        _ = t.commit()
+        t.contentReady()
+        XCTAssertFalse(t.showing)
+    }
+
+    func testRedirectDuringTheColdLoadKeepsTheMinimumClock() {
+        var t = LoadTracker()
+        _ = t.start(); _ = t.commit()
+        t.minimumShowElapsed()
+        _ = t.start() // a redirect starts another navigation
+        XCTAssertTrue(t.held)
+        _ = t.commit()
+        t.contentReady()
+        XCTAssertFalse(t.showing, "the minimum had already passed")
+    }
+
+    func testFailureEndsTheHoldAndTheNextTryIsHeldAgain() {
+        var t = LoadTracker()
+        _ = t.start(); t.fail()
+        XCTAssertFalse(t.showing)
+        XCTAssertFalse(t.held)
+        _ = t.start()
+        XCTAssertTrue(t.held, "still cold: nothing has been shown yet")
+    }
+
+    func testLaterFirstLoadsOfOtherPagesAreQuick() {
+        var t = warmTracker()
+        XCTAssertTrue(t.start(), "later loads wait a moment first")
+        XCTAssertFalse(t.held)
+        t.delayElapsed()
+        XCTAssertTrue(t.showing)
+        _ = t.commit()
+        t.finish()
+        XCTAssertFalse(t.showing, "no hold, no minimum")
+    }
+
+    func testReloadAfterTheColdLaunchShowsAtOnceButIsNotHeld() {
+        var t = warmTracker()
+        t.contentLost()
+        XCTAssertFalse(t.start())
+        XCTAssertTrue(t.showing)
+        XCTAssertFalse(t.held)
+        t.finish()
+        XCTAssertFalse(t.showing)
+    }
+
+    func testPageReportHidesAQuickLoadAfterCommit() {
+        var t = warmTracker()
+        _ = t.start(); t.delayElapsed()
         _ = t.commit()
         t.pageReady()
         XCTAssertFalse(t.showing)
@@ -33,8 +119,7 @@ final class LoadTrackerTests: XCTestCase {
     }
 
     func testQuickLoadNeverShowsTheMoon() {
-        var t = LoadTracker()
-        _ = t.start(); t.finish()
+        var t = warmTracker()
         XCTAssertTrue(t.start(), "later loads wait a moment first")
         XCTAssertFalse(t.showing)
         XCTAssertFalse(t.commit())
@@ -45,8 +130,7 @@ final class LoadTrackerTests: XCTestCase {
     }
 
     func testQuickFinishBeforeDelayNeverShows() {
-        var t = LoadTracker()
-        _ = t.start(); t.finish()
+        var t = warmTracker()
         _ = t.start()
         t.finish()
         t.delayElapsed()
@@ -54,8 +138,7 @@ final class LoadTrackerTests: XCTestCase {
     }
 
     func testSlowLoadShowsAfterTheDelay() {
-        var t = LoadTracker()
-        _ = t.start(); t.finish()
+        var t = warmTracker()
         _ = t.start()
         t.delayElapsed()
         XCTAssertTrue(t.showing)
@@ -65,8 +148,10 @@ final class LoadTrackerTests: XCTestCase {
     }
 
     func testGraceDoesNothingBeforeCommit() {
-        var t = LoadTracker()
+        var t = warmTracker()
         _ = t.start()
+        t.delayElapsed()
+        XCTAssertTrue(t.showing)
         t.graceElapsed()
         XCTAssertTrue(t.showing)
     }
@@ -82,8 +167,7 @@ final class LoadTrackerTests: XCTestCase {
     }
 
     func testCrashOrReloadShowsAtOnce() {
-        var t = LoadTracker()
-        _ = t.start(); t.finish()
+        var t = warmTracker()
         t.contentLost()
         XCTAssertFalse(t.start())
         XCTAssertTrue(t.showing)
@@ -92,9 +176,9 @@ final class LoadTrackerTests: XCTestCase {
     }
 
     func testInPageReportsWithoutALoadChangeNothing() {
-        var t = LoadTracker()
-        _ = t.start(); t.finish()
+        var t = warmTracker()
         t.pageReady()
+        t.contentReady()
         t.delayElapsed()
         t.graceElapsed()
         XCTAssertFalse(t.showing)
@@ -109,6 +193,13 @@ final class LoadTrackerTests: XCTestCase {
         XCTAssertTrue(c.isLoading)
         c.navigationCommitted(nil)
         c.navigationFinished(nil)
+        c.pageReported()
+        XCTAssertTrue(c.isLoading, "held at cold launch: didFinish and state reports are not enough")
+        c.pageIsReady() // ready, but the 1.1s minimum has not passed
+        XCTAssertTrue(c.isLoading)
+        let e = expectation(description: "minimum")
+        DispatchQueue.main.asyncAfter(deadline: .now() + LoadTracker.minimumShow + 0.15) { e.fulfill() }
+        wait(for: [e], timeout: 3)
         XCTAssertFalse(c.isLoading)
         c.contentProcessTerminated()
         c.navigationStarted(nil)
@@ -119,7 +210,12 @@ final class LoadTrackerTests: XCTestCase {
 
     func testControllerSlowLoadShowsAfterDelay() {
         let c = WebController()
+        c.holdMax = 0.05 // the cold load gives up waiting at once
         c.navigationStarted(nil); c.navigationFinished(nil)
+        let hold = expectation(description: "hold over")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { hold.fulfill() }
+        wait(for: [hold], timeout: 2)
+        XCTAssertFalse(c.isLoading)
         c.navigationStarted(nil)
         XCTAssertFalse(c.isLoading)
         let e = expectation(description: "delay")
@@ -153,11 +249,11 @@ final class LoadTrackerTests: XCTestCase {
         let calmMin = (calmParts.first?.values ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }.min() ?? 0
         XCTAssertGreaterThan(calmMin, 0.55, "gentler than the full pulse")
         XCTAssertNotNil(MoonLoaderView.moonImage(pointSize: MoonLoader().size))
+        XCTAssertNotNil(MoonLoaderView.moonImage(pointSize: MoonLoader().size, dark: true), "lighter moon for dark mode")
     }
 
     func testQuietRefreshKeepsTheOldPageWithoutTheMoon() {
-        var t = LoadTracker()
-        _ = t.start(); t.finish()
+        var t = warmTracker()
         t.startQuietly()
         XCTAssertFalse(t.showing, "the old page stays on screen")
         t.delayElapsed()
@@ -172,38 +268,11 @@ final class LoadTrackerTests: XCTestCase {
         var t = LoadTracker()
         t.startQuietly()
         XCTAssertTrue(t.showing)
-        t.finish()
+        XCTAssertTrue(t.held, "first thing on screen at cold launch")
+        t.holdExpired()
         XCTAssertFalse(t.showing)
     }
 
-    func testInstagramStartUpLogoKeepsTheMoonPastDidFinish() {
-        var t = LoadTracker()
-        _ = t.start()
-        _ = t.commit()
-        t.splashShowing()
-        XCTAssertTrue(t.finish(), "waits for the start-up logo to go")
-        XCTAssertTrue(t.showing)
-        t.pageReady()
-        XCTAssertFalse(t.showing, "the real page is there")
-        XCTAssertTrue(t.hasContent)
-    }
-
-    func testStartUpLogoWaitIsCapped() {
-        var t = LoadTracker()
-        _ = t.start()
-        _ = t.commit()
-        t.splashShowing()
-        XCTAssertTrue(t.finish())
-        t.splashGraceElapsed()
-        XCTAssertFalse(t.showing)
-    }
-
-    func testNoLogoFinishesAsBefore() {
-        var t = LoadTracker()
-        _ = t.start()
-        XCTAssertFalse(t.finish())
-        XCTAssertFalse(t.showing)
-    }
 
     func testPickerFilterFollowsAccept() {
         XCTAssertEqual(NativePhotoPicker.filter(accept: "image/jpeg,image/png"), .images)

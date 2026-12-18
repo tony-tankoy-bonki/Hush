@@ -284,15 +284,21 @@
       "html.__ih-in .__ih-bottom0 { bottom: 0 !important; }\n" +
       // Instagram keeps room (margin) under the page for its bottom bar, which the app hides.
       "html.__ih-in .__ih-tabbox + *, html.__ih-in *:has(+ .__ih-tabbox) { margin-bottom: 0 !important; }\n";
-    // Instagram's own loading logo: the app shows its moon instead.
-    if (s.nativeTabs) css += "#splash-screen { opacity: 0 !important; }\n";
-    // The Activity sheet: the app's own bar replaces Instagram's "< Notifications" row.
-    css += "html.__ih-sheet .__ih-sheethead { display: none !important; }\n" +
-      "html.__ih-sheet .__ih-sheetpad { padding-top: 0 !important; margin-top: 0 !important; }\n";
+    // Instagram's own splash (see reportReady): never shown.
+    // (visibility, not display: real content that mounts inside it is still measured.)
+    css += ".__ih-splash { visibility: hidden !important; }\n";
+    // The Activity sheet: Instagram's "< Notifications" row stays as the heading; its back chevron goes.
+    css += "html.__ih-sheet .__ih-sheetback, html.__ih-sheet svg[aria-label=\"Back\"], html.__ih-sheet svg[aria-label=\"Go back\"] { visibility: hidden !important; pointer-events: none !important; }\n";
     // The app's own Post / Story menu: Instagram's little + menu still opens
     // (and works) but is never seen. Not display:none, so it still lays out.
     css += "html.__ih-creating [role='menu'], html.__ih-creating [role='listbox'], html.__ih-creating [role='dialog'], .__ih-ghost" +
       " { opacity: 0 !important; pointer-events: none !important; }\n";
+    // While the app's Post / Story menu works (and a moment after): any photo
+    // input sits just under the + (top right), so iOS anchors its file chooser
+    // there instead of the far left. Not display:none (iOS needs a real box).
+    css += "html.__ih-picker input[type='file'] { position: fixed !important; top: 96px !important; right: 12px !important;" +
+      " left: auto !important; bottom: auto !important; width: 44px !important; height: 44px !important; opacity: 0.01 !important;" +
+      " display: block !important; z-index: 1 !important; visibility: visible !important; }\n";
     // Bottom tabs: the current one is indigo, colour fades on change.
     css +=
       ".__ih-tabbar a svg { transition: color 0.2s ease-out; }\n" +
@@ -645,7 +651,7 @@
     var root = doc.documentElement;
     if (!s.sheet && !root.classList.contains("__ih-sheet") && !root.classList.contains("__ih-in")) return null;
     var STOP = STRUCTURE + ", section, ul, li, [role='list'], [role='listitem'], [role='row'], [role='grid'], [role='dialog'], " +
-      "a[href^='/']:not([href='/']), .__ih-tabbar, .__ih-tabbox, .__ih-igheader, .__ih-sheethead, #__ih-empty";
+      "a[href^='/']:not([href='/']), .__ih-tabbar, .__ih-tabbox, .__ih-igheader, .__ih-sheetback, #__ih-empty";
     var block = el;
     while (block.parentElement && block.parentElement !== doc.body) {
       var p = block.parentElement;
@@ -945,6 +951,7 @@
     // After blocks that fill in again have come back, so it never covers them.
     safe(function () { pullFirstPostUp(doc, articles); });
     safe(function () { updateEmptyState(doc, s, articles); });
+    safe(function () { reportReady(doc); });
   }
 
   function safe(fn) {
@@ -1265,99 +1272,68 @@
     markPinnedUnderHeader(doc, s, keep.length > 0);
   }
 
-  // In the Activity sheet the app draws its own bar ("Activity", Done), so
-  // Instagram's "<  Notifications" row under it would be a second bar (tony's
-  // phone, 18 Dec). Hide that row, the wrappers and any empty spacer holding
-  // its height, so the list ("This week") starts right under the app's bar.
-  var BACK_SEL = "[aria-label='Back'], [aria-label='Go back']";
-  var NOT_SHEET_ROW = "main, [role='main'], article, ul, li, [role='list'], [role='listitem'], [role='row'], [role='grid'], " +
-    "[role='tablist'], img, video, textarea, input, #__ih-empty";
-  // The words a row shows. Text inside icons (an svg's <title>Back</title>)
-  // is not shown, so it doesn't count: "Back Notifications" is "notifications".
-  function normText(el) {
-    var t = "";
-    if (!el.querySelector || !el.querySelector("svg")) t = el.textContent || "";
-    else {
-      var w = el.ownerDocument.createTreeWalker(el, 4 /* SHOW_TEXT */), n;
-      while ((n = w.nextNode())) if (!(n.parentElement && n.parentElement.closest("svg"))) t += n.nodeValue + " ";
-    }
-    return t.replace(/\s+/g, " ").trim().toLowerCase();
-  }
-  // Just the header row: a back control and the title, nothing else.
-  function sheetRowOnly(el, text) {
-    if (el.matches("body, html, section, " + NOT_SHEET_ROW) || el.querySelector(NOT_SHEET_ROW)) return false;
-    return normText(el) === text;
-  }
-  function sheetHeaderRow(doc, el) {
-    if (el.closest("article, li, [role='listitem'], [role='row'], [role='dialog'], .__ih-hidden, #__ih-empty")) return null;
-    var r = el.getBoundingClientRect();
-    if (!(r.height > 0) || r.top >= 80 || r.height > 80) return null;
-    var text = normText(el);
-    var row = null;
-    for (var cur = el, k = 0; k < 8 && cur && cur !== doc.body; k++, cur = cur.parentElement) {
-      if (!sheetRowOnly(cur, text) || cur.getBoundingClientRect().height > 80) break;
-      if (cur.matches(BACK_SEL) || cur.querySelector(BACK_SEL)) { row = cur; break; }
-    }
-    if (!row) return null;
-    // The widest ancestor that is still only this row (wrappers that hold its height).
-    var box = row;
-    for (var p = row.parentElement, j = 0; j < 8 && p && p !== doc.body; j++, p = p.parentElement) {
-      if (!sheetRowOnly(p, text) || p.getBoundingClientRect().height > 80) break;
+  // In the Activity sheet the app's bar carries the Hush logo and Done.
+  // Instagram's own "<  Notifications" row stays as the page's heading, but
+  // its back chevron does nothing useful there (tony's phone, 18 Dec): hide
+  // just that control (visibility, so the title keeps its place). The real DOM
+  // is unknown, so besides aria labels it is found by where it sits: a small
+  // icon-only link or button (an svg, no text) in the top-left corner.
+  var SHEET_BACK_ARIA = "[aria-label='Back'], [aria-label='Go back']";
+  var SHEET_CONTROL = "a, button, [role='button'], [role='link']";
+  var NOT_SHEET_BACK = "article, li, [role='listitem'], [role='row'], [role='dialog'], .__ih-hidden, #__ih-empty, .__ih-tabbar, .__ih-tabbox";
+  function normText(el) { return (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase(); }
+  // The small clickable thing around a candidate icon, or null.
+  function sheetBackBox(doc, c) {
+    if (!c || c === doc.body || c === doc.documentElement || c.closest(NOT_SHEET_BACK)) return null;
+    var ctrl = c.closest(SHEET_CONTROL);
+    if (!ctrl && !c.matches(SHEET_BACK_ARIA)) return null;
+    ctrl = ctrl || c;
+    if (normText(ctrl) || !(ctrl.matches("svg") || ctrl.querySelector("svg, img"))) return null;
+    var r = ctrl.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0) || r.top >= 90 || r.left >= 80 || r.width > 96 || r.height > 80) return null;
+    // A wrapper that is only this icon (it may hold the hit area).
+    var box = ctrl;
+    for (var p = ctrl.parentElement, j = 0; j < 3 && p && p !== doc.body; j++, p = p.parentElement) {
+      var pr = p.getBoundingClientRect();
+      if (normText(p) || pr.width > 96 || pr.height > 80 || p.querySelectorAll("a, button, [role='button'], [role='link']").length > 1) break;
       box = p;
     }
     return box;
   }
+  function findSheetBack(doc) {
+    var i, box, c;
+    var aria = doc.querySelectorAll(SHEET_BACK_ARIA);
+    for (i = 0; i < aria.length; i++) if ((box = sheetBackBox(doc, aria[i]))) return box;
+    var best = null, bestLeft = 1e9;
+    var svgs = doc.querySelectorAll("svg");
+    for (i = 0; i < svgs.length && i < 80; i++) {
+      var r = svgs[i].getBoundingClientRect();
+      if (!(r.width > 0) || r.top >= 90 || r.left >= 80 || r.width >= 80 || r.height >= 80) continue;
+      if ((box = sheetBackBox(doc, svgs[i])) && r.left < bestLeft) { best = box; bestLeft = r.left; }
+    }
+    if (best) return best;
+    if (doc.elementFromPoint) {
+      c = doc.elementFromPoint(28, 28);
+      if (c && (box = sheetBackBox(doc, c))) return box;
+    }
+    return null;
+  }
   function markSheetHeader(doc, s) {
-    var old = doc.querySelectorAll(".__ih-sheethead, .__ih-sheetpad");
-    var keep = [];
+    var old = doc.querySelectorAll(".__ih-sheetback");
+    var keep = null;
     if (sheetMode(doc)) {
-      var box = null;
-      // Hidden, it measures 0: keep the one we hid while it's still that row.
-      for (var q = 0; q < old.length && !box; q++) {
-        var o = old[q];
-        if (o.__ihSheetHead && o.isConnected && o.querySelector(BACK_SEL) && sheetRowOnly(o, "notifications")) box = o;
-      }
-      var els = box ? [] : (scanText ? scanText.notif : []);
-      for (var i = 0; i < els.length && !box; i++) box = sheetHeaderRow(doc, els[i]);
-      if (box) {
-        if (!box.__ihSheetHead) {
-          box.__ihSheetHead = true;
-          var view = doc.defaultView;
-          var hh = box.getBoundingClientRect().height;
-          var pos = view && view.getComputedStyle ? view.getComputedStyle(box).position : "";
-          var spacers = [];
-          var sibs = box.parentElement ? box.parentElement.children : [];
-          for (var j = 0; j < sibs.length; j++) {
-            var sb = sibs[j];
-            if (sb === box || /^(SCRIPT|STYLE)$/.test(sb.tagName) || sb.matches(NOT_SHEET_ROW)) continue;
-            if ((sb.textContent || "").trim() || sb.querySelector("a, img, svg, video, button, input, [role]")) continue;
-            var h = sb.getBoundingClientRect().height;
-            if (h > 0 && h <= 80) spacers.push(sb);
-          }
-          // A pinned row: Instagram may keep its room as padding (or margin)
-          // on the block after it instead.
-          var next = box.nextElementSibling;
-          if ((pos === "fixed" || pos === "absolute") && next && view && spacers.indexOf(next) === -1) {
-            var ns = view.getComputedStyle(next);
-            var room = parseFloat(ns.paddingTop) + parseFloat(ns.marginTop);
-            if (hh > 0 && Math.abs(room - hh) <= 8) box.__ihPad = next;
-          }
-          box.__ihSpacers = spacers;
-        }
-        keep.push(box);
-        var sp = box.__ihSpacers || [];
-        for (var n = 0; n < sp.length; n++) if (sp[n].isConnected) keep.push(sp[n]);
-        if (box.__ihPad && box.__ihPad.isConnected) keep.push(box.__ihPad);
-      }
+      // Hidden it still measures the same: keep the one we hid while it's there.
+      for (var q = 0; q < old.length && !keep; q++) if (old[q].isConnected && sheetBackBox(doc, old[q])) keep = old[q];
+      keep = keep || findSheetBack(doc);
     }
     for (var x = 0; x < old.length; x++) {
-      if (keep.indexOf(old[x]) !== -1) continue;
-      old[x].classList.remove("__ih-sheethead", "__ih-sheetpad");
-      delete old[x].__ihSheetHead;
+      if (old[x] === keep) continue;
+      old[x].classList.remove("__ih-sheetback");
+      if (old[x].__ihAria) { old[x].removeAttribute("aria-hidden"); delete old[x].__ihAria; }
     }
-    for (var y = 0; y < keep.length; y++) {
-      var cls = keep[0].__ihPad === keep[y] ? "__ih-sheetpad" : "__ih-sheethead";
-      if (!keep[y].classList.contains(cls)) keep[y].classList.add(cls);
+    if (keep) {
+      if (!keep.classList.contains("__ih-sheetback")) keep.classList.add("__ih-sheetback");
+      if (keep.getAttribute("aria-hidden") !== "true") { keep.setAttribute("aria-hidden", "true"); keep.__ihAria = true; }
     }
   }
 
@@ -1501,7 +1477,8 @@
   // no menu came (Instagram may have gone straight to its picker).
   var CREATE_ITEMS = { createPost: "post", createStory: "story" };
   var CREATE_WAIT_MS = 1500;
-  var GHOST_MS = 1000;
+  var GHOST_MS = 1500;
+  var PICKER_MS = 3000;
   var MENU_ITEM = "a, button, [role='button'], [role='menuitem'], [role='link'], [tabindex]";
   // Instagram's menu: a "Post" and a "Story" item together in one small
   // block (so a comment box's own "Post" button never counts).
@@ -1525,7 +1502,10 @@
         var menu = found[want][i].parentElement;
         while (menu && !menu.contains(found[other][j])) menu = menu.parentElement;
         if (!menu || menu === doc.body || menu === doc.documentElement) continue;
-        if ((menu.textContent || "").trim().length > 80 || menu.querySelector("main, [role='main'], article")) continue;
+        if ((menu.textContent || "").trim().length > 40 || menu.querySelector("main, [role='main'], article")) continue;
+        // A small popup only (not a page-sized block that happens to hold both words).
+        var mr = menu.getBoundingClientRect();
+        if ((mr.width || mr.height) && (mr.width > 300 || mr.height > 200)) continue;
         // The real control around the label (Instagram's handler is on it).
         var item = found[want][i], c = item;
         for (; c && c !== menu; c = c.parentElement) if (c.matches(MENU_ITEM)) { item = c; break; }
@@ -1541,6 +1521,19 @@
     while (g.parentElement && g.parentElement !== doc.body &&
            !g.parentElement.querySelector("main, [role='main'], article, .__ih-tabbar, #__ih-empty")) g = g.parentElement;
     return g;
+  }
+  // html.__ih-picker: photo inputs parked under the + (see the CSS), for as
+  // long as a Post / Story run needs, plus a moment after.
+  function pickerOn(doc) {
+    if (doc.__ihPickerTimer && doc.defaultView) doc.defaultView.clearTimeout(doc.__ihPickerTimer);
+    doc.__ihPickerTimer = 0;
+    doc.documentElement.classList.add("__ih-picker");
+  }
+  function pickerOff(doc, delay) {
+    var view = doc.defaultView;
+    if (view && doc.__ihPickerTimer) view.clearTimeout(doc.__ihPickerTimer);
+    var off = function () { doc.__ihPickerTimer = 0; doc.documentElement.classList.remove("__ih-picker"); };
+    if (delay && view) doc.__ihPickerTimer = view.setTimeout(off, delay); else off();
   }
   // ---- The app's photo picker ----
   // Instagram's uploads (Post, Story, a chat's photo button) open a file
@@ -1639,6 +1632,8 @@
       if (poll) view.clearInterval(poll);
       if (doc.__ihCreating === job) doc.__ihCreating = null;
       root.classList.remove("__ih-creating");
+      // The file chooser opens right after the item tap: keep inputs anchored a while.
+      pickerOff(doc, state === "tapped" ? PICKER_MS : 0);
       if (view) view.__instahushCreateState = state;
     };
     function check() {
@@ -1648,15 +1643,62 @@
       // Still invisible after the class comes off, until Instagram closes it.
       var layer = menuLayer(doc, m.menu);
       layer.classList.add("__ih-ghost");
-      if (view) view.setTimeout(function unghost() {
-        // Not while the app's photo picker is open: Instagram's menu may still be there.
-        if (doc.__ihPicking) { view.setTimeout(unghost, 300); return; }
+      try { tapItem(m, layer); } finally { job.stop("tapped"); }
+    }
+    // Tap the item, then make sure it took: if no file input was clicked and
+    // the popup is still there, try the next clickable ancestor; once it is
+    // done, close Instagram's dropdown (it stays open behind the file chooser),
+    // and always drop the ghost class by GHOST_MS.
+    function tapItem(m, layer) {
+      var opened = false;
+      var onClick = function (e) {
+        var t = e.target;
+        if (t && t.tagName === "INPUT" && t.type === "file") opened = true;
+      };
+      doc.addEventListener("click", onClick, true);
+      // Instagram may click a detached input; that never reaches the document.
+      var proto = view && view.HTMLInputElement && view.HTMLInputElement.prototype, orig = null, wrapped = null;
+      if (proto) {
+        orig = proto.click;
+        wrapped = function () { if (this.type === "file") opened = true; return orig.apply(this, arguments); };
+        try { proto.click = wrapped; } catch (e) { orig = null; }
+      }
+      var present = function () { return layer.isConnected && m.menu.isConnected && m.menu.getClientRects().length > 0; };
+      var done = false;
+      var finish = function () {
+        if (done) return;
+        done = true;
         layer.classList.remove("__ih-ghost");
-      }, GHOST_MS);
-      try { tap(doc, m.item); } finally { job.stop("tapped"); }
+        doc.removeEventListener("click", onClick, true);
+        if (orig && proto.click === wrapped) proto.click = orig;
+      };
+      tap(doc, m.item);
+      if (!view) { finish(); return; }
+      view.setTimeout(function () {
+        if (opened || !present()) return;
+        var up = m.item.parentElement;
+        var next = up && up !== m.menu ? up.closest(MENU_ITEM) : null;
+        if (!next || !m.menu.contains(next)) next = up && up !== doc.body ? up : null;
+        if (next) { try { tap(doc, next); } catch (e) {} }
+      }, 400);
+      view.setTimeout(function () {
+        if (!present()) return;
+        // Still open (Instagram keeps it up behind the chooser): Escape, then
+        // a tap outside it, while it is still invisible.
+        try {
+          ["keydown", "keyup"].forEach(function (t) {
+            var ev = new view.KeyboardEvent(t, { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true, cancelable: true });
+            doc.dispatchEvent(ev);
+            if (doc.body) doc.body.dispatchEvent(ev);
+          });
+          if (present() && doc.body) tap(doc, doc.body);
+        } catch (e) {}
+      }, 900);
+      view.setTimeout(finish, GHOST_MS);
     }
     doc.__ihCreating = job;
     root.classList.add("__ih-creating");
+    pickerOn(doc);
     if (view) view.__instahushCreateState = "pending";
     try { tap(doc, found[0]); } catch (e) { job.stop("missing"); return "missing"; }
     check();
@@ -1715,12 +1757,7 @@
         if (/^\/[^\/?#]+\/?$/.test(h) && !NOT_PROFILE.test(firstSegment(h))) profile = h;
       }
     }
-    return { loggedIn: !loggedOut && !!bar, loggedOut: loggedOut, profile: profile, splash: splashUp(doc) };
-  }
-  // Instagram's start-up screen (its logo) is still up: the page isn't there yet.
-  function splashUp(doc) {
-    var el = doc.getElementById("splash-screen");
-    return !!el && el.style.display !== "none" && !el.hidden && el.style.visibility !== "hidden";
+    return { loggedIn: !loggedOut && !!bar, loggedOut: loggedOut, profile: profile };
   }
   // Instagram's signed-out welcome page ("Open Instagram", "Log In or Sign
   // Up") has no login link or form: its Log In and Sign Up are buttons.
@@ -1761,17 +1798,106 @@
     var on = st.loggedIn || !!(view0 && view0.__instahushPreview) ||
       (!st.loggedOut && rememberedIn === true && !!doc.__ihStickyIn);
     doc.documentElement.classList.toggle("__ih-in", on);
-    var key = st.loggedIn + "|" + st.loggedOut + "|" + st.profile + "|" + st.splash;
-    // Instagram may take its start-up screen away by a style change alone,
-    // which no scan notices: look again shortly while it's up.
-    if (st.splash && view0 && !doc.__ihSplashCheck) {
-      doc.__ihSplashCheck = view0.setTimeout(function () { doc.__ihSplashCheck = 0; reportState(doc); }, 150);
-    }
+    var key = st.loggedIn + "|" + st.loggedOut + "|" + st.profile;
     if (doc.__ihState === key) return;
     doc.__ihState = key;
     var view = doc.defaultView;
     var h = view && view.webkit && view.webkit.messageHandlers && view.webkit.messageHandlers.hush;
     if (h) try { h.postMessage(st); } catch (e) {}
+  }
+
+  // Ready: the page shows real content, not Instagram's own splash (a lone
+  // big logo with "from Meta") or its grey skeleton. Said once per document to
+  // the app ({ready: true}), which keeps its moon up until then, and as the
+  // class __ih-ready. The splash is hidden (visibility) whenever it is seen,
+  // so it never shows even if the app's moon is gone.
+  var READY_BARS = ".__ih-tabbar, .__ih-tabbox, .__ih-igheader, .__ih-sheetback, .__ih-hidden";
+  var SPLASH_BREAK = "article, main, [role='main'], a[href], input, textarea, button, [role='button'], [role='tablist'], .__ih-tabbar, #__ih-empty";
+  function splashBox(doc, el) {
+    var box = el;
+    for (var p = el.parentElement; p && p !== doc.body && p !== doc.documentElement; p = p.parentElement) {
+      if (p.querySelector(SPLASH_BREAK)) break;
+      box = p;
+    }
+    return box;
+  }
+  // The "from Meta" line of Instagram's splash, or null.
+  function fromMetaEl(doc) {
+    var els = doc.querySelectorAll("span, div, p");
+    for (var i = 0; i < els.length && i < 600; i++) {
+      var e = els[i];
+      if (e.children.length > 2) continue;
+      var t = normText(e);
+      if (t.length > 12) continue;
+      if (t === "from meta") return e;
+      if (t === "from" && e.parentElement && e.parentElement.querySelector("[aria-label='Meta'], [alt='Meta']")) return e;
+    }
+    return null;
+  }
+  // A big Instagram logo (the splash's), or null.
+  function bigLogoEl(doc) {
+    var els = doc.querySelectorAll("svg[aria-label='Instagram'], img[aria-label='Instagram'], img[alt='Instagram']");
+    for (var i = 0; i < els.length; i++) {
+      var r = els[i].getBoundingClientRect();
+      if (r.width >= 60 && r.height >= 60 && !els[i].closest(READY_BARS)) return els[i];
+    }
+    return null;
+  }
+  // Real things on the page: a post, a row with a link, a picture, a box to type in.
+  function realContent(doc) {
+    var arts = doc.querySelectorAll("article");
+    for (var a = 0; a < arts.length; a++) if (!arts[a].classList.contains("__ih-hidden")) return true;
+    if (doc.getElementById("__ih-empty")) return true;
+    // On the feed only a post (or the caught-up card) counts: the stories
+    // tray comes first, and the posts are still grey boxes then.
+    if (isFeedPage(doc)) return false;
+    var els = doc.querySelectorAll("a[href], img, video, textarea, input:not([type='hidden'])");
+    for (var i = 0; i < els.length && i < 300; i++) {
+      var e = els[i];
+      if (e.closest(READY_BARS)) continue;
+      var r = e.getBoundingClientRect();
+      if (!(r.width > 0 && r.height > 0)) continue;
+      var tag = e.tagName;
+      if (tag === "A") {
+        if (r.height >= 20 && (normText(e).length >= 2 || e.querySelector("img"))) return true;
+      } else if (tag === "IMG" || tag === "VIDEO") {
+        if (r.width >= 40 && r.height >= 40 && !/^instagram$/i.test(e.getAttribute("aria-label") || e.getAttribute("alt") || "")) return true;
+      } else return true;
+    }
+    var m = doc.querySelector("main, [role='main']");
+    return !!(m && normText(m).length >= 30);
+  }
+  // Marks (and so hides) the splash if it is showing; true then.
+  function markSplash(doc, real, signedOut) {
+    var old = doc.querySelectorAll(".__ih-splash");
+    var boxes = [];
+    // (The signed-out pages end with a "from Meta" footer: not a splash.)
+    if (!signedOut && !doc.querySelector("article") && !doc.getElementById("__ih-empty")) {
+      // Hidden, the logo measures 0: keep hiding it while nothing real is there.
+      if (!real) for (var k = 0; k < old.length; k++) if (old[k].isConnected) boxes.push(old[k]);
+      var from = fromMetaEl(doc);
+      var logo = bigLogoEl(doc);
+      // A lone big logo alone is the splash only while nothing real is there
+      // (the signed-out page has a big logo too).
+      var fb = from && splashBox(doc, from);
+      if (fb && boxes.indexOf(fb) === -1) boxes.push(fb);
+      var lb = logo && (from || !real) && splashBox(doc, logo);
+      if (lb && boxes.indexOf(lb) === -1) boxes.push(lb);
+    }
+    for (var o = 0; o < old.length; o++) if (boxes.indexOf(old[o]) === -1) old[o].classList.remove("__ih-splash");
+    for (var b = 0; b < boxes.length; b++) if (!boxes[b].classList.contains("__ih-splash")) boxes[b].classList.add("__ih-splash");
+    return boxes.length > 0;
+  }
+  function reportReady(doc) {
+    var state = pageState(doc);
+    var real = state.loggedOut || realContent(doc);
+    var splash = markSplash(doc, real, state.loggedOut);
+    if (doc.__ihReady || splash || !real) return;
+    doc.__ihReady = true;
+    doc.documentElement.classList.add("__ih-ready");
+    var view = doc.defaultView;
+    var h = view && view.webkit && view.webkit.messageHandlers && view.webkit.messageHandlers.hush;
+    if (h) try { h.postMessage({ ready: true }); } catch (e) {}
   }
 
   function updateEndCard(doc, s, limitHit, articles) {

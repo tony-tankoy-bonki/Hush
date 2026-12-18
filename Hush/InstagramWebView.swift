@@ -2,18 +2,30 @@ import SwiftUI
 import WebKit
 
 /// When a tab shows the loading moon. Pure state, driven by WebController
-/// from WKNavigationDelegate callbacks and hush.js's page reports.
+/// from WKNavigationDelegate callbacks, hush.js's page reports and timers.
 ///
-/// The moon shows only while a tab has nothing to show: at once on its first
-/// load, an explicit reload or after WebKit's page process crashed; for any
-/// other full page load only if it takes longer than `delay` (a quick one
-/// never flashes it). In-page navigation never starts a load here, so it
-/// never shows the moon.
+/// Two behaviours:
+/// - The first load of a tab after the app starts is HELD: the moon shows at
+///   once and stays until hush.js says the page has real content (`ready`:
+///   not Instagram's own splash or grey skeleton), but at least
+///   `minimumShow` from when it first showed and at most `holdMax`. Neither
+///   didFinish nor the early state reports end it.
+/// - Any later full page load is quick: the moon shows only if it takes longer
+///   than `delay` (a quick one never flashes it) and ends at didFinish, a
+///   state report or `ready`, whichever comes first. A reload after a crash,
+///   or a pull to refresh, shows it at once the same way.
+/// In-page navigation never starts a load here, so it never shows the moon.
 struct LoadTracker: Equatable {
     static let delay: TimeInterval = 0.35
-    /// After the new page is committed it draws within moments; if neither
-    /// didFinish nor hush.js has said so by then, stop covering it anyway.
+    /// After a quick load's new page is committed it draws within moments; if
+    /// neither didFinish nor hush.js has said so by then, stop covering it anyway.
     static let committedGrace: TimeInterval = 2.5
+    /// A held (cold launch) load shows the moon at least this long...
+    static let minimumShow: TimeInterval = 1.1
+    /// ...and gives up waiting for hush.js's `ready` after this long.
+    static let holdMax: TimeInterval = 6
+    /// The moon fades out over this long.
+    static let fade: TimeInterval = 0.25
 
     /// The tab has a page on screen (false before the first load, after a
     /// crash, and on an explicit reload).
@@ -24,21 +36,23 @@ struct LoadTracker: Equatable {
     /// The current load has replaced the old page.
     private(set) var committed = false
     private(set) var waitingForDelay = false
-    /// hush.js saw Instagram's start-up screen (its logo) on this page: the
-    /// moon stays until the real page replaces it, not just until didFinish.
+    /// No page of this tab has been shown since the app started.
+    private(set) var cold = true
+    /// The current load is a held one (see above).
     private(set) var held = false
-    /// How long the moon may wait for the start-up screen after didFinish.
-    static let splashGrace: TimeInterval = 3
+    private var readyIn = false
+    private var minimumElapsed = false
 
     /// didStartProvisionalNavigation. Returns true when the caller should
-    /// call `delayElapsed()` after `delay`.
+    /// call `delayElapsed()` after `delay`. When `held` turns true the caller
+    /// runs the hold timers (`minimumShowElapsed()`, `holdExpired()`).
     mutating func start() -> Bool {
-        held = false
         inFlight = true
         committed = false
         if !hasContent {
             showing = true
             waitingForDelay = false
+            beginHold()
             return false
         }
         waitingForDelay = true
@@ -52,7 +66,19 @@ struct LoadTracker: Equatable {
         inFlight = true
         committed = false
         waitingForDelay = false
-        if !hasContent { showing = true }
+        if !hasContent {
+            showing = true
+            beginHold()
+        }
+    }
+
+    private mutating func beginHold() {
+        guard cold else { return }
+        // A redirect during the same cold load keeps the clock running, but
+        // a `ready` from the page before it no longer counts.
+        if !held { minimumElapsed = false }
+        held = true
+        readyIn = false
     }
 
     mutating func delayElapsed() {
@@ -63,43 +89,57 @@ struct LoadTracker: Equatable {
     }
 
     /// didCommit. Returns true when the caller should call `graceElapsed()`
-    /// after `committedGrace`.
+    /// after `committedGrace` (never for a held load: it waits for `ready`).
     mutating func commit() -> Bool {
         guard inFlight else { return false }
         committed = true
-        return showing
+        return showing && !held
     }
 
     mutating func graceElapsed() {
-        if inFlight && committed { done() }
+        if inFlight && committed && !held { done() }
     }
 
-    /// hush.js reported the page's state: the page is there. A report from
-    /// the old page while the new one is still on its way doesn't count.
+    /// hush.js reported the page's state (logged in, profile...). On a quick
+    /// load the page is there. A held load waits for `ready` instead: the
+    /// state is reported while Instagram still shows its splash. A report
+    /// from the old page while the new one is still on its way doesn't count.
     mutating func pageReady() {
-        if inFlight && !committed { return }
+        if held || (inFlight && !committed) { return }
         done()
     }
 
-    /// hush.js reported Instagram's start-up screen: keep covering it.
-    mutating func splashShowing() {
+    /// hush.js reported `ready`: the page has real content.
+    mutating func contentReady() {
         if inFlight && !committed { return }
-        if showing { held = true }
+        if held {
+            readyIn = true
+            releaseIfReady()
+        } else {
+            done()
+        }
     }
 
-    /// didFinish. Returns true when the moon waits for the start-up screen
-    /// to go: the caller then calls `splashGraceElapsed()` after `splashGrace`.
-    @discardableResult
-    mutating func finish() -> Bool {
-        guard held, showing else { done(); return false }
-        inFlight = false
-        committed = false
-        waitingForDelay = false
-        return true
+    /// `minimumShow` after a held load first showed.
+    mutating func minimumShowElapsed() {
+        guard held else { return }
+        minimumElapsed = true
+        releaseIfReady()
     }
 
-    mutating func splashGraceElapsed() {
-        if held && !inFlight { done() }
+    /// `holdMax` after a held load first showed: stop waiting.
+    mutating func holdExpired() {
+        if held { done() }
+    }
+
+    private mutating func releaseIfReady() {
+        if held && readyIn && minimumElapsed { done() }
+    }
+
+    /// didFinish. A held load goes on waiting for `ready`.
+    mutating func finish() {
+        if held { inFlight = false; return }
+        done()
     }
 
     /// didFail / didFailProvisionalNavigation: stop covering whatever is there.
@@ -108,6 +148,8 @@ struct LoadTracker: Equatable {
         committed = false
         waitingForDelay = false
         showing = false
+        held = false
+        readyIn = false
     }
 
     /// The page is gone (web content process crashed) or is being reloaded
@@ -115,8 +157,10 @@ struct LoadTracker: Equatable {
     mutating func contentLost() { hasContent = false }
 
     private mutating func done() {
-        held = false
         hasContent = true
+        cold = false
+        held = false
+        readyIn = false
         inFlight = false
         committed = false
         waitingForDelay = false
@@ -133,8 +177,16 @@ final class WebController: ObservableObject {
     /// The loading moon covers this tab (see LoadTracker).
     @Published private(set) var isLoading = false
     private var tracker = LoadTracker() {
-        didSet { if isLoading != tracker.showing { isLoading = tracker.showing } }
+        didSet {
+            if isLoading != tracker.showing { isLoading = tracker.showing }
+            if tracker.held && !oldValue.held { startHoldTimers() }
+            else if !tracker.held && oldValue.held { holdGen += 1 }
+        }
     }
+    /// How long a held (cold launch) load waits for the page's `ready`.
+    var holdMax: TimeInterval = LoadTracker.holdMax
+    /// Invalidates the hold timers once the hold is over.
+    private var holdGen = 0
     /// The navigation the tracker follows; callbacks for older ones are ignored.
     private var currentNavigation: WKNavigation?
     private var timerGen = 0
@@ -178,7 +230,7 @@ final class WebController: ObservableObject {
 
     func navigationFinished(_ navigation: WKNavigation?) {
         guard isCurrent(navigation) else { return }
-        if tracker.finish() { after(LoadTracker.splashGrace) { $0.tracker.splashGraceElapsed() } }
+        tracker.finish()
     }
 
     /// The last page load failed for want of a connection: the tab shows
@@ -208,8 +260,22 @@ final class WebController: ObservableObject {
         tracker.fail()
     }
 
-    func pageReported(splash: Bool = false) {
-        if splash { tracker.splashShowing() } else { tracker.pageReady() }
+    func pageReported() { tracker.pageReady() }
+
+    /// hush.js says the page has real content (message key `ready`).
+    func pageIsReady() { tracker.contentReady() }
+
+    private func startHoldTimers() {
+        let gen = holdGen
+        let hold = holdMax
+        DispatchQueue.main.asyncAfter(deadline: .now() + LoadTracker.minimumShow) { [weak self] in
+            guard let self, gen == self.holdGen else { return }
+            self.tracker.minimumShowElapsed()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + hold) { [weak self] in
+            guard let self, gen == self.holdGen else { return }
+            self.tracker.holdExpired()
+        }
     }
 
     func contentProcessTerminated() { tracker.contentLost() }
@@ -442,9 +508,15 @@ struct InstagramWebView: UIViewRepresentable {
                                   profilePath: body["profile"] as? String ?? "",
                                   loggedOut: body["loggedOut"] as? Bool ?? false,
                                   background: body["background"] as? String ?? "")
-            // hush.js runs on the page's content, so the page is there
-            // (unless Instagram's start-up logo is still up).
-            self.controller?.pageReported(splash: body["splash"] as? Bool ?? false)
+            // `ready`: the page has real content, not Instagram's splash or
+            // skeleton (see reportReady in hush.js). Nothing else in it.
+            if body["ready"] as? Bool == true {
+                self.controller?.pageIsReady()
+                return
+            }
+            // A state report: hush.js is running on the page (a quick load
+            // is there; a cold launch waits for `ready`).
+            self.controller?.pageReported()
             onState?(state)
         }
 
