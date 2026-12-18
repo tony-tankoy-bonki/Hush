@@ -1,109 +1,70 @@
-# Hush manual test plan (on device)
+# Hush: 5-minute check on your iPhone
 
-Run this after you sideload a build onto a real iPhone. Note the iOS version, the device model, the build hash and the date.
-Defaults under test: hideReels, allowSingleReels, hideExplore, hideSuggested and followingFeed on. limitFeed (20) and hideStories off.
+Do this after installing a new build, before using it day to day. Tick each box
+that behaves as described. If one doesn't, use **Settings > Report a bug** and
+say which line failed.
 
-Automated tests: `node --test Tests/js/*.test.js` (needs `npm install --no-save jsdom@24`), `node --test Tests/layout/*.test.js` (real-browser alignment check, needs `playwright` + `npx playwright install webkit`) and the XCTests in `Tests/HushTests` (run by CI on macOS).
-Each line shows the step, then **the expected result**. Mark each one Pass, Fail or N/A.
+Write down: build number, iPhone model, iOS version, date.
 
-## 0. Alignment (check on every screen you visit)
-- [ ] Bottom tab bar with Reels and Explore hidden. **The icons left are level, centred and evenly spaced. No empty slot where a hidden tab was.**
-- [ ] Profile tabs with Reels hidden. **Posts and Tagged split the row evenly.**
-- [ ] Repeat both with each toggle off, in portrait and landscape, and on the logged-out start page. **Same result every time.**
-- [ ] The moon (settings) button never covers a tab icon or a post's buttons.
+What's fixed in this app (no switches): Reels, Explore and suggested accounts
+are hidden; the Stories bar shows; a reel a friend sends you plays once; Home
+opens on Following.
 
-## 1. Login and session
-- [ ] Fresh install, then log in with username and password (and 2FA if it is on). **You reach the home feed. No loop back to login.**
-- [ ] Kill the app from the app switcher and relaunch. **You are still logged in.**
-- [ ] Reboot the phone and relaunch. **You are still logged in.**
-- [ ] Leave the app unused for 24h or more, then open it. **You are still logged in. No checkpoint or login wall** (if IG shows a challenge, it is a one-off and you can complete it).
-- [ ] Log out from IG settings, kill the app and relaunch. **The login screen shows. No stale feed.**
+## First launch
+- [ ] Delete any older Hush, install, open. **A short welcome shows first, then sign-in.**
+- [ ] While a page loads. **A calm moon animation shows (no spinner, no white screen).**
+- [ ] Sign in to Instagram. **You land on Home, on Following.**
 
-## 2. Toggles (do each one alone; the change should apply without a relaunch)
-- [ ] hideReels ON: **the Reels tab or nav item is gone, the Reels tab on profiles is gone, and /reels opens home.** OFF: **all of these are back.**
-- [ ] hideExplore ON: **the Explore nav item is gone, the search page shows no Explore grid, and /explore opens home.** OFF: **all of these are back.**
-- [ ] hideSuggested ON: **no "Suggested for you", "Suggested posts" or "Suggested reels" blocks in the feed or on profiles.** OFF: **they show again.**
-- [ ] hideStories ON: **the stories tray is hidden.** OFF (default): **the tray shows.**
-- [ ] limitFeed ON with a limit of 20: scroll the feed. **Exactly 20 posts, then the "You're all caught up" card (#__ih-endcard). Nothing below it, and scrolling further loads nothing visible.** Change the limit to 5. **The card appears after 5.** limitFeed OFF: **the feed scrolls with no limit.**
-- [ ] Kill and relaunch after changing toggles. **The settings were kept.**
+## Home
+- [ ] Top bar. **Moon and bold "Hush" on the left; +, heart and settings on the right, all on one level.**
+- [ ] First post. **It starts right under the Hush bar, no empty gap. The Stories bar shows above the posts.**
+- [ ] Scroll the feed. **No reels, no "Suggested for you", no Explore. A small scroll near the top stays put (no jump back).**
+- [ ] Tap **+**. **Instagram's Post / Story menu opens right under the Hush +.**
+- [ ] Tap the **heart**. **Activity opens with no Instagram header flashing first. Follow Back works. No suggested accounts.** Go back. **You're on the feed where you left it.**
 
-## 3. Reels entry points (hideReels ON)
-- [ ] Profile → Reels tab. **The tab is missing. Opening a /<user>/reels/ URL redirects home.**
-- [ ] A DM thread with a shared reel → tap it, with allowSingleReels ON (default). **That one reel plays on its own; swiping does not lead into the endless Reels feed.** With allowSingleReels OFF: **the shared reel is hidden or does nothing.** The DM thread itself still works.
-- [ ] Open a reel link (instagram.com/reel/<id>) inside the app. **allowSingleReels ON: plays alone. OFF: lands on home.**
-- [ ] A reel embedded in the feed (a video post linking to /reel/). **The link does not open the Reels viewer.**
-- [ ] Explore → search (/explore/search/). **Search still works; the Explore grid does not show.**
-- [ ] Turn hideReels OFF and repeat one path. **The reel plays.**
+## Tabs
+- [ ] Bottom bar. **Only Home, Messages and Profile, evenly spaced, the current one in indigo.**
+- [ ] Switch tabs quickly a few times. **No white flash, no fade. Each tab keeps its page.**
+- [ ] Messages: open a chat with a reel, a post and a story a friend sent. **All show. The reel plays once and returns you to the chat.**
+- [ ] Profile. **Your grid and Tagged show; no Reels tab.** Swipe from the left edge on any inner page. **It goes back.**
 
-## 3b. Things friends send you (from someone who does NOT use Hush), all hiding on
-- [ ] Ask a friend to DM you a reel. **It shows in the chat and plays once when tapped, then you are back in the chat. Swiping up also takes you back to the chat, never into the Reels feed.**
-- [ ] A post and a carousel post. **They show and open.**
-- [ ] Someone's story, and a reply to your story. **Both show in the chat and the story opens and plays, even with Hide Stories on.**
-- [ ] Reply to the story and react to the reel from inside the app. **Your reply arrives for your friend in the normal Instagram app.**
-- [ ] A voice message, a photo and a link. **They work as normal.**
+## Settings and the rest
+- [ ] Settings. **No hide/show switches. "Report a bug" is there and opens a way to send a report.**
+- [ ] Turn on message alerts, then have a friend message you with Hush closed. **An alert arrives.**
+- [ ] Change the app icon in Settings. **The Home Screen icon changes.**
+- [ ] Switch iPhone between Dark and Light mode. **Hush follows; nothing is white in Dark mode, all text readable in both.**
+- [ ] Sign out of Instagram (from its settings page). **A calm "You're signed out" notice shows with a way to sign back in.**
 
-## 4. Explore entry points (hideExplore ON)
-- [ ] Tap Search. **The search box works and finds accounts. No Explore grid under it.**
-- [ ] Hashtag link (/explore/tags/x/) and location link. **Redirects home** (this is the expected trade-off).
-- [ ] Turn hideExplore OFF. **The Explore grid and hashtag pages work.**
+<details>
+<summary>Deep checks (when something seems off, or before a release)</summary>
 
-## 5. No flash of hidden content
-- [ ] Cold launch 5 times while watching the nav bar and feed (use slow-motion screen recording if needed). **Reels, Explore and Suggested never show, even for a single frame.**
-- [ ] Pull to refresh, change tabs and go back. **Still no flash.**
-- [ ] Try on a slow network (Settings → Developer → Network Link Conditioner "3G"). **No flash.**
+- Kill and reopen, reboot, and leave it for a day: **still signed in, no login loop.**
+- Open a /reels/, /explore/ or a profile's /reels/ link (e.g. pasted in a chat): **you land on Home, not the Reels feed or Explore.** A hashtag page counts as Explore.
+- Search: **the box finds accounts; no Explore grid under it.**
+- A story a friend sends, or a reply to your story, in Messages: **shows and plays.** Reply and react from Hush: **arrives in your friend's Instagram.**
+- Instagram's own "Turn on notifications", "Use the app" and "Add to Home Screen" prompts: **never show.**
+- "Save your login info?" after signing in: **its buttons can be tapped.**
+- Empty Following feed or the "Suggested for you | More accounts" page: **only the "You're all caught up" card, with Messages and Refresh. Messages opens the Messages tab.**
+- + then "Add video" or "Story": **can be tapped, nothing on top of it.**
+- The feed bottom: **no extra empty space under the last post.**
+- Cold launch 5 times on a slow network (Settings > Developer > Network Link Conditioner, 3G): **no flash of Reels, suggestions or Instagram's own bars.**
+- Airplane mode, then open: **no crash, no endless white page.** Back online and pull to refresh: **it recovers.**
+- iPhone SE and a Pro Max size, portrait: **icons level and centred, nothing cut off.**
+- Largest text size: **Settings, the welcome and the signed-out notice still fit.**
+- Leave it in the background 10 minutes: **same page when you return, no flash.**
+- Scroll for 2 minutes: **no jank, the phone doesn't heat up.**
+- Posting from the photo library, likes, comments, follows: **all work as in Instagram.**
+- Links in bios open outside the app or in a sheet.
 
-## 6. Core features still work
-- [ ] DMs: open the inbox, send text, send a photo, react, and open a shared post (/p/). **All of these work.**
-- [ ] Posting: create a post from the photo library with a caption. **It publishes.** If posting a Story is supported, it works.
-- [ ] Like, comment, save, follow and unfollow. **All of these work.**
-- [ ] Open your own and other people's profiles, the posts grid and the tagged tab. **All of these work.**
-- [ ] External links in bios open outside the app or in a sheet. **They are not blocked.**
+</details>
 
-## 7. Rotation, appearance and system
-- [ ] Rotate on the feed, DMs and settings (if the app allows rotation). **The layout reflows and hidden items stay hidden.**
-- [ ] Switch Dark and Light mode while the app is open. **IG follows the system theme and the settings UI is readable in both.**
-- [ ] Dynamic Type at its largest. **The settings screen is still usable.**
-- [ ] Background for 10 or more minutes, then return. **Same page, still logged in, no flash.**
+## Automated tests
 
-## 8. Offline
-- [ ] Turn on Airplane mode, then cold launch. **A friendly offline state or the IG offline page. No crash and no blank white page that never ends.**
-- [ ] Go offline in the middle of a session and tap around. **No crash. Toggles still change and are saved.**
-- [ ] Come back online and pull to refresh (or use a retry button). **The page recovers and you are still logged in.**
+These run on every push (`.github/workflows/build-ipa.yml`); the IPA is only
+published when they pass.
 
-## 9. Regression and sanity
-- [ ] Memory and CPU: scroll the feed for 2 minutes. **No obvious jank or heat** (the MutationObserver stays cheap).
-- [ ] Check the console with Safari Web Inspector on the Mac (if the app is inspectable). **No Hush JS errors. Exactly one style#__ih-style.**
+- `node --test Tests/js/*.test.js` (needs `npm install --no-save jsdom@24`): hush.js logic in jsdom, plus `swift-guards.test.js`, which reads the Swift source.
+- `node --test Tests/layout/*.test.js` (needs `playwright`): real-browser layout checks on hand-built pages (`Tests/fixtures/`, `Tests/layout/`).
+- XCTests in `Tests/HushTests`, run by CI on macOS.
 
----
-
-# XCUITest outline (needs a Mac with Xcode; does not run on Linux)
-
-Target `HushUITests`. Launch with `app.launchArguments += ["-uitest"]` plus env `IH_SETTINGS_JSON` to set settings. The app should read that and maybe use a test account from `IH_TEST_USER` / `IH_TEST_PASS` in the scheme env (never commit these).
-
-```swift
-final class HushUITests: XCTestCase {
-    let app = XCUIApplication()
-    var web: XCUIElement { app.webViews.firstMatch }
-
-    override func setUp() { continueAfterFailure = false }
-
-    func launch(_ settingsJSON: String = "{}") {
-        app.launchEnvironment["IH_SETTINGS_JSON"] = settingsJSON
-        app.launch()
-        XCTAssertTrue(web.waitForExistence(timeout: 20))
-    }
-
-    func testLoginPersistsAcrossRelaunch()      // log in, terminate(), launch(), assert the feed is there (no "Log in" button)
-    func testReelsNavHidden()                   // assert web.links["Reels"] does not exist
-    func testExploreNavHidden()                 // assert web.links["Explore"] does not exist
-    func testDeepLinkReelRedirectsHome()        // app.open(URL("https://www.instagram.com/reel/abc/")) (iOS 16.4+), or a debug URL field; assert the home feed
-    func testSuggestedHidden()                  // scroll the feed; assert web.staticTexts["Suggested for you"] is not hittable
-    func testFeedEndCardAfterLimit()            // launch(#"{"feedLimit":3}"#); swipe up until web.staticTexts containing "all caught up" exists
-    func testToggleReelsOffShowsReels()         // open settings sheet, flip the switch, assert web.links["Reels"] exists
-    func testSettingsPersist()                  // flip a switch, terminate, launch, assert the switch value
-    func testDirectInboxLoads()                 // tap Messages, assert the thread list exists
-    func testRotationKeepsHidden()              // XCUIDevice.shared.orientation = .landscapeLeft; assert Reels is still absent
-    func testOfflineShowsFallback()             // needs a network stub or a manual step; assert the offline view label
-}
-```
-Notes: IG's DOM is obfuscated, so query by accessible text or labels only. These tests run against live instagram.com and will be flaky. Run them nightly, not as a merge gate. Logic you can test without a device lives in the `HushCore` SwiftPM tests.
+Every bug you report gets a test before its fix ships: see `Tests/REGRESSIONS.md`.
