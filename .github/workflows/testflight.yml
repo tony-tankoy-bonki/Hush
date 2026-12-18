@@ -2,7 +2,8 @@ name: Upload to TestFlight
 
 # Signs Hush with tony's Apple Developer account and uploads it to App Store
 # Connect, where it appears in TestFlight (and can later be submitted for review).
-# Run it by hand: Actions > Upload to TestFlight > Run workflow.
+# Runs on every push to main (each merge goes to TestFlight), or by hand:
+# Actions > Upload to TestFlight > Run workflow.
 #
 # Needs these repository secrets (Settings > Secrets and variables > Actions):
 #   APPLE_TEAM_ID      10-character Team ID (developer.apple.com > Membership)
@@ -13,6 +14,8 @@ name: Upload to TestFlight
 # and profiles for the app and its widget by itself (no Mac needed).
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
