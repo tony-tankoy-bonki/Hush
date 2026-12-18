@@ -131,6 +131,18 @@ final class UsageTracker: ObservableObject {
 
     var weekSeconds: TimeInterval { lastSevenDays().reduce(0) { $0 + $1.seconds } }
 
+    /// Days in the kept history with at least a minute in Hush.
+    var daysUsed: Int { days.values.filter { $0 >= 60 }.count }
+
+    /// Time in the last `count` days, ending today (a Supporter extra shows 28).
+    func seconds(lastDays count: Int) -> TimeInterval {
+        let today = calendar.startOfDay(for: now())
+        return (0..<max(0, count)).reduce(0) { sum, back in
+            guard let date = calendar.date(byAdding: .day, value: -back, to: today) else { return sum }
+            return sum + (days[key(for: date)] ?? 0)
+        }
+    }
+
     /// "Less than a minute", "18 min", "2h 10m", "3h".
     static func format(_ seconds: TimeInterval) -> String {
         let total = Int(max(0, seconds.isFinite ? seconds : 0))

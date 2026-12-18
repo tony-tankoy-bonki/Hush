@@ -17,6 +17,7 @@ The listing text itself is in [APP_STORE.md](APP_STORE.md). This file covers wha
 - [ ] **Privacy policy URL**: https://tony-tankoy-bonki.github.io/Hush/privacy/
 - [ ] **Name, subtitle, icon, screenshots and keywords** contain no "Instagram" word or Instagram logo (rules 4.1(c) and 5.2.1). The description may say Instagram in plain text, with the not-affiliated line.
 - [ ] **Screenshots** show no real people's photos or names. Use the demo account, or blur.
+- [ ] **Hush Supporter in-app purchase** created and attached to this version (section 7). A first in-app purchase must be submitted together with an app version.
 - [ ] **Version** is not 0.x (Apple accepts it, but 1.0 reads as finished). `MARKETING_VERSION` is in `project.yml`.
 
 ## 2. Notes for the reviewer (paste into App Store Connect)
@@ -33,7 +34,8 @@ HOW TO REVIEW
 4. Messages tab: open the chat with a shared reel. It plays once, on its own, with no swiping into more reels.
 5. Tap the heart at the top right for the native Activity sheet. Tap + for the native Post/Story menu.
 6. Tap the sliders button (top right) for Settings: "This week in Hush", How Hush works, message alerts, app icons and Report a bug.
-7. On the Home Screen, touch and hold, tap Edit > Add Widget, and choose Hush for the "This week in Hush" widget.
+7. Settings > Hush Supporter: an optional one-time in-app purchase (no subscription) that adds two app icons and a four-week total. Restore Purchases is on the same page. Hush works fully without it.
+8. On the Home Screen, touch and hold, tap Edit > Add Widget, and choose Hush for the "This week in Hush" widget.
 
 WHAT HUSH ADDS ON TOP OF THE WEBSITE (native SwiftUI)
 - Native tab bar (Home, Messages, Profile), each tab kept alive, with pull to refresh and swipe back
@@ -46,6 +48,7 @@ WHAT HUSH ADDS ON TOP OF THE WEBSITE (native SwiftUI)
 - "How Hush works" page explaining what is and isn't available, with optional handoff to Safari or Instagram's app
 - Welcome screen, offline screen with automatic retry, signed-out screen, moon loading animation that respects Reduce Motion
 - Haptics, alternate app icons, Report a bug
+- Hush Supporter: optional one-time purchase with StoreKit 2, Restore Purchases and Family Sharing
 - Navigation rules that stop the Reels feed and Explore from opening
 
 THIRD-PARTY CONTENT (5.2.2)
@@ -111,3 +114,22 @@ If any analytics, crash reporter or purchase server is ever added, this label an
 2. Reply calmly with the matching answer from section 3, plus screenshots. Many 4.2 rejections are reversed on reply.
 3. Fix only what's asked. Don't add new features in the same resubmission.
 4. Appeal to the App Review Board only after a reply has failed.
+
+## 7. Hush Supporter in App Store Connect (once your developer account is approved)
+
+1. **Business**: sign the Paid Apps agreement and add bank and tax details. Nothing can be sold until this is done.
+2. **Your app > Monetization > In-App Purchases > +**
+   - Type: **Non-Consumable**
+   - Reference name: Hush Supporter
+   - Product ID: **com.tankoybonki.hush.supporter** (must match exactly; it's in `Hush/Supporter.swift` and `Config/Hush.storekit`)
+3. **Price**: Tier for £4.99 / $4.99 (Apple sets other countries).
+4. **Family Sharing: On.** This can't be turned off later.
+5. **Localization (English UK and US)**
+   - Display name: Hush Supporter
+   - Description: One payment that supports Hush and adds a few extras.
+6. **Review information**: a screenshot of the Supporter page (Settings > Hush Supporter) and the note: "Optional. Unlocks two alternate app icons and a four-week usage total. Hush is fully usable without it."
+7. On the app version page, under **In-App Purchases and Subscriptions**, add Hush Supporter so it is reviewed with the build.
+
+Rules this follows: 3.1.1 (digital extras sold through Apple's in-app purchase, with Restore Purchases), and no links to pay or tip outside the app.
+
+The App Privacy label stays "Data Not Collected": Apple processes the payment, and Hush has no server that receives purchase data.

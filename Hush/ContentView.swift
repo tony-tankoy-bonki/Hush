@@ -121,6 +121,7 @@ struct ContentView: View {
                     .tint(Color.hush)
             }
             .hushGoodToKnow()
+            .hushSupporterOffer(isClear: !showAlertsPrompt && !showActivity && !showSettings)
     }
 
     /// Signed in, once Home has drawn its first page (so app start isn't

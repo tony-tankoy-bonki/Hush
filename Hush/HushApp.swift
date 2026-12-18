@@ -5,6 +5,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = MessageAlerts.shared
+        // Listen for purchases from the start (Family Sharing, Ask to Buy, refunds).
+        Task { @MainActor in SupporterStore.shared.start() }
         return true
     }
 }

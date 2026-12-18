@@ -4,7 +4,7 @@
 **Subtitle (30 chars max):** Social media, minus the scroll
 **Category:** Productivity (secondary: Social Networking)
 **Age rating:** 13+ expected (social features and messaging; answers in [APP_REVIEW.md](APP_REVIEW.md#4-age-rating-questionnaire))
-**Price:** Free
+**Price:** Free, with an optional one-time in-app purchase (Hush Supporter, £4.99)
 **Privacy policy URL:** https://tony-tankoy-bonki.github.io/Hush/privacy/
 **Support URL:** https://tony-tankoy-bonki.github.io/Hush/support/
 **App Privacy label:** Data Not Collected
@@ -21,6 +21,7 @@ Hush lets you use Instagram's website without the parts designed to keep you scr
 • Message alerts with an unread badge (checked in the background, so they can arrive a few minutes late)
 • No setup needed: everything works as soon as you sign in
 • Free. No account, no ads, no tracking
+• Optional Hush Supporter: one payment, no subscription, adds two app icons and a four-week look back
 
 You log in on Instagram's own website, and your login stays on your phone.
 

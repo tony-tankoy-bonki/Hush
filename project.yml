@@ -93,5 +93,8 @@ schemes:
     build:
       targets:
         Hush: all
+    run:
+      # Lets the simulator test Hush Supporter without App Store Connect.
+      storeKitConfiguration: Config/Hush.storekit
     test:
       targets: [HushTests]

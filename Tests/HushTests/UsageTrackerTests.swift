@@ -210,4 +210,25 @@ final class UsageTrackerTests: XCTestCase {
         XCTAssertEqual(AppGroup.group(fromProvision: data), "group.com.tankoybonki.hush.ABCDE12345")
         XCTAssertNil(AppGroup.group(fromProvision: Data("not a profile".utf8)))
     }
+
+    // MARK: Supporter helpers
+
+    func testDaysUsedCountsDaysWithAtLeastAMinute() {
+        let t = makeTracker()
+        t.start(); advance(5 * 60); t.stop()
+        advance(24 * 3600)
+        t.start(); advance(30); t.stop()       // under a minute: doesn't count
+        advance(24 * 3600)
+        t.start(); advance(2 * 60); t.stop()
+        XCTAssertEqual(t.daysUsed, 2)
+    }
+
+    func testFourWeekTotal() {
+        let t = makeTracker()
+        t.start(); advance(10 * 60); t.stop()
+        advance(10 * 24 * 3600)
+        t.start(); advance(20 * 60); t.stop()
+        XCTAssertEqual(t.seconds(lastDays: 28), 30 * 60, accuracy: 0.5)
+        XCTAssertEqual(t.seconds(lastDays: 7), 20 * 60, accuracy: 0.5)
+    }
 }

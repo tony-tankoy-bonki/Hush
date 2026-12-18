@@ -3,6 +3,7 @@ import SwiftUI
 /// A small, calm card for Settings: seven bars, one line, nothing to act on.
 struct UsageCard: View {
     @ObservedObject var tracker: UsageTracker = .shared
+    @ObservedObject var supporter: SupporterStore = .shared
 
     private let chartHeight: CGFloat = 64
     private let barWidth: CGFloat = 18
@@ -26,13 +27,20 @@ struct UsageCard: View {
             Text(tracker.summaryLine)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+            if supporter.isSupporter {
+                // Supporter extra: a longer, gentle look back. Just a number, no goal.
+                Text("Last 4 weeks \(UsageTracker.format(tracker.seconds(lastDays: 28)).lowercasedIfShort) · about \(UsageTracker.format(tracker.seconds(lastDays: 28) / 28).lowercasedIfShort) a day")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
             Text("Only on this iPhone. Hush never sends this anywhere.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Self.spokenSummary(days, week: tracker.weekSeconds))
+        .accessibilityLabel(Self.spokenSummary(days, week: tracker.weekSeconds)
+            + (supporter.isSupporter ? " Last 4 weeks, \(UsageTracker.format(tracker.seconds(lastDays: 28)))." : ""))
         .onAppear { tracker.tick() }
     }
 
@@ -71,4 +79,9 @@ struct UsageCard: View {
         return "This week in Hush, \(UsageTracker.format(week)). " + parts.joined(separator: ". ")
             + ". Only on this iPhone."
     }
+}
+
+private extension String {
+    /// "Less than a minute" reads better mid-sentence in lower case.
+    var lowercasedIfShort: String { self == "Less than a minute" ? "less than a minute" : self }
 }

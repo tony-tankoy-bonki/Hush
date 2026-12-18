@@ -1,0 +1,34 @@
+{
+  "identifier" : "7A1E6C52-3F7B-4C1C-9E0D-5B2A9C1F4D10",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "4.99",
+      "familyShareable" : true,
+      "internalID" : "6740000001",
+      "localizations" : [
+        {
+          "description" : "One payment that supports Hush and adds a few extras.",
+          "displayName" : "Hush Supporter",
+          "locale" : "en_GB"
+        }
+      ],
+      "productID" : "com.tankoybonki.hush.supporter",
+      "referenceName" : "Hush Supporter",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_storefront" : "GBR"
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}
