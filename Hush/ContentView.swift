@@ -19,6 +19,8 @@ struct ContentView: View {
                                      startURL: tabs.startURL(tab, settings: store.settings),
                                      isActive: tabs.selected == tab,
                                      onState: tabs.update)
+                        // The moon, only while this tab has nothing to show yet.
+                        .overlay { MoonLoadingOverlay(controller: tabs.controller(tab)) }
                         .opacity(tabs.selected == tab ? 1 : 0)
                         .allowsHitTesting(tabs.selected == tab)
                         .accessibilityHidden(tabs.selected != tab)

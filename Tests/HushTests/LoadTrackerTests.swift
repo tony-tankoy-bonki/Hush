@@ -1,0 +1,142 @@
+import XCTest
+import UIKit
+@testable import Hush
+
+final class LoadTrackerTests: XCTestCase {
+    func testFirstLoadShowsAtOnceUntilFinished() {
+        var t = LoadTracker()
+        XCTAssertFalse(t.showing)
+        XCTAssertFalse(t.start(), "no delay on a first load")
+        XCTAssertTrue(t.showing)
+        XCTAssertTrue(t.commit(), "keep a fallback timer while it's showing")
+        XCTAssertTrue(t.showing, "committed is not yet drawn")
+        t.finish()
+        XCTAssertFalse(t.showing)
+        XCTAssertTrue(t.hasContent)
+    }
+
+    func testPageReportHidesItAfterCommit() {
+        var t = LoadTracker()
+        _ = t.start()
+        _ = t.commit()
+        t.pageReady()
+        XCTAssertFalse(t.showing)
+        XCTAssertTrue(t.hasContent)
+    }
+
+    func testReportFromTheOldPageDoesNotHideIt() {
+        var t = LoadTracker()
+        _ = t.start()
+        t.pageReady() // the previous document, before the new one commits
+        XCTAssertTrue(t.showing)
+    }
+
+    func testQuickLoadNeverShowsTheMoon() {
+        var t = LoadTracker()
+        _ = t.start(); t.finish()
+        XCTAssertTrue(t.start(), "later loads wait a moment first")
+        XCTAssertFalse(t.showing)
+        XCTAssertFalse(t.commit())
+        t.delayElapsed() // committed in time: the page is already drawing
+        XCTAssertFalse(t.showing)
+        t.finish()
+        XCTAssertFalse(t.showing)
+    }
+
+    func testQuickFinishBeforeDelayNeverShows() {
+        var t = LoadTracker()
+        _ = t.start(); t.finish()
+        _ = t.start()
+        t.finish()
+        t.delayElapsed()
+        XCTAssertFalse(t.showing)
+    }
+
+    func testSlowLoadShowsAfterTheDelay() {
+        var t = LoadTracker()
+        _ = t.start(); t.finish()
+        _ = t.start()
+        t.delayElapsed()
+        XCTAssertTrue(t.showing)
+        XCTAssertTrue(t.commit())
+        t.graceElapsed()
+        XCTAssertFalse(t.showing, "a committed page is not covered for long")
+    }
+
+    func testGraceDoesNothingBeforeCommit() {
+        var t = LoadTracker()
+        _ = t.start()
+        t.graceElapsed()
+        XCTAssertTrue(t.showing)
+    }
+
+    func testFailureHidesIt() {
+        var t = LoadTracker()
+        _ = t.start()
+        t.fail()
+        XCTAssertFalse(t.showing)
+        XCTAssertFalse(t.hasContent)
+        XCTAssertFalse(t.start(), "still nothing on screen: next try shows at once")
+        XCTAssertTrue(t.showing)
+    }
+
+    func testCrashOrReloadShowsAtOnce() {
+        var t = LoadTracker()
+        _ = t.start(); t.finish()
+        t.contentLost()
+        XCTAssertFalse(t.start())
+        XCTAssertTrue(t.showing)
+        t.finish()
+        XCTAssertFalse(t.showing)
+    }
+
+    func testInPageReportsWithoutALoadChangeNothing() {
+        var t = LoadTracker()
+        _ = t.start(); t.finish()
+        t.pageReady()
+        t.delayElapsed()
+        t.graceElapsed()
+        XCTAssertFalse(t.showing)
+    }
+
+    func testControllerStartsNotLoading() {
+        let c = WebController()
+        XCTAssertFalse(c.isLoading)
+        c.navigationStarted(nil)
+        XCTAssertTrue(c.isLoading, "first load of a tab")
+        c.pageReported() // not committed yet: still loading
+        XCTAssertTrue(c.isLoading)
+        c.navigationCommitted(nil)
+        c.navigationFinished(nil)
+        XCTAssertFalse(c.isLoading)
+        c.contentProcessTerminated()
+        c.navigationStarted(nil)
+        XCTAssertTrue(c.isLoading, "after a crash")
+        c.navigationFailed(nil)
+        XCTAssertFalse(c.isLoading)
+    }
+
+    func testControllerSlowLoadShowsAfterDelay() {
+        let c = WebController()
+        c.navigationStarted(nil); c.navigationFinished(nil)
+        c.navigationStarted(nil)
+        XCTAssertFalse(c.isLoading)
+        let e = expectation(description: "delay")
+        DispatchQueue.main.asyncAfter(deadline: .now() + LoadTracker.delay + 0.15) { e.fulfill() }
+        wait(for: [e], timeout: 2)
+        XCTAssertTrue(c.isLoading)
+        c.navigationFinished(nil)
+        XCTAssertFalse(c.isLoading)
+    }
+
+    func testMoonAnimationLoopsAndRespectsReduceMotion() throws {
+        let full = try XCTUnwrap(MoonLoaderView.animation(reduceMotion: false) as? CAAnimationGroup)
+        XCTAssertEqual(full.duration, 1.6, accuracy: 0.001)
+        XCTAssertEqual(full.repeatCount, .infinity)
+        let paths = (full.animations ?? []).compactMap { ($0 as? CAPropertyAnimation)?.keyPath }
+        XCTAssertEqual(Set(paths), ["transform.rotation.z", "transform.scale", "opacity"])
+        let calm = try XCTUnwrap(MoonLoaderView.animation(reduceMotion: true) as? CAAnimationGroup)
+        XCTAssertEqual((calm.animations ?? []).compactMap { ($0 as? CAPropertyAnimation)?.keyPath }, ["opacity"])
+        XCTAssertNotNil(MoonLoaderView.moonImage(pointSize: 34))
+    }
+}
