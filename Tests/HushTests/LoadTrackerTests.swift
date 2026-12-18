@@ -129,14 +129,28 @@ final class LoadTrackerTests: XCTestCase {
         XCTAssertFalse(c.isLoading)
     }
 
-    func testMoonAnimationLoopsAndRespectsReduceMotion() throws {
+    func testMoonBreathesSlowlyWithoutTurningAndRespectsReduceMotion() throws {
         let full = try XCTUnwrap(MoonLoaderView.animation(reduceMotion: false) as? CAAnimationGroup)
-        XCTAssertEqual(full.duration, 1.6, accuracy: 0.001)
+        XCTAssertEqual(full.duration, 2.4, accuracy: 0.001)
         XCTAssertEqual(full.repeatCount, .infinity)
-        let paths = (full.animations ?? []).compactMap { ($0 as? CAPropertyAnimation)?.keyPath }
-        XCTAssertEqual(Set(paths), ["transform.rotation.z", "transform.scale", "opacity"])
+        let parts = (full.animations ?? []).compactMap { $0 as? CAKeyframeAnimation }
+        XCTAssertEqual(parts.map { $0.keyPath ?? "" }.sorted(), ["opacity", "transform.scale"], "no rotation")
+        for a in parts {
+            let values = (a.values ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }
+            XCTAssertEqual(values.first, values.last, "a seamless loop")
+            XCTAssertEqual(values.max(), 1.0)
+        }
+        let scale = try XCTUnwrap(parts.first { $0.keyPath == "transform.scale" })
+        let smallest = (scale.values ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }.min() ?? 0
+        XCTAssertGreaterThanOrEqual(smallest, 0.9, "a gentle breath, not a shrink")
+        let opacity = try XCTUnwrap(parts.first { $0.keyPath == "opacity" })
+        XCTAssertEqual((opacity.values ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }.min() ?? 0, 0.55, accuracy: 0.001)
+
         let calm = try XCTUnwrap(MoonLoaderView.animation(reduceMotion: true) as? CAAnimationGroup)
-        XCTAssertEqual((calm.animations ?? []).compactMap { ($0 as? CAPropertyAnimation)?.keyPath }, ["opacity"])
-        XCTAssertNotNil(MoonLoaderView.moonImage(pointSize: 34))
+        let calmParts = (calm.animations ?? []).compactMap { $0 as? CAKeyframeAnimation }
+        XCTAssertEqual(calmParts.map { $0.keyPath ?? "" }, ["opacity"], "Reduce Motion: no change in size")
+        let calmMin = (calmParts.first?.values ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }.min() ?? 0
+        XCTAssertGreaterThan(calmMin, 0.55, "gentler than the full pulse")
+        XCTAssertNotNil(MoonLoaderView.moonImage(pointSize: MoonLoader().size))
     }
 }

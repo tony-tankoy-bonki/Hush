@@ -1,22 +1,25 @@
 import SwiftUI
 import UIKit
 
-/// Hush's loading moon: an indigo crescent that spins, twirls down into a
-/// small dot and grows back into the moon, about every 1.6s.
+/// Hush's loading moon: an indigo crescent that breathes softly, a slow
+/// pulse in size and colour about every 2.4s.
 ///
 /// Cheap on purpose: the moon is drawn once into a bitmap, and the motion is a
-/// Core Animation transform (rotation, scale, opacity) that runs in the render
-/// server, so the app does no per-frame work, no layout and no blur or shadow.
-/// With Reduce Motion on, the moon stays still and only pulses gently.
+/// Core Animation (scale and opacity) that runs in the render server, so the
+/// app does no per-frame work, no layout and no blur or shadow.
+/// With Reduce Motion on, the moon keeps its size and only fades gently.
 struct MoonLoader: UIViewRepresentable {
-    var size: CGFloat = 34
+    var size: CGFloat = 42
 
     func makeUIView(context: Context) -> MoonLoaderView { MoonLoaderView(pointSize: size) }
     func updateUIView(_ view: MoonLoaderView, context: Context) {}
 }
 
 final class MoonLoaderView: UIView {
-    static let cycle: CFTimeInterval = 1.6
+    static let cycle: CFTimeInterval = 2.4
+    static let minScale = 0.92
+    static let minOpacity = 0.55
+    static let reduceMotionOpacity = 0.7
     private static let animationKey = "hush.moon"
     private let imageView = UIImageView()
     private var observers: [NSObjectProtocol] = []
@@ -65,31 +68,24 @@ final class MoonLoaderView: UIView {
         layer.add(Self.animation(reduceMotion: UIAccessibility.isReduceMotionEnabled), forKey: Self.animationKey)
     }
 
-    /// One loop. Spinning eases in and out, so the moon turns fastest while it
-    /// is a dot (the twirl) and slows as it grows back into a crescent.
+    /// One slow breath: the moon swells gently from 92% to full size and from
+    /// soft to full colour, then settles back, easing in and out. No turning.
+    /// Reduce Motion: no change in size, only a gentler fade.
     static func animation(reduceMotion: Bool) -> CAAnimation {
         let ease = CAMediaTimingFunction(name: .easeInEaseOut)
+        func breathe(_ keyPath: String, from low: Double, to high: Double) -> CAKeyframeAnimation {
+            let a = CAKeyframeAnimation(keyPath: keyPath)
+            a.values = [low, high, low]
+            a.keyTimes = [0, 0.5, 1]
+            a.timingFunctions = [ease, ease]
+            return a
+        }
         let group = CAAnimationGroup()
         if reduceMotion {
-            let pulse = CAKeyframeAnimation(keyPath: "opacity")
-            pulse.values = [1.0, 0.45, 1.0]
-            pulse.keyTimes = [0, 0.5, 1]
-            pulse.timingFunctions = [ease, ease]
-            group.animations = [pulse]
+            group.animations = [breathe("opacity", from: reduceMotionOpacity, to: 1.0)]
         } else {
-            let spin = CABasicAnimation(keyPath: "transform.rotation.z")
-            spin.fromValue = 0
-            spin.toValue = 2 * Double.pi
-            spin.timingFunction = ease
-            let scale = CAKeyframeAnimation(keyPath: "transform.scale")
-            scale.values = [1.0, 0.16, 1.0]
-            scale.keyTimes = [0, 0.5, 1]
-            scale.timingFunctions = [ease, ease]
-            let fade = CAKeyframeAnimation(keyPath: "opacity")
-            fade.values = [1.0, 0.75, 1.0]
-            fade.keyTimes = [0, 0.5, 1]
-            fade.timingFunctions = [ease, ease]
-            group.animations = [spin, scale, fade]
+            group.animations = [breathe("transform.scale", from: minScale, to: 1.0),
+                                breathe("opacity", from: minOpacity, to: 1.0)]
         }
         group.duration = cycle
         group.repeatCount = .infinity
@@ -131,7 +127,7 @@ struct MoonLoadingOverlay: View {
                 ZStack {
                     Color(uiColor: .systemBackground)
                     MoonLoader()
-                        .frame(width: 64, height: 64)
+                        .frame(width: 80, height: 80)
                 }
                 .transition(.asymmetric(insertion: .identity, removal: .opacity))
             }
