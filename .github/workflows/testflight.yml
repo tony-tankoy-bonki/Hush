@@ -50,8 +50,30 @@ jobs:
           KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
           mkdir -p "$RUNNER_TEMP/asc"
-          printf '%s\n' "$KEY_P8" > "$RUNNER_TEMP/asc/AuthKey_$KEY_ID.p8"
-          echo "KEY_PATH=$RUNNER_TEMP/asc/AuthKey_$KEY_ID.p8" >> "$GITHUB_ENV"
+          KEY_FILE="$RUNNER_TEMP/asc/AuthKey_$KEY_ID.p8"
+          # Rebuild a clean PEM from whatever was pasted: Windows line endings,
+          # lost line breaks, extra spaces, or the key without its BEGIN/END lines.
+          KEY_FILE="$KEY_FILE" python3 - <<'PY'
+          import base64, os, re, sys
+          raw = os.environ["KEY_P8"].replace("\r", "").strip()
+          body = re.sub(r"-----(BEGIN|END)[A-Z ]*-----", "", raw)
+          body = re.sub(r"\s+", "", body)
+          try:
+              der = base64.b64decode(body, validate=True)
+          except Exception:
+              der = b""
+          # An App Store Connect key is a P-256 key: about 138 bytes once decoded.
+          if not (100 <= len(der) <= 200):
+              print("::error title=ASC_KEY_P8 isn't a valid key::Open AuthKey_XXXX.p8 in Notepad, "
+                    "select all, copy, and paste it into the ASC_KEY_P8 secret again "
+                    f"(decoded {len(der)} bytes; expected about 138).")
+              sys.exit(1)
+          lines = [body[i:i + 64] for i in range(0, len(body), 64)]
+          pem = "-----BEGIN PRIVATE KEY-----\n" + "\n".join(lines) + "\n-----END PRIVATE KEY-----\n"
+          with open(os.environ["KEY_FILE"], "w") as f:
+              f.write(pem)
+          PY
+          echo "KEY_PATH=$KEY_FILE" >> "$GITHUB_ENV"
 
       - name: Install XcodeGen
         run: brew install xcodegen
