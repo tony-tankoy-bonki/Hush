@@ -171,6 +171,10 @@ struct LoadTracker: Equatable {
 final class WebController: ObservableObject {
     weak var webView: WKWebView?
     var onRoute: ((URL) -> Void)?
+    /// hush.js said the page on screen has real content (`ready`), e.g. the
+    /// feed the "Posted" moment waits for. Not for the old page while a new
+    /// one is still on its way.
+    var onContentReady: (() -> Void)?
     /// The tab's first page. A swipe from the left edge with no history left
     /// (e.g. a chat opened from an alert) goes back here.
     var rootURL: URL?
@@ -304,7 +308,11 @@ final class WebController: ObservableObject {
     func pageReported() { tracker.pageReady() }
 
     /// hush.js says the page has real content (message key `ready`).
-    func pageIsReady() { tracker.contentReady() }
+    func pageIsReady() {
+        let stale = tracker.inFlight && !tracker.committed
+        tracker.contentReady()
+        if !stale { onContentReady?() }
+    }
 
     private func startHoldTimers() {
         let gen = holdGen
@@ -537,6 +545,15 @@ struct InstagramWebView: UIViewRepresentable {
                 NotificationCenter.default.post(name: .hushOpenTab, object: tab)
                 return
             }
+            // A story or post was shared: the app's "Posted" moment, then the feed
+            // (see TabsModel.posted). Never from the Activity sheet.
+            if body["posted"] != nil {
+                if sheet == nil, let kind = PostedKind(message: body) {
+                    NotificationCenter.default.post(name: .hushPosted, object: self.controller,
+                                                    userInfo: ["kind": kind.rawValue])
+                }
+                return
+            }
             // A photo upload in the page: the iOS photo picker instead of WebKit's menu.
             if let pick = body["pick"] as? [String: Any] {
                 if let wv = message.webView {
@@ -702,6 +719,9 @@ extension Notification.Name {
     static let hushPageLoaded = Notification.Name("hushPageLoaded")
     /// A page asks to switch tab (object: the tab's raw value, e.g. "messages").
     static let hushOpenTab = Notification.Name("hushOpenTab")
+    /// A story or post was shared (object: the tab's WebController; userInfo
+    /// "kind": a PostedKind raw value).
+    static let hushPosted = Notification.Name("hushPosted")
     /// RulesStore adopted new hide rules (they apply from the next page load).
     static let hushRulesUpdated = Notification.Name("hushRulesUpdated")
 }

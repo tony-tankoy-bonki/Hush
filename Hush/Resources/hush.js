@@ -952,6 +952,7 @@
     safe(function () { pullFirstPostUp(doc, articles); });
     safe(function () { updateEmptyState(doc, s, articles); });
     safe(function () { reportReady(doc); });
+    safe(function () { checkPosted(doc); });
   }
 
   function safe(fn) {
@@ -1597,6 +1598,14 @@
           for (var j = 0; j < list.length; j++) dt.items.add(list[j]);
           input.files = dt.files;
         } catch (e) { return "failed"; }
+        // Photos for a post or story (never a chat's or the profile photo's):
+        // keep the create flow going (see checkPosted).
+        var p = (win.location && win.location.pathname) || "";
+        if (!/^\/(direct|accounts)\//.test(p)) {
+          var f = createFlow(doc);
+          if (f && !f.sent && Date.now() - f.t < POSTED_WINDOW_MS) { f.t = Date.now(); saveFlow(doc, f); }
+          else startCreateFlow(doc, "");
+        }
         input.dispatchEvent(new win.Event("input", { bubbles: true }));
         input.dispatchEvent(new win.Event("change", { bubbles: true }));
         return "done";
@@ -1619,6 +1628,8 @@
     var want = CREATE_ITEMS[kind];
     var found = actionControls(doc, CREATE_SEL);
     if (!found.length) return "missing";
+    // A new Post / Story: the app's "Posted" moment may follow (see checkPosted).
+    startCreateFlow(doc, want);
     var view = doc.defaultView;
     var root = doc.documentElement;
     if (doc.__ihCreating) doc.__ihCreating.stop("cancelled");
@@ -1712,6 +1723,156 @@
       timer = view.setTimeout(function () { job.stop("nomenu"); }, CREATE_WAIT_MS);
     }
     return "clicked";
+  }
+
+  // ---- Shared: the app's "Posted" moment ----
+  // After a story or post is shared, Instagram's page stays on its editor
+  // with a small "Uploading..." then "Posted" bar (or a "Your post has been
+  // shared." dialog). The app shows its own calm "Posted" screen and goes back
+  // to the feed instead: hush.js tells it once per create flow,
+  // { posted: "story" | "post" }.
+  // Never a false alarm: only during a create flow (the app's Post / Story,
+  // the photo picker for one, or Instagram's /create/ pages), for at most
+  // POSTED_WINDOW_MS after it was last seen, never in a chat or the
+  // Activity sheet, never from a post's caption, a link or a text box, and a
+  // bare "Posted" / "Shared" only on the composer itself.
+  // GUESS: Instagram's current English web wording.
+  var POSTED_WINDOW_MS = 120000;
+  var POSTED_KEY = "__ih_create";
+  var POSTED_MAX_TEXT = 40;
+  var POSTED_LONG = /^(your (story|post|reel) (was|has been) (shared|posted)|(post|story|reel) shared)\.?$/i;
+  var POSTED_SHORT = /^(posted|shared)\.?$/i;
+  var POSTED_UPLOADING = /^(uploading|sharing|posting)\s*(\.\.\.|\u2026)?$/i;
+  var POSTED_FAILED = /^(upload failed|couldn'?t (upload|share|post)|could not (upload|share|post)|something went wrong|try again|retry)\b/i;
+  var POSTED_COMPOSER = /^(add to (your )?story|share)$/i;
+  var POSTED_START = /^\s*(upload|shar|post|your|add|could|something|try|retry|story|reel)/i;
+  var POSTED_SKIP = "article, a[href]:not([href='#']), textarea, input, [contenteditable]:not([contenteditable='false']), [role='textbox'], .__ih-hidden, #__ih-empty, #__ih-endcard";
+  var POSTED_NOTICE = "[role='dialog'], [role='alertdialog'], [role='alert'], [role='status'], [aria-live], header, [role='banner']";
+
+  // The current create flow { t, kind, up, sent }, kept in sessionStorage so
+  // a full page load in the middle of it keeps it.
+  function createFlow(doc) {
+    if (doc.__ihFlow !== undefined) return doc.__ihFlow;
+    var f = null;
+    try { f = JSON.parse(doc.defaultView.sessionStorage.getItem(POSTED_KEY) || "null"); } catch (e) {}
+    doc.__ihFlow = f && typeof f.t === "number" ? f : null;
+    return doc.__ihFlow;
+  }
+  function saveFlow(doc, f) {
+    doc.__ihFlow = f;
+    try {
+      var ss = doc.defaultView.sessionStorage;
+      if (f) ss.setItem(POSTED_KEY, JSON.stringify(f)); else ss.removeItem(POSTED_KEY);
+    } catch (e) {}
+  }
+  function startCreateFlow(doc, kind) {
+    saveFlow(doc, { t: Date.now(), kind: kind === "story" || kind === "post" ? kind : "", up: false, sent: false });
+  }
+  function postedVisible(doc, el) {
+    var r = el.getBoundingClientRect();
+    var view = doc.defaultView;
+    if (!(r.width > 0 && r.height > 0) || r.bottom <= 0 || r.top >= view.innerHeight) return null;
+    if (view.getComputedStyle(el).visibility === "hidden") return null;
+    return r;
+  }
+  // Where a notice sits: a dialog, banner, toast or live region, a bar at the
+  // top, something pinned (fixed or sticky), or the middle of the screen.
+  function postedNoticePlace(doc, el, r) {
+    if (el.closest(POSTED_NOTICE)) return true;
+    var view = doc.defaultView, vh = view.innerHeight, vw = view.innerWidth;
+    if (r.bottom <= Math.min(140, vh * 0.25)) return true;
+    var cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+    if (Math.abs(cy - vh / 2) < vh * 0.2 && Math.abs(cx - vw / 2) < vw * 0.25) return true;
+    for (var p = el; p && p !== doc.body; p = p.parentElement) {
+      var pos = view.getComputedStyle(p).position;
+      if (pos === "fixed" || pos === "sticky") return true;
+    }
+    return false;
+  }
+  function checkPosted(doc) {
+    if (sheetMode(doc) || inChat(doc) || !doc.body || !doc.defaultView) return;
+    var path = (doc.location && doc.location.pathname) || "/";
+    var onCreate = /^\/create\//.test(path);
+    var f = createFlow(doc);
+    var now = Date.now();
+    var entered = onCreate && doc.__ihWasCreate === false;
+    doc.__ihWasCreate = onCreate;
+    if (onCreate) {
+      // Instagram's own create pages start a flow too (e.g. "Your story" in
+      // the tray) and keep it going while you edit, however long that takes.
+      // A page load that lands on the same composer after the message was
+      // sent is not a new flow.
+      if (!f || (f.sent && entered) || (!f.sent && now - f.t >= POSTED_WINDOW_MS)) {
+        startCreateFlow(doc, /story/i.test(path) ? "story" : "");
+        f = createFlow(doc);
+      } else if (!f.sent && now - f.t > 1000) {
+        f.t = now;
+        saveFlow(doc, f);
+      }
+    }
+    if (!f || f.sent || now - f.t >= POSTED_WINDOW_MS) return;
+
+    var uploading = false, failed = false, composer = false, composerStory = false;
+    var longHit = null, shortHit = null;
+    var token = (doc.__ihPostedScan = (doc.__ihPostedScan || 0) + 1);
+    var walker = doc.createTreeWalker(doc.body, 4 /* SHOW_TEXT */);
+    var n, count = 0;
+    while ((n = walker.nextNode()) && count++ < 4000) {
+      var v = n.nodeValue;
+      // Cheap first: only texts that start like one of the phrases.
+      if (!v || v.length > 200 || !POSTED_START.test(v)) continue;
+      var el = n.parentElement;
+      if (!el || el.__ihPostedScan === token) continue;
+      el.__ihPostedScan = token;
+      var t = (el.textContent || "").replace(/\s+/g, " ").trim();
+      if (!t || t.length > POSTED_MAX_TEXT) continue;
+      var isUp = POSTED_UPLOADING.test(t), isFail = POSTED_FAILED.test(t);
+      var isLong = POSTED_LONG.test(t), isShort = POSTED_SHORT.test(t), isComposer = POSTED_COMPOSER.test(t);
+      if (!isUp && !isFail && !isLong && !isShort && !isComposer) continue;
+      var r = postedVisible(doc, el);
+      if (!r) continue;
+      if (isComposer) {
+        if (el.closest("button, [role='button'], a, [role='link']") && !el.closest("article")) {
+          composer = true;
+          if (/story/i.test(t)) composerStory = true;
+        }
+        continue;
+      }
+      if (el.closest(POSTED_SKIP)) continue;
+      if (isUp) uploading = true;
+      else if (isFail) failed = true;
+      else if (postedNoticePlace(doc, el, r)) {
+        if (isLong && !longHit) longHit = t;
+        else if (isShort && !shortHit) shortHit = t;
+      }
+    }
+
+    if (failed) {
+      if (f.up) { f.up = false; saveFlow(doc, f); }
+      return;
+    }
+    var success = !!longHit ||
+      (!!shortHit && (onCreate || /\/stor(y|ies)\b/i.test(path) || composer || f.up ||
+                      doc.documentElement.classList.contains("__ih-creating")));
+    if (uploading && !success) {
+      if (!f.up) { f.up = true; saveFlow(doc, f); }
+      return;
+    }
+    // "Uploading..." went away and Instagram went back to the feed.
+    if (!success && f.up && !uploading && (path === "/" || path === "")) success = true;
+    if (!success) return;
+
+    var kind = f.kind;
+    if (!kind) {
+      kind = /story/i.test(path) || /story/i.test(longHit || "") || composerStory ? "story" : "post";
+    }
+    f.sent = true;
+    f.sentAt = now;
+    saveFlow(doc, f);
+    var view = doc.defaultView;
+    view.__instahushPosted = kind;
+    var h = view.webkit && view.webkit.messageHandlers && view.webkit.messageHandlers.hush;
+    if (h) try { h.postMessage({ posted: kind }); } catch (e) {}
   }
 
   function markActiveTab(doc) {
