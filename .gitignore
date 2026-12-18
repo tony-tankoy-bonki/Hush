@@ -5,4 +5,7 @@ Hush.xcodeproj/
 node_modules/
 .DS_Store
 Hush/Info.plist
+HushWidget/Info.plist
+Hush/Hush.entitlements
+HushWidget/HushWidget.entitlements
 Tests/layout/out/

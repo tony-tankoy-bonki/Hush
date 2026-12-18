@@ -4,6 +4,8 @@ struct SettingsView: View {
     @EnvironmentObject var store: SettingsStore
     @Environment(\.dismiss) private var dismiss
     @State private var currentIcon = UIApplication.shared.alternateIconName
+    @ObservedObject private var supporter = SupporterStore.shared
+    @State private var showSupporter = false
     var onReload: () -> Void
 
     var body: some View {
@@ -57,7 +59,9 @@ struct SettingsView: View {
                 }
 
                 Section("App icon") {
-                    IconPicker(current: $currentIcon)
+                    IconPicker(current: $currentIcon, isSupporter: supporter.isSupporter) {
+                        showSupporter = true
+                    }
                 }
 
                 Section {
@@ -71,6 +75,27 @@ struct SettingsView: View {
                     Text("Message alerts")
                 } footer: {
                     Text("Message alerts can be delayed. iOS decides when Hush can check your inbox in the background.")
+                }
+
+                Section {
+                    NavigationLink {
+                        SupporterView()
+                            .navigationTitle("")
+                            .navigationBarTitleDisplayMode(.inline)
+                    } label: {
+                        HStack {
+                            Label("Hush Supporter", systemImage: "heart")
+                            Spacer()
+                            if supporter.isSupporter {
+                                Text("Thank you")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                } footer: {
+                    if !supporter.isSupporter {
+                        Text("Hush is free. Supporter is one optional payment that adds a few extras.")
+                    }
                 }
 
                 Section {
@@ -102,6 +127,11 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(isPresented: $showSupporter) {
+                SupporterView()
+                    .navigationTitle("")
+                    .navigationBarTitleDisplayMode(.inline)
+            }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
@@ -125,6 +155,8 @@ struct IconPicker: View {
         let name: String?   // nil = the main icon
         let preview: String
         let label: String
+        /// Indigo and Night are a Supporter extra; Classic is everyone's.
+        var needsSupporter: Bool { name != nil }
         var id: String { preview }
     }
     private let icons = [
@@ -133,13 +165,18 @@ struct IconPicker: View {
         Choice(name: "AppIconNight", preview: "AppIconNightPreview", label: "Night"),
     ]
     @Binding var current: String?
+    var isSupporter = false
+    /// Tapping a locked icon opens the Supporter page.
+    var onLocked: () -> Void = {}
     @State private var changing = false
     @State private var showError = false
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(icons) { icon in
+                let locked = icon.needsSupporter && !isSupporter && current != icon.name
                 Button {
+                    if locked { onLocked(); return }
                     guard current != icon.name, !changing else { return }
                     changing = true
                     UIApplication.shared.setAlternateIconName(icon.name) { error in
@@ -160,6 +197,17 @@ struct IconPicker: View {
                                     .strokeBorder(current == icon.name ? Color.hush : Color.primary.opacity(0.1),
                                                   lineWidth: current == icon.name ? 3 : 1)
                             )
+                            .overlay(alignment: .bottomTrailing) {
+                                if locked {
+                                    Image(systemName: "lock.fill")
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .foregroundStyle(Color.white)
+                                        .frame(width: 20, height: 20)
+                                        .background(Color.hush, in: Circle())
+                                        .overlay(Circle().strokeBorder(Color(UIColor.systemBackground), lineWidth: 2))
+                                        .offset(x: 5, y: 5)
+                                }
+                            }
                         Text(icon.label)
                             .font(.footnote)
                             .foregroundStyle(current == icon.name ? .primary : .secondary)
@@ -167,7 +215,7 @@ struct IconPicker: View {
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(icon.label) icon")
+                .accessibilityLabel(locked ? "\(icon.label) icon, Supporter extra" : "\(icon.label) icon")
                 .accessibilityAddTraits(current == icon.name ? .isSelected : [])
             }
         }

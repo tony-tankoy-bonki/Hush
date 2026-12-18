@@ -3,9 +3,10 @@
 **Name:** Hush: Calm Social
 **Subtitle (30 chars max):** Social media, minus the scroll
 **Category:** Productivity (secondary: Social Networking)
-**Age rating:** 12+ (shows third-party user content)
-**Price:** Free
+**Age rating:** 13+ expected (social features and messaging; answers in [APP_REVIEW.md](APP_REVIEW.md#4-age-rating-questionnaire))
+**Price:** Free, with an optional one-time in-app purchase (Hush Supporter, £4.99)
 **Privacy policy URL:** https://tony-tankoy-bonki.github.io/Hush/privacy/
+**Support URL:** https://tony-tankoy-bonki.github.io/Hush/support/
 **App Privacy label:** Data Not Collected
 
 ## Promotional text (170 chars)
@@ -17,9 +18,10 @@ Hush lets you use Instagram's website without the parts designed to keep you scr
 • Hide Reels, Explore and suggested posts and accounts
 • Open straight to Following, newest first
 • Reels and posts friends send you still open, one at a time, with no swiping to the next
-• Message alerts with an unread badge
+• Message alerts with an unread badge (checked in the background, so they can arrive a few minutes late)
 • No setup needed: everything works as soon as you sign in
 • Free. No account, no ads, no tracking
+• Optional Hush Supporter: one payment, no subscription, adds two app icons and a four-week look back
 
 You log in on Instagram's own website, and your login stays on your phone.
 
@@ -34,7 +36,7 @@ Hush is an independent app and is not affiliated with, endorsed or sponsored by 
 calm,focus,screen time,reels blocker,no reels,distraction free,mindful,digital wellbeing,feed
 
 ## Notes for Apple's reviewer
-Hush is a focus tool. It loads the Instagram website and hides attention-driving sections (Reels, Explore, suggestions) with no setup needed. Native features beyond the website: a Settings screen, message alerts with background refresh and badges, navigation blocking for Reels and Explore, a native "How Hush works" page with optional handoff to Safari or Instagram's app (Hush never requires the app), a native Activity sheet, a native Post/Story menu, haptics, an offline screen, and alternate app icons. No data is collected. Demo Instagram account for review: (add before submitting).
+See [APP_REVIEW.md](APP_REVIEW.md): paste-ready reviewer notes, demo account steps, age rating answers and replies for likely questions.
 
 ## Screenshots needed
-6.9" iPhone (1320 x 2868): feed without Reels, settings screen, a DM with a shared reel, a message alert.
+6.9" iPhone (1320 x 2868): feed of people you follow, "You're all caught up", a DM with a shared reel playing once, This week in Hush, a message alert. Use the demo account or blur real people. No Instagram logo or name in the images.

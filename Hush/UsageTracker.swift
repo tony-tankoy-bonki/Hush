@@ -1,11 +1,17 @@
 import Foundation
+#if canImport(WidgetKit)
+import WidgetKit
+#endif
 
 /// Counts how long Hush is open, per local calendar day, on this device only.
 /// Nothing here is ever sent anywhere and nothing is read from Instagram.
 /// Gentle by design: it only counts and shows. A daily limit could later read
 /// `todaySeconds` without changing anything in here.
 final class UsageTracker: ObservableObject {
-    static let shared = UsageTracker()
+    /// The app's tracker also copies its numbers to the app group for the widget.
+    static let shared = UsageTracker(mirror: AppGroup.defaults)
+    /// WidgetKit kind of the "This week in Hush" widget.
+    static let widgetKind = "HushWeek"
 
     static let storageKey = "hush.usage.v1"
     /// Days of history kept.
@@ -20,6 +26,8 @@ final class UsageTracker: ObservableObject {
     private let now: () -> Date
     private let calendar: Calendar
     private let usesTimer: Bool
+    /// Where the widget reads from. nil in tests and in the widget itself.
+    private let mirror: UserDefaults?
 
     /// Seconds per day, keyed "yyyy-MM-dd".
     private var days: [String: Double]
@@ -34,13 +42,17 @@ final class UsageTracker: ObservableObject {
     init(defaults: UserDefaults = .standard,
          now: @escaping () -> Date = Date.init,
          calendar: Calendar = .current,
-         usesTimer: Bool = true) {
+         usesTimer: Bool = true,
+         mirror: UserDefaults? = nil) {
         self.defaults = defaults
+        self.mirror = mirror
         self.now = now
         self.calendar = calendar
         self.usesTimer = usesTimer
         self.days = Self.load(from: defaults)
         prune()
+        // So the widget has this week's numbers from the first launch of this version.
+        mirror?.set(days, forKey: Self.storageKey)
     }
 
     // MARK: Foreground tracking
@@ -74,6 +86,16 @@ final class UsageTracker: ObservableObject {
         lastMark = nil
         timer?.invalidate()
         timer = nil
+        refreshWidget()
+    }
+
+    /// Asks the widget to redraw. Only when leaving the foreground, to stay well
+    /// inside WidgetKit's refresh budget.
+    private func refreshWidget() {
+        guard mirror != nil else { return }
+        #if canImport(WidgetKit)
+        WidgetCenter.shared.reloadTimelines(ofKind: Self.widgetKind)
+        #endif
     }
 
     // MARK: Reading
@@ -108,6 +130,18 @@ final class UsageTracker: ObservableObject {
     }
 
     var weekSeconds: TimeInterval { lastSevenDays().reduce(0) { $0 + $1.seconds } }
+
+    /// Days in the kept history with at least a minute in Hush.
+    var daysUsed: Int { days.values.filter { $0 >= 60 }.count }
+
+    /// Time in the last `count` days, ending today (a Supporter extra shows 28).
+    func seconds(lastDays count: Int) -> TimeInterval {
+        let today = calendar.startOfDay(for: now())
+        return (0..<max(0, count)).reduce(0) { sum, back in
+            guard let date = calendar.date(byAdding: .day, value: -back, to: today) else { return sum }
+            return sum + (days[key(for: date)] ?? 0)
+        }
+    }
 
     /// "Less than a minute", "18 min", "2h 10m", "3h".
     static func format(_ seconds: TimeInterval) -> String {
@@ -156,6 +190,7 @@ final class UsageTracker: ObservableObject {
     private func save() {
         prune()
         defaults.set(days, forKey: Self.storageKey)
+        mirror?.set(days, forKey: Self.storageKey)
         revision += 1
     }
 

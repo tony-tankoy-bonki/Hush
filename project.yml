@@ -18,6 +18,12 @@ targets:
       # Listed on its own so it is always copied into the app bundle.
       - path: Hush/PrivacyInfo.xcprivacy
         buildPhase: resources
+    dependencies:
+      - target: HushWidget
+    entitlements:
+      path: Hush/Hush.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.tankoybonki.hush]
     info:
       path: Hush/Info.plist
       properties:
@@ -47,6 +53,34 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: NO
+  HushWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: HushWidget
+        excludes: [PrivacyInfo.xcprivacy]
+      - path: HushWidget/PrivacyInfo.xcprivacy
+        buildPhase: resources
+      # Shared with the app: the widget reads the same on-device numbers.
+      - path: Hush/UsageTracker.swift
+      - path: Hush/AppGroup.swift
+    entitlements:
+      path: HushWidget/HushWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.tankoybonki.hush]
+    info:
+      path: HushWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Hush
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tankoybonki.hush.widget
+        PRODUCT_NAME: HushWidget
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
   HushTests:
     type: bundle.unit-test
     platform: iOS
@@ -59,5 +93,8 @@ schemes:
     build:
       targets:
         Hush: all
+    run:
+      # Lets the simulator test Hush Supporter without App Store Connect.
+      storeKitConfiguration: Config/Hush.storekit
     test:
       targets: [HushTests]

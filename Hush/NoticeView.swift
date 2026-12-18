@@ -103,12 +103,13 @@ struct NoticeCard: View {
 struct NoticeLayer: View {
     let notice: NoticeKind?
     var onClose: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
             if let notice {
                 NoticeCard(kind: notice, onClose: onClose)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
         }
         .clipped() // slides in from under the top bar, not over it

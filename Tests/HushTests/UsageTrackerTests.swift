@@ -168,4 +168,67 @@ final class UsageTrackerTests: XCTestCase {
         XCTAssertEqual(t.todaySeconds, 0)
         XCTAssertFalse(t.isRunning)
     }
+
+    // MARK: Widget mirror
+
+    func testMirrorGetsTheSameNumbersForTheWidget() {
+        let mirrorSuite = "hush.usage.mirror.\(UUID().uuidString)"
+        let mirror = UserDefaults(suiteName: mirrorSuite)!
+        defer { mirror.removePersistentDomain(forName: mirrorSuite) }
+        let t = UsageTracker(defaults: defaults, now: { [unowned self] in self.clock }, calendar: cal,
+                             usesTimer: false, mirror: mirror)
+        t.start(); advance(25 * 60); t.stop()
+        // The widget builds its own tracker on the mirror and sees the same week.
+        let widgetView = UsageTracker(defaults: mirror, now: { [unowned self] in self.clock }, calendar: cal, usesTimer: false)
+        XCTAssertEqual(widgetView.todaySeconds, 25 * 60, accuracy: 0.5)
+        XCTAssertEqual(widgetView.weekSeconds, t.weekSeconds, accuracy: 0.5)
+    }
+
+    func testMirrorIsFilledOnLaunchFromExistingHistory() {
+        let t = makeTracker()
+        t.start(); advance(10 * 60); t.stop()
+        let mirrorSuite = "hush.usage.mirror.\(UUID().uuidString)"
+        let mirror = UserDefaults(suiteName: mirrorSuite)!
+        defer { mirror.removePersistentDomain(forName: mirrorSuite) }
+        _ = UsageTracker(defaults: defaults, now: { [unowned self] in self.clock }, calendar: cal,
+                         usesTimer: false, mirror: mirror)
+        XCTAssertNotNil(mirror.dictionary(forKey: UsageTracker.storageKey))
+    }
+
+    func testAppGroupIsReadFromSideloadProfile() {
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <plist version="1.0"><dict><key>Entitlements</key><dict>
+        <key>com.apple.security.application-groups</key>
+        <array><string>group.com.tankoybonki.hush.ABCDE12345</string></array>
+        </dict></dict></plist>
+        """
+        // Real profiles wrap the plist in signed binary data.
+        var data = Data([0x30, 0x80, 0x06, 0x09, 0x00])
+        data.append(Data(xml.utf8))
+        data.append(Data([0x00, 0x00, 0xA0]))
+        XCTAssertEqual(AppGroup.group(fromProvision: data), "group.com.tankoybonki.hush.ABCDE12345")
+        XCTAssertNil(AppGroup.group(fromProvision: Data("not a profile".utf8)))
+    }
+
+    // MARK: Supporter helpers
+
+    func testDaysUsedCountsDaysWithAtLeastAMinute() {
+        let t = makeTracker()
+        t.start(); advance(5 * 60); t.stop()
+        advance(24 * 3600)
+        t.start(); advance(30); t.stop()       // under a minute: doesn't count
+        advance(24 * 3600)
+        t.start(); advance(2 * 60); t.stop()
+        XCTAssertEqual(t.daysUsed, 2)
+    }
+
+    func testFourWeekTotal() {
+        let t = makeTracker()
+        t.start(); advance(10 * 60); t.stop()
+        advance(10 * 24 * 3600)
+        t.start(); advance(20 * 60); t.stop()
+        XCTAssertEqual(t.seconds(lastDays: 28), 30 * 60, accuracy: 0.5)
+        XCTAssertEqual(t.seconds(lastDays: 7), 20 * 60, accuracy: 0.5)
+    }
 }
