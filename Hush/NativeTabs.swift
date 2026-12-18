@@ -59,9 +59,15 @@ final class TabsModel: ObservableObject {
         if let url = MessageAlerts.shared.takePendingURL() { openInMessages(url) }
         MessageAlerts.shared.openURL = { [weak self] url in self?.openInMessages(url) }
         tabObserver = NotificationCenter.default.addObserver(forName: .hushOpenTab, object: nil, queue: .main) { [weak self] note in
+            _ = ShortcutRouter.takePending()
             guard let self, let raw = note.object as? String, let tab = HushTab(rawValue: raw), self.isEnabled(tab) else { return }
             if !self.opened.contains(tab) { self.opened.append(tab) }
             self.selected = tab
+        }
+        // A shortcut that launched Hush before the tabs existed (see ShortcutRouter).
+        if let raw = ShortcutRouter.takePending(), let tab = HushTab(rawValue: raw), isEnabled(tab) {
+            if !opened.contains(tab) { opened.append(tab) }
+            selected = tab
         }
         postedObserver = NotificationCenter.default.addObserver(forName: .hushPosted, object: nil, queue: .main) { [weak self] note in
             guard let raw = note.userInfo?["kind"] as? String, let kind = PostedKind(rawValue: raw) else { return }

@@ -49,6 +49,7 @@ WHAT HUSH ADDS ON TOP OF THE WEBSITE (native SwiftUI)
 - "How Hush works" page explaining what is and isn't available, with optional handoff to Safari or Instagram's app
 - Welcome screen, offline screen with automatic retry, signed-out screen, moon loading animation that respects Reduce Motion
 - Haptics, alternate app icons, Report a bug
+- Shortcuts and Siri: open Hush on Messages or Profile, or ask for your time this week
 - Hush Supporter: optional one-time purchase with StoreKit 2, Restore Purchases and Family Sharing
 - Navigation rules that stop the Reels feed and Explore from opening
 
