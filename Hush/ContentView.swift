@@ -19,6 +19,8 @@ struct ContentView: View {
                                      startURL: tabs.startURL(tab, settings: store.settings),
                                      isActive: tabs.selected == tab,
                                      onState: tabs.update)
+                        // The moon, only while this tab has nothing to show yet.
+                        .overlay { MoonLoadingOverlay(controller: tabs.controller(tab)) }
                         .opacity(tabs.selected == tab ? 1 : 0)
                         .allowsHitTesting(tabs.selected == tab)
                         .accessibilityHidden(tabs.selected != tab)
@@ -26,6 +28,17 @@ struct ContentView: View {
             }
             // Behind every tab: the app's own background, never white.
             .background(Color(uiColor: .systemBackground))
+            // A calm note (e.g. signed out) over the top of the page only.
+            .overlay(alignment: .top) {
+                ZStack {
+                    if let notice = tabs.notice {
+                        NoticeCard(kind: notice) { tabs.dismissNotice() }
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                }
+                .clipped() // slides in from under the top bar, not over it
+                .animation(.easeOut(duration: 0.25), value: tabs.notice)
+            }
             .onAppear { tabs.syncRoots(settings: store.settings) }
             .onChange(of: tabs.opened) { _ in tabs.syncRoots(settings: store.settings) }
             .onChange(of: tabs.state) { _ in tabs.syncRoots(settings: store.settings) }
@@ -42,9 +55,15 @@ struct ContentView: View {
                 if args.contains("--show-settings") { showSettings = true }
                 if args.contains("--show-alerts-prompt") { showAlertsPrompt = true }
                 #endif
+                RulesStore.shared.refreshIfStale()
             }
             .onReceive(NotificationCenter.default.publisher(for: .hushPageLoaded)) { _ in maybeAskForAlerts() }
-            .onChange(of: phase) { p in if p == .active { maybeAskForAlerts() } }
+            .onChange(of: phase) { p in
+                guard p == .active else { return }
+                maybeAskForAlerts()
+                // Hide rules: checked at most every 12 hours.
+                RulesStore.shared.refreshIfStale()
+            }
             .sheet(isPresented: $showAlertsPrompt) {
                 AlertsPromptView()
                     .environmentObject(store)

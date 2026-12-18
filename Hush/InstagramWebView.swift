@@ -1,13 +1,155 @@
 import SwiftUI
 import WebKit
 
+/// When a tab shows the loading moon. Pure state, driven by WebController
+/// from WKNavigationDelegate callbacks and hush.js's page reports.
+///
+/// The moon shows only while a tab has nothing to show: at once on its first
+/// load, an explicit reload or after WebKit's page process crashed; for any
+/// other full page load only if it takes longer than `delay` (a quick one
+/// never flashes it). In-page navigation never starts a load here, so it
+/// never shows the moon.
+struct LoadTracker: Equatable {
+    static let delay: TimeInterval = 0.35
+    /// After the new page is committed it draws within moments; if neither
+    /// didFinish nor hush.js has said so by then, stop covering it anyway.
+    static let committedGrace: TimeInterval = 2.5
+
+    /// The tab has a page on screen (false before the first load, after a
+    /// crash, and on an explicit reload).
+    private(set) var hasContent = false
+    private(set) var showing = false
+    /// A full page load is under way.
+    private(set) var inFlight = false
+    /// The current load has replaced the old page.
+    private(set) var committed = false
+    private(set) var waitingForDelay = false
+
+    /// didStartProvisionalNavigation. Returns true when the caller should
+    /// call `delayElapsed()` after `delay`.
+    mutating func start() -> Bool {
+        inFlight = true
+        committed = false
+        if !hasContent {
+            showing = true
+            waitingForDelay = false
+            return false
+        }
+        waitingForDelay = true
+        return true
+    }
+
+    mutating func delayElapsed() {
+        guard waitingForDelay else { return }
+        waitingForDelay = false
+        // Once the new page is committed it is already drawing: no moon.
+        if inFlight && !committed { showing = true }
+    }
+
+    /// didCommit. Returns true when the caller should call `graceElapsed()`
+    /// after `committedGrace`.
+    mutating func commit() -> Bool {
+        guard inFlight else { return false }
+        committed = true
+        return showing
+    }
+
+    mutating func graceElapsed() {
+        if inFlight && committed { done() }
+    }
+
+    /// hush.js reported the page's state: the page is there. A report from
+    /// the old page while the new one is still on its way doesn't count.
+    mutating func pageReady() {
+        if inFlight && !committed { return }
+        done()
+    }
+
+    /// didFinish.
+    mutating func finish() { done() }
+
+    /// didFail / didFailProvisionalNavigation: stop covering whatever is there.
+    mutating func fail() {
+        inFlight = false
+        committed = false
+        waitingForDelay = false
+        showing = false
+    }
+
+    /// The page is gone (web content process crashed) or is being reloaded
+    /// on purpose: the next load shows the moon at once.
+    mutating func contentLost() { hasContent = false }
+
+    private mutating func done() {
+        hasContent = true
+        inFlight = false
+        committed = false
+        waitingForDelay = false
+        showing = false
+    }
+}
+
 final class WebController: ObservableObject {
     weak var webView: WKWebView?
     var onRoute: ((URL) -> Void)?
     /// The tab's first page. A swipe from the left edge with no history left
     /// (e.g. a chat opened from an alert) goes back here.
     var rootURL: URL?
-    func reload() { webView?.reload() }
+    /// The loading moon covers this tab (see LoadTracker).
+    @Published private(set) var isLoading = false
+    private var tracker = LoadTracker() {
+        didSet { if isLoading != tracker.showing { isLoading = tracker.showing } }
+    }
+    /// The navigation the tracker follows; callbacks for older ones are ignored.
+    private var currentNavigation: WKNavigation?
+    private var timerGen = 0
+
+    func reload() {
+        tracker.contentLost()
+        webView?.reload()
+    }
+
+    // MARK: Loading state (called on the main thread by the coordinator)
+
+    func navigationStarted(_ navigation: WKNavigation?) {
+        currentNavigation = navigation
+        timerGen += 1
+        if tracker.start() { after(LoadTracker.delay) { $0.tracker.delayElapsed() } }
+    }
+
+    func navigationCommitted(_ navigation: WKNavigation?) {
+        guard isCurrent(navigation) else { return }
+        if tracker.commit() { after(LoadTracker.committedGrace) { $0.tracker.graceElapsed() } }
+    }
+
+    func navigationFinished(_ navigation: WKNavigation?) {
+        guard isCurrent(navigation) else { return }
+        tracker.finish()
+    }
+
+    func navigationFailed(_ navigation: WKNavigation?) {
+        guard isCurrent(navigation) else { return }
+        tracker.fail()
+    }
+
+    func pageReported() { tracker.pageReady() }
+
+    func contentProcessTerminated() { tracker.contentLost() }
+
+    private func isCurrent(_ navigation: WKNavigation?) -> Bool {
+        // WebKit can pass nil (e.g. some back/forward loads); treat it as current.
+        guard let navigation, let current = currentNavigation else { return true }
+        return navigation === current
+    }
+
+    /// Runs `body` later unless another navigation has started meanwhile.
+    private func after(_ seconds: TimeInterval, _ body: @escaping (WebController) -> Void) {
+        let gen = timerGen
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self, gen == self.timerGen else { return }
+            body(self)
+        }
+    }
 
     func load(_ url: URL) { webView?.load(URLRequest(url: url)) }
 
@@ -124,7 +266,11 @@ struct InstagramWebView: UIViewRepresentable {
             context.coordinator.wasActive = isActive
             // A tab in the background plays nothing (and can't start again
             // until you come back to it).
-            if !isActive { webView.evaluateJavaScript("window.__instahushPause && window.__instahushPause()") }
+            if isActive {
+                webView.evaluateJavaScript("window.__instahushResume && window.__instahushResume()")
+            } else {
+                webView.evaluateJavaScript("window.__instahushPause && window.__instahushPause()")
+            }
             webView.setAllMediaPlaybackSuspended(!isActive)
         }
         context.coordinator.apply(settings, to: webView)
@@ -156,12 +302,25 @@ struct InstagramWebView: UIViewRepresentable {
         private var urlObservation: NSKeyValueObservation?
         private let onState: ((PageState) -> Void)?
 
+        private var rulesObserver: NSObjectProtocol?
+        /// Recent web content crashes, so a page that keeps crashing WebKit
+        /// isn't reloaded forever.
+        private var crashTimes: [Date] = []
+
         init(settings: HushSettings, onState: ((PageState) -> Void)?) {
             self.settings = settings
             self.onState = onState
             super.init()
             contentController.add(WeakHandler(self), name: "hush")
+            // Updated hide rules apply from the next page load.
+            rulesObserver = NotificationCenter.default.addObserver(forName: .hushRulesUpdated, object: nil,
+                                                                   queue: .main) { [weak self] _ in
+                guard let self else { return }
+                self.installScripts(settings: self.settings)
+            }
         }
+
+        deinit { if let o = rulesObserver { NotificationCenter.default.removeObserver(o) } }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             let origin = message.frameInfo.securityOrigin
@@ -177,6 +336,8 @@ struct InstagramWebView: UIViewRepresentable {
                                   profilePath: body["profile"] as? String ?? "",
                                   loggedOut: body["loggedOut"] as? Bool ?? false,
                                   background: body["background"] as? String ?? "")
+            // hush.js runs on the page's content, so the page is there.
+            self.controller?.pageReported()
             onState?(state)
         }
 
@@ -194,7 +355,9 @@ struct InstagramWebView: UIViewRepresentable {
 
         func installScripts(settings: HushSettings) {
             contentController.removeAllUserScripts()
+            // Hide rules are plain data (validated by RulesStore), never code.
             var prelude = "window.__instahush = \(settings.json); window.__instahushNative = true;"
+                + " window.__instahushRules = \(RulesStore.shared.json);"
             #if DEBUG
             // Debug builds only: --preview-tabs shows the logged-in look without logging in.
             if ProcessInfo.processInfo.arguments.contains("--preview-tabs") {
@@ -228,8 +391,40 @@ struct InstagramWebView: UIViewRepresentable {
             }
         }
 
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            controller?.navigationStarted(navigation)
+        }
+
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+            controller?.navigationCommitted(navigation)
+        }
+
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            controller?.navigationFinished(navigation)
+            // A tab in the background that loaded a new page (e.g. after a
+            // crash) stays paused.
+            if !wasActive { webView.evaluateJavaScript("window.__instahushPause && window.__instahushPause()") }
             NotificationCenter.default.post(name: .hushPageLoaded, object: nil)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            controller?.navigationFailed(navigation)
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+                     withError error: Error) {
+            controller?.navigationFailed(navigation)
+        }
+
+        /// WebKit's page process crashed or was killed (e.g. low memory): the
+        /// view is blank. Load the same page again, with the moon showing.
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            controller?.contentProcessTerminated()
+            let now = Date()
+            crashTimes = crashTimes.filter { now.timeIntervalSince($0) < 60 } + [now]
+            guard crashTimes.count <= 3 else { return }
+            let url = webView.url ?? controller?.rootURL ?? settings.homeURL
+            webView.load(URLRequest(url: url))
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
@@ -273,4 +468,6 @@ extension Notification.Name {
     static let hushPageLoaded = Notification.Name("hushPageLoaded")
     /// A page asks to switch tab (object: the tab's raw value, e.g. "messages").
     static let hushOpenTab = Notification.Name("hushOpenTab")
+    /// RulesStore adopted new hide rules (they apply from the next page load).
+    static let hushRulesUpdated = Notification.Name("hushRulesUpdated")
 }
