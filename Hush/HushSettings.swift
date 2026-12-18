@@ -1,7 +1,12 @@
 import Foundation
 import SwiftUI
 
-/// What Hush hides. Saved in UserDefaults and passed to hush.js as window.__instahush.
+/// Hush's internal configuration, passed to hush.js as window.__instahush.
+///
+/// Hush gives everyone one fixed, calm experience: there are no switches for what
+/// is hidden (see `applyingFixedPolicy()`). The fields stay so a future daily limit
+/// or remote rules can still adjust them. The only user choice is `messageAlerts`,
+/// which is a notification permission, not a hide/show choice.
 struct HushSettings: Codable, Equatable {
     var hideReels = true
     var allowSingleReels = true
@@ -40,7 +45,29 @@ struct HushSettings: Codable, Equatable {
 
     static let storageKey = "hushSettings"
 
+    /// The one calm experience every user gets. Older installs may have saved
+    /// other values from the retired switches; those are always overridden.
+    func applyingFixedPolicy() -> HushSettings {
+        var s = self
+        s.hideReels = true          // No Reels feed.
+        s.hideExplore = true        // No Explore page.
+        s.hideSuggested = true      // No suggested posts or accounts.
+        s.hideStories = false       // The Stories bar stays.
+        s.allowSingleReels = true   // A reel a friend sends plays once, on its own.
+        s.followingFeed = true      // Home opens the people you follow.
+        s.limitFeed = false         // Retired "stop the feed after N posts".
+        s.hideAds = false           // Never had a switch (App Store / Meta risk).
+        return s
+    }
+
+    /// Saved settings with the fixed policy applied. Only `messageAlerts` (and the
+    /// internal `feedLimit`) survive from what was stored.
     static func load(from defaults: UserDefaults = .standard) -> HushSettings {
+        loadSaved(from: defaults).applyingFixedPolicy()
+    }
+
+    /// Exactly what is stored, without the fixed policy (for tests and migrations).
+    static func loadSaved(from defaults: UserDefaults = .standard) -> HushSettings {
         guard let data = defaults.data(forKey: storageKey),
               let s = try? JSONDecoder().decode(HushSettings.self, from: data) else { return HushSettings() }
         return s
@@ -56,19 +83,25 @@ struct HushSettings: Codable, Equatable {
 }
 
 final class SettingsStore: ObservableObject {
+    private let defaults: UserDefaults
+
     @Published var settings: HushSettings {
         didSet {
-            settings.save()
+            // Nothing can switch the protections back off, whoever sets this.
+            let fixed = settings.applyingFixedPolicy()
+            if fixed != settings { settings = fixed }
+            settings.save(to: defaults)
             // Turning message alerts off stops background inbox checks right away.
             if oldValue.messageAlerts && !settings.messageAlerts { MessageAlerts.shared.cancelRefresh() }
         }
     }
-    init() {
-        var s = HushSettings.load()
-        s.hideReels = true // Reels are always hidden; there is no switch for them.
-        s.limitFeed = false // tony removed "Stop the feed after N posts" (17 Dec).
-        s.hideAds = false // Ignore retired preferences in older installs.
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let s = HushSettings.load(from: defaults)
         settings = s
+        // Overwrite preferences saved by older versions with the fixed policy.
+        s.save(to: defaults)
     }
 }
 
