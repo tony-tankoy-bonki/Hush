@@ -493,6 +493,10 @@
     // info?") are drawn after main in the same layer, so they stay on top and tappable.
     emptyCardParent(doc).appendChild(card);
     placeEmptyCard(doc, card);
+    // Tell the app: a soft tap, and the calm moment it waits for (see CalmMoments.swift).
+    var hv = doc.defaultView;
+    var hh = hv && hv.webkit && hv.webkit.messageHandlers && hv.webkit.messageHandlers.hush;
+    if (hh) try { hh.postMessage({ caughtUp: true }); } catch (err) {}
   }
 
   // The caught-up screen is a solid page under Instagram's header (Following,

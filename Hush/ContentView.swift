@@ -13,6 +13,8 @@ struct ContentView: View {
     /// The keyboard is up (e.g. writing a comment): the tab bar steps aside so
     /// the page's comment box sits right on the keyboard.
     @State private var keyboardUp = false
+    /// "New in Hush" after an update, once per version.
+    @State private var whatsNew: [WhatsNew.Item]?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -121,7 +123,31 @@ struct ContentView: View {
                     .tint(Color.hush)
             }
             .hushGoodToKnow()
-            .hushSupporterOffer(isClear: !showAlertsPrompt && !showActivity && !showSettings)
+            .hushSupporterOffer(isClear: !showAlertsPrompt && !showActivity && !showSettings && whatsNew == nil)
+            .onReceive(NotificationCenter.default.publisher(for: .hushCaughtUp)) { note in
+                // Only the tab you're looking at.
+                guard (note.object as AnyObject?) === tabs.controller(tabs.selected) else { return }
+                CaughtUp.didShow()
+            }
+            .onAppear {
+                // A fresh install has nothing "new"; the welcome says hello instead.
+                if !UserDefaults.standard.bool(forKey: WelcomeView.shownKey) {
+                    WhatsNew.markCurrentSeen()
+                } else if let items = WhatsNew.itemsToShow() {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { whatsNew = items }
+                }
+            }
+            .sheet(isPresented: Binding(get: { whatsNew != nil }, set: { if !$0 { closeWhatsNew() } })) {
+                WhatsNewView(items: whatsNew ?? []) { closeWhatsNew() }
+                    .presentationDetents([.large])
+                    .presentationDragIndicator(.visible)
+                    .tint(Color.hush)
+            }
+    }
+
+    private func closeWhatsNew() {
+        WhatsNew.markCurrentSeen()
+        whatsNew = nil
     }
 
     /// Signed in, once Home has drawn its first page (so app start isn't
