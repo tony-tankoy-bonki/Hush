@@ -5,6 +5,8 @@ struct ContentView: View {
     @EnvironmentObject var store: SettingsStore
     @State private var showSettings = false
     @State private var showActivity = false
+    /// Hush's calm people search (AccountSearchView).
+    @State private var showSearch = false
     @State private var showAlertsPrompt = false
     @Environment(\.scenePhase) private var phase
     /// Created once per launch: a cold launch may reopen each tab where it was (PlaceMemory).
@@ -20,6 +22,7 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             HushTopBar(showActions: tabs.showBar,
+                       onSearch: { showSearch = true },
                        onCreatePost: { tabs.instagramAction("createPost", settings: store.settings) },
                        onCreateStory: { tabs.instagramAction("createStory", settings: store.settings) },
                        onActivity: { showActivity = true },
@@ -77,6 +80,7 @@ struct ContentView: View {
                 let args = ProcessInfo.processInfo.arguments
                 if args.contains("--show-settings") { showSettings = true }
                 if args.contains("--show-alerts-prompt") { showAlertsPrompt = true }
+                if args.contains("--show-search") { showSearch = true }
                 #endif
                 RulesStore.shared.refreshIfStale()
                 LimitsStore.shared.refreshIfStale()
@@ -85,6 +89,7 @@ struct ContentView: View {
             // Activity sheet and the keyboard (e.g. after a caption).
             .onReceive(NotificationCenter.default.publisher(for: .hushPosted)) { _ in
                 showActivity = false
+                showSearch = false
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             }
             .onReceive(NotificationCenter.default.publisher(for: .hushPageLoaded)) { _ in
@@ -120,13 +125,20 @@ struct ContentView: View {
                     .environmentObject(store)
                     .tint(Color.hush)
             }
+            .fullScreenCover(isPresented: $showSearch) {
+                AccountSearchView(onOpen: { url in
+                    showSearch = false
+                    tabs.openInHome(url)
+                }, onClose: { showSearch = false })
+                    .tint(Color.hush)
+            }
             .fullScreenCover(isPresented: $showSettings) {
                 SettingsView(onReload: { tabs.reloadSelected() })
                     .environmentObject(store)
                     .tint(Color.hush)
             }
             .hushGoodToKnow()
-            .hushSupporterOffer(isClear: !showAlertsPrompt && !showActivity && !showSettings && whatsNew == nil)
+            .hushSupporterOffer(isClear: !showAlertsPrompt && !showActivity && !showSearch && !showSettings && whatsNew == nil)
             .onReceive(NotificationCenter.default.publisher(for: .hushCaughtUp)) { note in
                 // Only the tab you're looking at.
                 guard (note.object as AnyObject?) === tabs.controller(tabs.selected) else { return }
