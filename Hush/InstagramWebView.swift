@@ -556,6 +556,13 @@ struct InstagramWebView: UIViewRepresentable {
                 }
                 return
             }
+            // The feed's "You're all caught up" screen appeared (not in the Activity sheet).
+            if body["caughtUp"] != nil {
+                if sheet == nil {
+                    NotificationCenter.default.post(name: .hushCaughtUp, object: self.controller)
+                }
+                return
+            }
             // A photo upload in the page: the iOS photo picker instead of WebKit's menu.
             if let pick = body["pick"] as? [String: Any] {
                 if let wv = message.webView {
