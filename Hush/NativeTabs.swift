@@ -160,9 +160,21 @@ final class TabsModel: ObservableObject {
     /// The Hush bar's + (new post) and heart (activity) run Instagram's own
     /// controls in the Home tab, so they behave exactly like Instagram's.
     func instagramAction(_ kind: String, settings: HushSettings) {
-        UISelectionFeedbackGenerator().selectionChanged()
         if selected != .home { selected = .home }
         controller(.home).runAction(kind)
+    }
+
+    /// A page opened from the Activity sheet: show it in Home, keeping Home's
+    /// back history so back returns to the feed.
+    func openInHome(_ url: URL) {
+        DispatchQueue.main.async {
+            self.selected = .home
+            if self.controllers[.home]?.webView != nil {
+                self.controller(.home).load(url)
+            } else {
+                self.pendingStart[.home] = url
+            }
+        }
     }
 
     private func openInMessages(_ url: URL) {
@@ -186,7 +198,10 @@ struct HushTabBar: View {
         HStack(spacing: 0) {
             ForEach(HushTab.allCases) { tab in
                 let on = tabs.highlighted == tab
-                Button { tabs.tap(tab, settings: settings) } label: {
+                Button {
+                    if tabs.selected != tab { Haptics.select() } else { Haptics.tap() }
+                    tabs.tap(tab, settings: settings)
+                } label: {
                     Image(systemName: on ? tab.icon + ".fill" : tab.icon)
                         .font(.system(size: 23, weight: .regular))
                         .foregroundStyle(on ? Color.hush : Color.primary)

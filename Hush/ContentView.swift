@@ -4,6 +4,7 @@ import UIKit
 struct ContentView: View {
     @EnvironmentObject var store: SettingsStore
     @State private var showSettings = false
+    @State private var showActivity = false
     @State private var showAlertsPrompt = false
     @Environment(\.scenePhase) private var phase
     @StateObject private var tabs = TabsModel()
@@ -15,7 +16,7 @@ struct ContentView: View {
         VStack(spacing: 0) {
             HushTopBar(showActions: tabs.showBar,
                        onCreate: { tabs.instagramAction("create", settings: store.settings) },
-                       onActivity: { tabs.instagramAction("activity", settings: store.settings) },
+                       onActivity: { showActivity = true },
                        onSettings: { showSettings = true })
             ZStack {
                 ForEach(tabs.opened) { tab in
@@ -74,6 +75,11 @@ struct ContentView: View {
                     .environmentObject(store)
                     .tint(Color.hush)
                     .presentationDetents([.large])
+            }
+            .sheet(isPresented: $showActivity) {
+                ActivitySheet(onOpen: { url in tabs.openInHome(url) })
+                    .environmentObject(store)
+                    .tint(Color.hush)
             }
             .fullScreenCover(isPresented: $showSettings) {
                 SettingsView(onReload: { tabs.reloadSelected() })
