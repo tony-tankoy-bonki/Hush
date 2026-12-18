@@ -57,6 +57,11 @@ final class AccountSearchTests: XCTestCase {
         let url = AccountSearchClient.url(for: "sam & co")!
         XCTAssertEqual(url.host, "www.instagram.com")
         XCTAssertTrue(url.absoluteString.contains("query=sam%20%26%20co"), url.absoluteString)
+        for e in AccountSearchClient.endpoints {
+            let u = AccountSearchClient.url(for: "x", endpoint: e)!
+            XCTAssertEqual(u.host, "www.instagram.com")
+            XCTAssertTrue(u.path.hasSuffix("/search/topsearch"), u.path)
+        }
     }
 
     private var suites: [String] = []

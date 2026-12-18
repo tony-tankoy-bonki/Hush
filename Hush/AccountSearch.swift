@@ -104,8 +104,13 @@ struct RecentSearches {
 /// Asks Instagram web's search for people, signed in with the app's own
 /// web cookies (the same way MessageAlerts reads the inbox).
 enum AccountSearchClient {
-    static func url(for query: String) -> URL? {
-        var c = URLComponents(string: "https://www.instagram.com/api/v1/web/search/topsearch/")!
+    /// The website's current search address, then its older one (same JSON),
+    /// in case Instagram moves it back.
+    static let endpoints = ["https://www.instagram.com/api/v1/web/search/topsearch/",
+                            "https://www.instagram.com/web/search/topsearch/"]
+
+    static func url(for query: String, endpoint: String = endpoints[0]) -> URL? {
+        var c = URLComponents(string: endpoint)!
         c.queryItems = [URLQueryItem(name: "context", value: "user"),
                         URLQueryItem(name: "query", value: query)]
         return c.url
@@ -121,7 +126,15 @@ enum AccountSearchClient {
     enum Failure: Error { case signedOut, unavailable }
 
     static func search(_ query: String) async throws -> [SearchAccount] {
-        guard let url = url(for: query) else { return [] }
+        do {
+            return try await search(query, endpoint: endpoints[0])
+        } catch Failure.unavailable {
+            return try await search(query, endpoint: endpoints[1])
+        }
+    }
+
+    private static func search(_ query: String, endpoint: String) async throws -> [SearchAccount] {
+        guard let url = url(for: query, endpoint: endpoint) else { return [] }
         let all = await cookies().filter { MessageAlerts.appliesToInstagram($0, path: url.path) }
         guard all.contains(where: { $0.name == "sessionid" }) else { throw Failure.signedOut }
         var req = URLRequest(url: url)
