@@ -5,6 +5,7 @@ import UIKit
 enum Haptics {
     private static let light = UIImpactFeedbackGenerator(style: .light)
     private static let selection = UISelectionFeedbackGenerator()
+    private static let notification = UINotificationFeedbackGenerator()
 
     /// A button press, e.g. +, heart or settings.
     static func tap() {
@@ -16,5 +17,11 @@ enum Haptics {
     static func select() {
         selection.selectionChanged()
         selection.prepare()
+    }
+
+    /// Something went through, e.g. a post or story was shared.
+    static func success() {
+        notification.notificationOccurred(.success)
+        notification.prepare()
     }
 }

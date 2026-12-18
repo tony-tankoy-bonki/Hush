@@ -46,6 +46,9 @@ struct ContentView: View {
             }
             // Behind every tab: the app's own background, never white.
             .background(Color(uiColor: .systemBackground))
+            // A story or post was shared: the calm "Posted" moment over the
+            // web area (the bars stay), then back to the feed.
+            .overlay { PostedLayer(flow: tabs.posted) }
             // A calm note (e.g. signed out) over the top of the page only.
             .overlay(alignment: .top) {
                 NoticeLayer(notice: tabs.notice) { tabs.dismissNotice() }
@@ -74,6 +77,12 @@ struct ContentView: View {
                 #endif
                 RulesStore.shared.refreshIfStale()
                 LimitsStore.shared.refreshIfStale()
+            }
+            // Shared from anywhere: the moment shows on Home, so close the
+            // Activity sheet and the keyboard (e.g. after a caption).
+            .onReceive(NotificationCenter.default.publisher(for: .hushPosted)) { _ in
+                showActivity = false
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             }
             .onReceive(NotificationCenter.default.publisher(for: .hushPageLoaded)) { _ in
                 maybeAskForAlerts()

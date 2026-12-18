@@ -31,6 +31,8 @@ final class TabsModel: ObservableObject {
     @Published private(set) var state = PageState()
     /// The calm note shown over the top of the page, if any (see NoticeView).
     @Published private(set) var notice: NoticeKind?
+    /// The "Posted" moment over the web area (see PostedFlow, PostedLayer).
+    @Published private(set) var posted = PostedFlow()
     var noticeRule = SignOutNoticeRule()
     #if DEBUG
     /// Debug builds: --preview-tabs shows the bar without logging in.
@@ -55,9 +57,16 @@ final class TabsModel: ObservableObject {
             if !self.opened.contains(tab) { self.opened.append(tab) }
             self.selected = tab
         }
+        postedObserver = NotificationCenter.default.addObserver(forName: .hushPosted, object: nil, queue: .main) { [weak self] note in
+            guard let raw = note.userInfo?["kind"] as? String, let kind = PostedKind(rawValue: raw) else { return }
+            self?.handlePosted(kind, from: note.object as? WebController)
+        }
     }
     private var tabObserver: NSObjectProtocol?
-    deinit { if let o = tabObserver { NotificationCenter.default.removeObserver(o) } }
+    private var postedObserver: NSObjectProtocol?
+    deinit {
+        for o in [tabObserver, postedObserver].compactMap({ $0 }) { NotificationCenter.default.removeObserver(o) }
+    }
 
     /// Signed in: the tab bar, and the top bar's +, heart and settings.
     /// Signed out (or not known yet): only the moon and "Hush".
@@ -67,6 +76,7 @@ final class TabsModel: ObservableObject {
         if let c = controllers[tab] { return c }
         let c = WebController()
         c.onRoute = { [weak self] url in self?.recordRoute(url, in: tab) }
+        if tab == .home { c.onContentReady = { [weak self] in self?.posted.feedReady() } }
         controllers[tab] = c
         return c
     }
@@ -162,6 +172,28 @@ final class TabsModel: ObservableObject {
     func instagramAction(_ kind: String, settings: HushSettings) {
         if selected != .home { selected = .home }
         controller(.home).runAction(kind)
+    }
+
+    /// A story or post was shared (hush.js's `posted`, from any tab): the
+    /// "Posted" moment over the web area with a success tap, on the Home tab.
+    /// After `PostedFlow.hold` Home loads its feed (and the tab it came from,
+    /// if another, leaves Instagram's editor); the moment fades once the feed
+    /// is ready, or after `PostedFlow.maxWait`.
+    func handlePosted(_ kind: PostedKind, from source: WebController?) {
+        guard posted.show(kind) else { return }
+        Haptics.success()
+        if !opened.contains(.home) { opened.insert(.home, at: 0) }
+        if selected != .home { selected = .home }
+        let gen = posted.generation
+        DispatchQueue.main.asyncAfter(deadline: .now() + PostedFlow.hold) { [weak self] in
+            guard let self, self.posted.holdElapsed(generation: gen) else { return }
+            let home = self.controller(.home)
+            if let source, source !== home, let root = source.rootURL { source.load(root) }
+            home.load(home.rootURL ?? HushSettings().homeURL)
+            DispatchQueue.main.asyncAfter(deadline: .now() + PostedFlow.maxWait) { [weak self] in
+                self?.posted.timedOut(generation: gen)
+            }
+        }
     }
 
     /// A page opened from the Activity sheet: show it in Home, keeping Home's
