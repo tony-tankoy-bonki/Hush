@@ -209,4 +209,11 @@ final class LoadTrackerTests: XCTestCase {
         XCTAssertEqual(NativePhotoPicker.filter(accept: "image/jpeg,image/png"), .images)
         XCTAssertEqual(NativePhotoPicker.filter(accept: "video/mp4,video/quicktime"), .videos)
     }
+
+    func testOfflineErrorsShowTheOfflineScreen() {
+        XCTAssertTrue(WebController.isOffline(NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)))
+        XCTAssertTrue(WebController.isOffline(NSError(domain: NSURLErrorDomain, code: NSURLErrorTimedOut)))
+        XCTAssertFalse(WebController.isOffline(NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled)))
+        XCTAssertFalse(WebController.isOffline(NSError(domain: "WebKitErrorDomain", code: 102)))
+    }
 }

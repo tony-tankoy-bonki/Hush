@@ -27,6 +27,7 @@ struct ActivitySheet: View {
             ActivityWebSlot(preloader: preloader, settings: store.settings)
                 // The moon only while nothing has been drawn yet.
                 .overlay { MoonLoadingOverlay(controller: preloader.controller) }
+                .overlay { OfflineView(controller: preloader.controller) }
                 .background(Color(uiColor: .systemBackground))
                 .ignoresSafeArea(.container, edges: .bottom)
                 .navigationTitle("Notifications")

@@ -160,6 +160,7 @@ final class WebController: ObservableObject {
     // MARK: Loading state (called on the main thread by the coordinator)
 
     func navigationStarted(_ navigation: WKNavigation?) {
+        offline = false
         currentNavigation = navigation
         timerGen += 1
         if quietNext {
@@ -180,7 +181,29 @@ final class WebController: ObservableObject {
         if tracker.finish() { after(LoadTracker.splashGrace) { $0.tracker.splashGraceElapsed() } }
     }
 
-    func navigationFailed(_ navigation: WKNavigation?) {
+    /// The last page load failed for want of a connection: the tab shows
+    /// the calm offline screen (OfflineView) until a retry gets through.
+    @Published private(set) var offline = false
+
+    /// Errors that mean "no connection", not a broken page.
+    static func isOffline(_ error: Error) -> Bool {
+        let e = error as NSError
+        guard e.domain == NSURLErrorDomain else { return false }
+        return [NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost, NSURLErrorTimedOut,
+                NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost, NSURLErrorDataNotAllowed,
+                NSURLErrorInternationalRoamingOff].contains(e.code)
+    }
+
+    /// Try again from the offline screen (or when the connection comes back).
+    func retry() {
+        guard offline else { return }
+        offline = false
+        guard let wv = webView else { return }
+        if wv.url == nil, let root = rootURL { wv.load(URLRequest(url: root)) } else { wv.reload() }
+    }
+
+    func navigationFailed(_ navigation: WKNavigation?, error: Error? = nil) {
+        if let error, Self.isOffline(error) { offline = true }
         guard isCurrent(navigation) else { return }
         tracker.fail()
     }
@@ -491,12 +514,12 @@ struct InstagramWebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            controller?.navigationFailed(navigation)
+            controller?.navigationFailed(navigation, error: error)
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
                      withError error: Error) {
-            controller?.navigationFailed(navigation)
+            controller?.navigationFailed(navigation, error: error)
         }
 
         /// WebKit's page process crashed or was killed (e.g. low memory): the

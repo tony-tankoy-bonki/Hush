@@ -64,6 +64,17 @@ struct SettingsView: View {
                     Text("Message alerts can be delayed. iOS decides when Hush can check your inbox in the background.")
                 }
 
+                // What the web version can't do, said plainly (see GoodToKnow).
+                Section {
+                    ForEach(GoodToKnow.items, id: \.self) { item in
+                        Text(item).font(.subheadline)
+                    }
+                } header: {
+                    Text("Good to know")
+                } footer: {
+                    Text(GoodToKnow.footer)
+                }
+
                 Section {
                     NavigationLink {
                         BugReportView()
