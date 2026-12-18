@@ -156,6 +156,15 @@ struct LoadTracker: Equatable {
     /// on purpose: the next load shows the moon at once.
     mutating func contentLost() { hasContent = false }
 
+    /// A refresh you asked for (pull to refresh, Refresh, the tab bar): held
+    /// like a cold launch, so the moon covers Instagram's splash, its grey
+    /// boxes and an empty feed until real posts are there (tony's phone, 18
+    /// Dec: a pull to refresh flashed the splash and "You're all caught up").
+    mutating func refreshing() {
+        hasContent = false
+        cold = true
+    }
+
     private mutating func done() {
         hasContent = true
         cold = false
@@ -232,7 +241,7 @@ final class WebController: ObservableObject {
     var hasContent: Bool { tracker.hasContent }
 
     func reload() {
-        tracker.contentLost()
+        tracker.refreshing()
         // After a failed first load WebKit has no URL, and reload() does nothing.
         if let wv = webView, wv.url == nil, let url = failedURL ?? rootURL {
             wv.load(URLRequest(url: url))
@@ -596,9 +605,13 @@ struct InstagramWebView: UIViewRepresentable {
         }
 
         @objc func pulled(_ sender: UIRefreshControl) {
-            (sender.superview?.superview as? WKWebView)?.reload()
-            // Stop the spinner once the reload is under way.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { sender.endRefreshing() }
+            if let controller, controller.webView != nil {
+                // The moon takes over from the spinner until the posts are back.
+                controller.reload()
+            } else {
+                (sender.superview?.superview as? WKWebView)?.reload()
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { sender.endRefreshing() }
         }
 
         private static let hushSource: String = {
