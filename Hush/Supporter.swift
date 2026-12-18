@@ -183,8 +183,20 @@ struct SupporterView: View {
                             in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .padding(.top, 24)
 
+                HStack(spacing: 10) {
+                    MakerAvatar(size: 32)
+                    Text("\(MakerNote.supporterLine) – \(MakerNote.name)")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 4)
+                .padding(.top, 16)
+                .accessibilityElement(children: .combine)
+
                 if !store.isSupporter {
-                    buyButton.padding(.top, 24)
+                    buyButton.padding(.top, 20)
                     Text("Shared with your family through Family Sharing.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
