@@ -433,7 +433,10 @@
     var card = doc.getElementById("__ih-empty");
     var anyVisible = false;
     for (var i = 0; i < articles.length; i++) if (!articles[i].classList.contains("__ih-hidden")) { anyVisible = true; break; }
-    var loggedOut = !!doc.querySelector('a[href*="/accounts/login"], input[name="password"]');
+    // Never over a signed-out page (tony's phone, 18 Dec: the card covered
+    // Meta's password page after logging out, so you couldn't sign in).
+    var loggedOut = !!doc.querySelector('a[href*="/accounts/login"], input[name="password"]') ||
+      signingIn(doc) || pageState(doc).loggedOut;
     // Posts aren't always <article>: never cover a page that still shows a
     // big photo or video.
     // Never over an open Instagram sheet (e.g. "Save your login info?"), or
@@ -1910,7 +1913,7 @@
   function pageState(doc) {
     var bar = doc.querySelector(".__ih-tabbar");
     var loggedOut = !!doc.querySelector(SIGNED_OUT_LINK) ||
-      (!bar && (signedOutLanding(doc) || !!appSheetText(doc)));
+      (!bar && (signedOutLanding(doc) || !!appSheetText(doc) || signInForm(doc)));
     var profile = "";
     if (bar) {
       var links = bar.querySelectorAll("a[href]");
@@ -1939,18 +1942,35 @@
   }
   // Instagram's signed-out welcome page ("Open Instagram", "Log In or Sign
   // Up") has no login link or form: its Log In and Sign Up are buttons.
+  // Its saved-profile chooser after logging out (tony's phone, 18 Dec:
+  // photo, "tonybxy", "Continue", "Use another profile", "Create new
+  // account", "Meta") has none either, nor does Meta's "Log in to your Meta
+  // Account" password page until its form is drawn.
+  var SIGNED_OUT_TITLE = /^(?:log in to your meta account|log in to instagram|log into instagram)$/;
   function signedOutLanding(doc) {
-    var els = doc.querySelectorAll("button, [role='button'], a, span, div[dir]");
-    var login = false, signup = false;
-    for (var i = 0; i < els.length && i < 400; i++) {
+    var els = doc.querySelectorAll("button, [role='button'], a, span, div[dir], h1, h2, h3");
+    var login = false, signup = false, other = false, create = false;
+    for (var i = 0; i < els.length && i < 600; i++) {
       if (els[i].children.length > 2) continue;
-      var t = (els[i].textContent || "").trim().toLowerCase();
-      if (t.length > 12) continue;
+      var t = (els[i].textContent || "").trim().toLowerCase().replace(/\s+/g, " ");
+      if (t.length > 30) continue;
+      if (SIGNED_OUT_TITLE.test(t)) return true;
+      if (t.length > 20) continue;
       if (t === "log in" || t === "log into instagram") login = true;
       else if (t === "sign up") signup = true;
-      if (login && signup) return true;
+      else if (t === "use another profile" || t === "use another account" || t === "switch accounts") other = true;
+      else if (t === "create new account") create = true;
+      if ((login && signup) || (other && create)) return true;
     }
     return false;
+  }
+  // A password box is a sign-in form, except on pages you use signed in
+  // (change password, account settings).
+  var SIGNIN_FORM = "input[type='password'], input[autocomplete='current-password']";
+  var SIGNED_IN_FORMS = /^\/accounts\/(?!login|onetap|signup|emailsignup|password\/reset)/i;
+  function signInForm(doc) {
+    var path = (doc.location && doc.location.pathname) || "/";
+    return !SIGNED_IN_FORMS.test(path) && !!doc.querySelector(SIGNIN_FORM);
   }
   // Logged in last time (this tab's session, or the app's hint): while a page
   // is still loading its header can arrive before the tab bar that proves
