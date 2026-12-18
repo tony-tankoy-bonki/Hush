@@ -32,15 +32,19 @@ struct HushApp: App {
                 }
             }
             .tint(Color.hush)
+            .onAppear { if phase == .active { UsageTracker.shared.start() } }
         }
             .onChange(of: phase) { newPhase in
                 let enabled = store.settings.messageAlerts
                 switch newPhase {
                 case .active:
+                    UsageTracker.shared.start()
                     MessageAlerts.shared.clearBadge()
                 case .background:
                     Task { await MessageAlerts.shared.scheduleRefreshIfAllowed(enabled: enabled) }
-                default: break
+                    UsageTracker.shared.stop()
+                default:
+                    UsageTracker.shared.stop()
                 }
             }
             .backgroundTask(.appRefresh(MessageAlerts.refreshTaskID)) {
