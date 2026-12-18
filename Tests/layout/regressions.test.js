@@ -70,7 +70,11 @@ test("tony's account (17 Dec, c1bf006 + a438ef8): the Hush bar's + sends Instagr
     const plus = document.getElementById("plus");
     for (const t of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click"]) plus.addEventListener(t, () => seen.push(t));
     const result = window.__instahushAction("create");
-    return { result, seen, touch: typeof Touch === "function" && typeof TouchEvent === "function" };
+    // Only where the engine can actually build a touch (desktop WebKit has the
+    // constructors but throws without a touch screen).
+    let touch = false;
+    try { new TouchEvent("touchstart", { touches: [new Touch({ identifier: 9, target: plus })] }); touch = true; } catch (e) {}
+    return { result, seen, touch };
   });
   assert.equal(got.result, "clicked");
   // Instagram's + menu doesn't open on a bare click(): it needs the presses too.
