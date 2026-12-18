@@ -77,8 +77,11 @@ jobs:
 
   # Real app screenshots on the smallest and largest iPhones, light and dark, for
   # a human to look at. Never a gate: it may fail without failing the run, and
-  # publish does not wait for it.
+  # publish does not wait for it. It starts only after the build and unit tests,
+  # so it never takes a macOS runner they are waiting for (they were cancelled
+  # without ever getting one twice on 18 Dec).
   simulator-screenshots:
+    needs: [unit-tests, build]
     runs-on: macos-15
     continue-on-error: true
     timeout-minutes: 30
