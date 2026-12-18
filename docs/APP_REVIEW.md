@@ -1,0 +1,112 @@
+# App Review package: Hush: Calm Social
+
+Everything needed to get Hush through Apple's review, in one place. Written 18 Dec 2026.
+
+The listing text itself is in [APP_STORE.md](APP_STORE.md). This file covers what Apple's reviewer sees and the questions they may ask.
+
+## 1. Before you submit (owner checklist)
+
+- [ ] **Demo Instagram account.** Make a new Instagram account just for review (not your own). Have it follow 5 to 10 public accounts that post often (for example news or nature accounts) and send it one message with a shared reel from your own account, so the reviewer can see a reel open on its own. Turn off two-factor login on this account, or the reviewer will be stuck at a code screen.
+- [ ] **Put the demo login in App Store Connect only**: App Review Information > Sign-in required > user name and password. Never put it in this repo, which is public.
+- [ ] **Contact details** in App Review Information: your name, phone and email, so Apple can call instead of rejecting.
+- [ ] **Paste the notes** from section 2 into App Review Information > Notes.
+- [ ] **Attach a screen recording** (optional but strongly helps 4.2): 30 to 60 seconds on an iPhone showing the welcome, the feed opening on Following, the caught-up screen, Messages tab, a shared reel, the Activity sheet, Settings with This week in Hush, and How Hush works. Upload it to App Review Information > Attachment.
+- [ ] **Age rating** questionnaire answered as in section 4.
+- [ ] **App Privacy**: "Data Not Collected" (section 5 says why that's true).
+- [ ] **Support URL**: https://tony-tankoy-bonki.github.io/Hush/support/
+- [ ] **Privacy policy URL**: https://tony-tankoy-bonki.github.io/Hush/privacy/
+- [ ] **Name, subtitle, icon, screenshots and keywords** contain no "Instagram" word or Instagram logo (rules 4.1(c) and 5.2.1). The description may say Instagram in plain text, with the not-affiliated line.
+- [ ] **Screenshots** show no real people's photos or names. Use the demo account, or blur.
+- [ ] **Version** is not 0.x (Apple accepts it, but 1.0 reads as finished). `MARKETING_VERSION` is in `project.yml`.
+
+## 2. Notes for the reviewer (paste into App Store Connect)
+
+Keep this under 4,000 characters. Update the feature list when features change.
+
+```
+Hush is a focus tool for people who want to keep in touch with friends on Instagram without the parts designed to keep them scrolling.
+
+HOW TO REVIEW
+1. Open Hush. A short welcome appears once; tap Continue.
+2. Sign in on Instagram's own login page with the demo account in the Sign-in section. Hush never sees or stores the password: it is typed into Instagram's website.
+3. The feed opens on Following (people you follow, newest first). Reels, Explore and suggested posts are hidden. When nothing is left but hidden posts, Hush shows "You're all caught up" instead of more suggestions (the demo account follows few accounts, so this appears quickly).
+4. Messages tab: open the chat with a shared reel. It plays once, on its own, with no swiping into more reels.
+5. Tap the heart at the top right for the native Activity sheet. Tap + for the native Post/Story menu.
+6. Tap the sliders button (top right) for Settings: "This week in Hush", How Hush works, message alerts, app icons and Report a bug.
+
+WHAT HUSH ADDS ON TOP OF THE WEBSITE (native SwiftUI)
+- Native tab bar (Home, Messages, Profile), each tab kept alive, with pull to refresh and swipe back
+- Native top bar, Activity sheet and Post/Story menu
+- "You're all caught up" screen when only hidden posts are left
+- Native photo and video picker for posting
+- "Posted" confirmation screen after sharing
+- Message alerts: background refresh checks the inbox and shows a notification and app badge (opt-in)
+- "This week in Hush" usage chart, stored only on the device
+- "How Hush works" page explaining what is and isn't available, with optional handoff to Safari or Instagram's app
+- Welcome screen, offline screen with automatic retry, signed-out screen, moon loading animation that respects Reduce Motion
+- Haptics, alternate app icons, Report a bug
+- Navigation rules that stop the Reels feed and Explore from opening
+
+THIRD-PARTY CONTENT (5.2.2)
+Hush works like a focused browser for instagram.com. The user signs in on Instagram's own public website with their own account, and every page and request is the same one Instagram's mobile website makes in Safari. Hush does not use any private or unofficial API, does not download, store, copy or share anyone's content, does not remove or change ads, and has no servers. Links to other websites open in Safari. Hush is not affiliated with Instagram or Meta, and says so in the listing and in the app. Instagram's name appears only in plain text.
+
+PRIVACY
+No account, no analytics, no tracking, no third-party SDKs. Usage time is counted on the device and never leaves it. Bug reports are only sent when the user chooses to, and contain device model and app version only.
+
+PERMISSIONS
+Photos, camera and microphone are only requested when the user chooses to post or send something. Notifications are requested once, with an explanation, after sign-in. Background fetch is used only for message alerts.
+```
+
+## 3. Answers ready for likely questions
+
+**4.2 Minimum functionality ("this is just a website").** Point to the native feature list above and the screen recording. Hush changes how Instagram is used (no endless feeds, an end to the feed, usage awareness, calm alerts), which a bookmark cannot do. If rejected with a generic 4.2 message, reply in Resolution Center listing each native screen with a screenshot, then appeal at https://developer.apple.com/contact/app-store/?topic=appeal if needed.
+
+**5.2.2 Third-party services ("show you are permitted to use Instagram").** Reply: Hush displays instagram.com in a WKWebView exactly as Safari would, with the user's own sign-in on Instagram's own page. It doesn't access Instagram through any API, doesn't scrape or store content, and doesn't remove ads or bypass any Instagram limit. Users agree to Instagram's terms when they sign in on Instagram's page. Similar apps approved on the App Store work the same way. Hush will add any attribution Apple asks for.
+
+Honest caveat: message alerts read the user's own inbox through the same web request Instagram's website makes when you open Messages. If Apple asks specifically about this, say so plainly, and offer to remove alerts rather than lose the app.
+
+**4.1(c) / 5.2.1 Brand.** Name, subtitle, icon and screenshots have no Instagram marks. The description says "Instagram" in plain text only, with: "Hush is an independent app and is not affiliated with, endorsed or sponsored by Instagram or Meta Platforms, Inc. Instagram is a trademark of Meta Platforms, Inc."
+
+**1.2 User-generated content (report and block).** All content and messaging are Instagram's own, inside Instagram's website, so Instagram's report, block, mute and restrict tools are all available in Hush, unchanged. Hush hides nothing related to safety.
+
+**2.3 Accurate listing.** The listing's "Good to know" paragraph names what the website can't do (making Reels, Live, calls, some story stickers). Message alerts are described as checked in the background, so they can arrive a few minutes late.
+
+**2.5.4 Background modes.** `fetch` is used only to check for new messages for alerts and the badge. No audio, location or VoIP modes.
+
+## 4. Age rating questionnaire
+
+Apple's 2026 questionnaire. Answer for what can appear in the app, which includes other people's Instagram posts and messages.
+
+| Question | Answer | Why |
+|---|---|---|
+| Parental controls | No | |
+| Age assurance | No | |
+| Unrestricted web access | **No** | Only Instagram's site loads in Hush; every other link opens in Safari |
+| User-generated content | **Yes** | Instagram posts, comments and messages |
+| Messaging and chat | **Yes** | Instagram messages |
+| Advertising | **Yes** | Instagram's website shows its own ads; Hush adds none |
+| Profanity or crude humour | Infrequent/mild | Same as any social feed |
+| Mature or suggestive themes | Infrequent/mild | |
+| Cartoon, fantasy or realistic violence | Infrequent/mild | |
+| Sexual content or nudity | None | Instagram's rules ban it |
+| Alcohol, tobacco, drugs | Infrequent/mild | |
+| Gambling, contests, horror, medical | None | |
+
+Expected rating: **13+** (Apple's minimum for apps with social and messaging features from 2026). Instagram's own minimum age is also 13. If App Store Connect works out a different rating from these answers, use its result and update this file.
+
+## 5. App Privacy ("Data Not Collected")
+
+This is true because:
+- Hush has no servers, account or analytics. `PrivacyInfo.xcprivacy` declares no tracking, no tracking domains and no collected data.
+- Instagram login and cookies stay in the app's web view on the device and go only to Instagram, which is Instagram's own collection, not Hush's.
+- Usage time ("This week in Hush") stays on the device.
+- Bug reports are sent by the user from Mail or a GitHub page they review first, so Apple counts them as user-initiated, not collected.
+
+If any analytics, crash reporter or purchase server is ever added, this label and the privacy policy must change in the same release.
+
+## 6. If it's rejected
+
+1. Read the exact guideline number in Resolution Center.
+2. Reply calmly with the matching answer from section 3, plus screenshots. Many 4.2 rejections are reversed on reply.
+3. Fix only what's asked. Don't add new features in the same resubmission.
+4. Appeal to the App Review Board only after a reply has failed.
