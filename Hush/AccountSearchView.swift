@@ -4,7 +4,7 @@ import SwiftUI
 /// no suggested posts, no hashtags or places. Tapping someone opens their
 /// profile in Home.
 struct AccountSearchView: View {
-    @StateObject private var model = AccountSearchModel()
+    @StateObject private var model = AccountSearchModel.live()
     @FocusState private var focused: Bool
     var onOpen: (URL) -> Void
     var onClose: () -> Void
@@ -18,6 +18,9 @@ struct AccountSearchView: View {
             .scrollDismissesKeyboard(.interactively)
         }
         .background(Color(.systemBackground).ignoresSafeArea())
+        // Instagram's search page, loading out of sight behind the screen.
+        .background { if let page = model.page { WebSearchPageHost(page: page).frame(width: 1, height: 1) } }
+        .onDisappear { model.page?.stop() }
         .onAppear {
             // A beat after the slide starts, so the keyboard rises with it.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { focused = true }

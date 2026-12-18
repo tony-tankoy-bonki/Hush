@@ -98,3 +98,12 @@ test("tony's phone (18 Dec): signed out, the app starts over on Home's login for
   assert.doesNotMatch(tabs, /self\.notice = \.signedOut/, "no signed-out card (tony, 18 Dec)");
   assert.match(read("ContentView.swift"), /guard tabs\.showBar else \{\s*if activity\.isStarted \{ activity\.stop\(\) \}/, "the preloaded Activity page is dropped");
 });
+
+test("tony's phone (18 Dec 22:17): search said \"isn't answering\" for Messi; people now come from Instagram's own search page first", () => {
+  const src = read("AccountSearch.swift");
+  assert.match(src, /page\.search\(q\)/, "live search asks Instagram's own search page");
+  assert.match(src, /case \.unavailable:[\s\S]*AccountSearchClient\.search\(q\)/, "the JSON search is only the backup");
+  const view = read("AccountSearchView.swift");
+  assert.match(view, /AccountSearchModel\.live\(\)/, "the screen uses the live model");
+  assert.match(view, /WebSearchPageHost/, "the search page is in the window, so WebKit keeps running it");
+});

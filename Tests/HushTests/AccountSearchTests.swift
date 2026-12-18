@@ -206,4 +206,39 @@ final class AccountSearchTests: XCTestCase {
         await waitFor(.nothingFound, in: model)
         XCTAssertEqual(asked, ["kit"])
     }
+
+    // MARK: Instagram's own search page (WebSearchPage)
+
+    private func people(_ o: WebSearchPage.Outcome) -> [SearchAccount]? {
+        if case .people(let p) = o { return p }
+        return nil
+    }
+
+    func testPageOutcomeKeepsSafePeople() throws {
+        let raw: [String: Any] = ["status": "ok", "users": [
+            ["username": "leomessi", "fullName": "Leo Messi", "picture": "https://scontent.cdninstagram.com/m.jpg", "verified": true],
+            ["username": "LEOMESSI", "fullName": "dup", "picture": "", "verified": false],
+            ["username": "reels", "fullName": "", "picture": "", "verified": false],
+            ["username": "fan.page", "fullName": "", "picture": "https://example.com/x.jpg", "verified": false],
+        ]]
+        let list = try XCTUnwrap(people(WebSearchPage.outcome(from: raw)))
+        XCTAssertEqual(list.map(\.username), ["leomessi", "fan.page"])
+        XCTAssertTrue(list[0].isVerified)
+        XCTAssertEqual(list[0].pictureURL?.host, "scontent.cdninstagram.com")
+        XCTAssertNil(list[1].pictureURL, "pictures only from Instagram's servers")
+    }
+
+    func testPageOutcomeStates() {
+        XCTAssertEqual(people(WebSearchPage.outcome(from: ["status": "none", "users": []])), [])
+        if case .unavailable = WebSearchPage.outcome(from: ["status": "timeout", "users": []]) {} else { XCTFail("empty timeout") }
+        if case .unavailable = WebSearchPage.outcome(from: ["status": "noinput"]) {} else { XCTFail("noinput") }
+        if case .unavailable = WebSearchPage.outcome(from: ["status": "cancelled"]) {} else { XCTFail("cancelled") }
+        if case .unavailable = WebSearchPage.outcome(from: nil) {} else { XCTFail("nil") }
+        XCTAssertEqual(people(WebSearchPage.outcome(from: ["status": "timeout", "users": [["username": "kit"]]]))?.count, 1)
+    }
+
+    func testSignInPages() {
+        XCTAssertTrue(WebSearchPage.isSignInPage(URL(string: "https://www.instagram.com/accounts/login/?next=%2Fexplore%2Fsearch%2F")!))
+        XCTAssertFalse(WebSearchPage.isSignInPage(WebSearchPage.pageURL))
+    }
 }
