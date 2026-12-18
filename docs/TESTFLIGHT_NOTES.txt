@@ -6,7 +6,7 @@ Please try:
 1. Sign in, then use Home, Messages and Profile from the bar at the bottom.
 2. Pull down to refresh the feed. The moon should cover the page until posts are back, with no grey boxes or flashes.
 3. If your feed is quiet, you should see "You're all caught up", but only after the feed has finished loading.
-4. Tap the magnifier in the Hush bar and search for a person by name.
+4. Tap the magnifier in the Hush bar, search for a person by name and tap them to open their profile.
 5. Open a profile or a chat, leave Hush for a few minutes, then come back. You should still be there.
 6. Ask Siri "Open Messages in Hush", or find Hush in the Shortcuts app.
 7. Add the Hush widget to your Home Screen to see your time this week.

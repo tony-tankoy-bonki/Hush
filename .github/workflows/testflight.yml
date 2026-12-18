@@ -144,6 +144,12 @@ jobs:
               sys.exit(1)
           PY
 
+      - name: Free up signing certificates
+        # Each run's empty Mac makes Xcode create a new development
+        # certificate; Apple caps them. Revoke the ones earlier runs made
+        # ("Created via API" development certificates only).
+        run: python3 .github/scripts/signing_certs.py clean
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
@@ -198,6 +204,12 @@ jobs:
         # Copies docs/TESTFLIGHT_NOTES.txt into TestFlight's notes for this
         # build. Waits for Apple to list it; never fails the run.
         run: python3 .github/scripts/testflight_notes.py docs/TESTFLIGHT_NOTES.txt
+
+      - name: Revoke this run's development certificate
+        if: always()
+        run: |
+          [ -f "${KEY_PATH:-/nonexistent}" ] || exit 0
+          python3 .github/scripts/signing_certs.py clean
 
       - name: Remove API key
         if: always()
