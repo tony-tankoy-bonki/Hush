@@ -47,7 +47,10 @@ struct HushTopBar: View {
 
     private func barButton(_ symbol: String, label: String, tint: Color,
                            action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button {
+            Haptics.tap()
+            action()
+        } label: {
             Image(systemName: symbol)
                 .font(.system(size: 22, weight: .medium))
                 .foregroundStyle(tint)

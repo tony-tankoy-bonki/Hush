@@ -184,7 +184,10 @@ struct HushTabBar: View {
         HStack(spacing: 0) {
             ForEach(HushTab.allCases) { tab in
                 let on = tabs.highlighted == tab
-                Button { tabs.tap(tab, settings: settings) } label: {
+                Button {
+                    if tabs.selected != tab { Haptics.select() } else { Haptics.tap() }
+                    tabs.tap(tab, settings: settings)
+                } label: {
                     Image(systemName: on ? tab.icon + ".fill" : tab.icon)
                         .font(.system(size: 23, weight: .regular))
                         .foregroundStyle(on ? Color.hush : Color.primary)
