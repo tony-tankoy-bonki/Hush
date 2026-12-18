@@ -45,6 +45,12 @@ final class TabsModel: ObservableObject {
 
     private static let profileKey = "profilePath"
     static let inbox = URL(string: "https://www.instagram.com/direct/inbox/")!
+    /// Instagram's login form, back to the feed after (hush.js sends signed-out
+    /// pages here too, see handleSignedOut).
+    static let login = URL(string: "https://www.instagram.com/accounts/login/?next=%2F")!
+    /// Signed out and reset (see resetForSignOut): once signed in again, Home
+    /// goes to its own first page (the Following feed).
+    private(set) var awaitingSignIn = false
 
     init() {
         let saved = UserDefaults.standard.string(forKey: Self.profileKey) ?? ""
@@ -140,6 +146,9 @@ final class TabsModel: ObservableObject {
                 // Logged out: drop the old account's alert history, badge and alerts.
                 if !self.state.loggedOut { MessageAlerts.shared.resetAfterLogout() }
                 if self.noticeRule.shouldShow(after: new) { self.notice = .signedOut }
+                // Signing out (or the first report says signed out): start over
+                // on Home's login form, never stuck on a signed-out page.
+                if !self.state.loggedOut { self.resetForSignOut() }
                 self.state = PageState(loggedOut: true)
                 self.routes = [:]
                 UserDefaults.standard.removeObject(forKey: Self.profileKey)
@@ -155,11 +164,51 @@ final class TabsModel: ObservableObject {
             merged.loggedIn = new.loggedIn || self.state.loggedIn
             _ = self.noticeRule.shouldShow(after: merged)
             if merged.loggedIn, self.notice == .signedOut { self.notice = nil }
+            if merged.loggedIn, self.awaitingSignIn {
+                self.awaitingSignIn = false
+                self.goHomeAfterSignIn()
+            }
             if merged.profilePath != self.state.profilePath {
                 UserDefaults.standard.set(merged.profilePath, forKey: Self.profileKey)
             }
             if merged != self.state { self.state = merged }
         }
+    }
+
+    /// Pages where you sign in (or prove it's you): Home stays there.
+    static func isSignInPage(_ url: URL?) -> Bool {
+        guard let path = url?.path.lowercased() else { return false }
+        return path.hasPrefix("/accounts/") || path == "/accounts" || path.hasPrefix("/challenge")
+    }
+
+    /// Signed out: Home only, on Instagram's login form. Messages and Profile
+    /// are dropped (their pages belong to the old session) and open fresh
+    /// after signing in. The Activity preloader stops on its own once the bar
+    /// goes (ContentView.preloadActivity).
+    func resetForSignOut() {
+        awaitingSignIn = true
+        selected = .home
+        routes = [:]
+        for tab in opened where tab != .home {
+            controllers[tab]?.clearOffline()
+            controllers.removeValue(forKey: tab)
+            pendingStart.removeValue(forKey: tab)
+        }
+        if opened != [.home] { opened = [.home] }
+        let home = controller(.home)
+        if let wv = home.webView {
+            if !Self.isSignInPage(wv.url) { home.load(Self.login) }
+        } else if !Self.isSignInPage(pendingStart[.home]) {
+            pendingStart[.home] = Self.login
+        }
+    }
+
+    /// Signed in again after a reset: Home's feed, unless it is already there.
+    private func goHomeAfterSignIn() {
+        let home = controller(.home)
+        pendingStart.removeValue(forKey: .home)
+        guard let root = home.rootURL, let wv = home.webView else { return }
+        if wv.url?.path != root.path || wv.url?.query != root.query { home.load(root) }
     }
 
     func reloadSelected() { controller(selected).reload() }
