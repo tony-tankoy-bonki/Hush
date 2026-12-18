@@ -943,6 +943,7 @@
     safe(function () { handlePrompts(doc, s); });
     safe(function () { dropBarOffsets(doc, s); });
     safe(function () { reportState(doc); });
+    safe(function () { handleSignedOut(doc, s); });
     safe(function () { updateEndCard(doc, s, limitHit, articles); });
     safe(function () { relabelFeedHeader(doc, s); });
     safe(function () { collapseFeedGap(doc, articles); });
@@ -1908,8 +1909,8 @@
   var NOT_PROFILE = /^(|direct|explore|reels|reel|create|notifications|accounts|stories|p)$/;
   function pageState(doc) {
     var bar = doc.querySelector(".__ih-tabbar");
-    var loggedOut = !!doc.querySelector('a[href*="/accounts/login"], a[href*="/accounts/emailsignup"], a[href*="/accounts/signup"], input[name="password"]') ||
-      (!bar && signedOutLanding(doc));
+    var loggedOut = !!doc.querySelector(SIGNED_OUT_LINK) ||
+      (!bar && (signedOutLanding(doc) || !!appSheetText(doc)));
     var profile = "";
     if (bar) {
       var links = bar.querySelectorAll("a[href]");
@@ -1919,6 +1920,22 @@
       }
     }
     return { loggedIn: !loggedOut && !!bar, loggedOut: loggedOut, profile: profile };
+  }
+  var SIGNED_OUT_LINK = 'a[href*="/accounts/login"], a[href*="/accounts/emailsignup"], a[href*="/accounts/signup"], input[name="password"]';
+  // Signed out, a profile (tony's phone, 18 Dec: /tonybxy/) sits under
+  // Instagram's sheet "See full profile in the app / Use the app to see more
+  // about tonybxy. / Open Instagram / Sign up". Its title or line, or null.
+  var APP_SHEET = /^(?:see (?:the )?full (?:profile|post|photo|video) (?:in|on) (?:the )?(?:instagram )?app|use the (?:instagram )?app to see more\b.{0,60})$/;
+  function appSheetText(doc) {
+    var els = doc.querySelectorAll("h1, h2, h3, span, div, p");
+    for (var i = 0; i < els.length && i < 1500; i++) {
+      var e = els[i];
+      if (e.children.length > 3) continue;
+      var t = normText(e);
+      if (t.length < 20 || t.length > 90) continue;
+      if (APP_SHEET.test(t) && !e.closest("article, .__ih-tabbar")) return e;
+    }
+    return null;
   }
   // Instagram's signed-out welcome page ("Open Instagram", "Log In or Sign
   // Up") has no login link or form: its Log In and Sign Up are buttons.
@@ -1965,6 +1982,60 @@
     var view = doc.defaultView;
     var h = view && view.webkit && view.webkit.messageHandlers && view.webkit.messageHandlers.hush;
     if (h) try { h.postMessage(st); } catch (e) {}
+  }
+
+  // Signed out on a page with no way to sign in (a profile, post or chat
+  // under Instagram's "See full profile in the app" sheet, tony's phone 18
+  // Dec): the sheet is hidden and the page goes to the login form, once.
+  // Never on the login, sign-up, password or challenge pages, the welcome
+  // page ("/"), or while a login form is showing.
+  // A sessionStorage note stops a loop if Instagram sends us back.
+  var SIGNIN_KEY = "__ih_signin";
+  var SIGNIN_URL = "/accounts/login/?next=%2F";
+  var SIGNIN_AGAIN = 10000; // ms before the same tab may be sent there again
+  var SIGNIN_FREE = /^\/(?:accounts|challenge|privacy|legal|about)(?:\/|$)/i;
+  // The sheet's whole overlay (backdrop and all): the outermost pinned box
+  // around its text that holds none of the page itself.
+  function appSheetBox(doc, el) {
+    var view = doc.defaultView;
+    var box = null;
+    for (var p = el; p && p !== doc.body && p !== doc.documentElement; p = p.parentElement) {
+      if (p.querySelector("main, [role='main'], article, .__ih-tabbar")) break;
+      var pos = view && view.getComputedStyle ? view.getComputedStyle(p).position : "";
+      if (pos === "fixed" || p.matches("[role='dialog'], [aria-modal='true'], dialog")) box = p;
+    }
+    return box;
+  }
+  function signingIn(doc) {
+    return !!doc.querySelector("input[type='password'], input[name='password'], input[name='username'], input[autocomplete='current-password']");
+  }
+  function handleSignedOut(doc, s) {
+    var root = doc.documentElement;
+    // Signed in (our tab state) never: a bio or caption saying "log in" is no sign.
+    if (root.classList.contains("__ih-in")) return;
+    var st = pageState(doc);
+    if (!st.loggedOut) return;
+    var sheetEl = appSheetText(doc);
+    if (sheetEl) {
+      var box = appSheetBox(doc, sheetEl);
+      if (box) hide(box);
+    }
+    var win = doc.defaultView;
+    if (!s.nativeTabs || s.sheet || !win || win.__instahushPreview || doc.__ihSigninSent) return;
+    if (doc.readyState === "loading") return;
+    var path = (doc.location && doc.location.pathname) || "/";
+    if (SIGNIN_FREE.test(path) || signingIn(doc)) return;
+    // "/" signed out is Instagram's welcome page (Log In or Sign Up) or its
+    // login form: a way in either way, unless the app sheet covers it.
+    if ((path === "/" || path === "") && !sheetEl) return;
+    var now = Date.now();
+    try {
+      var last = JSON.parse(win.sessionStorage.getItem(SIGNIN_KEY) || "null");
+      if (last && typeof last.t === "number" && now - last.t >= 0 && now - last.t < SIGNIN_AGAIN) return;
+      win.sessionStorage.setItem(SIGNIN_KEY, JSON.stringify({ t: now, from: path }));
+    } catch (e) { return; } // no note, no way to stop a loop: stay
+    doc.__ihSigninSent = true;
+    doc.location.replace(SIGNIN_URL);
   }
 
   // Ready: the page shows real content, not Instagram's own splash (a lone

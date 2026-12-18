@@ -110,4 +110,57 @@ final class TabsModelTests: XCTestCase {
         XCTAssertEqual(t.controller(.messages).rootURL?.path, "/direct/inbox")
         XCTAssertEqual(t.controller(.home).rootURL, settings.homeURL)
     }
+    // tony's phone (18 Dec): signed out on a profile under Instagram's "See
+    // full profile in the app" sheet, nowhere to sign in. Signing out now
+    // starts over: Home only, on the login form.
+    func testSignOutResetsToHomeOnTheLoginForm() {
+        let t = TabsModel()
+        t.update(PageState(loggedIn: true, profilePath: "/someone/"))
+        settle()
+        t.tap(.messages, settings: settings)
+        t.tap(.profile, settings: settings)
+        XCTAssertEqual(t.opened, [.home, .messages, .profile])
+        let oldMessages = t.controller(.messages)
+        t.update(PageState(loggedIn: false, profilePath: "", loggedOut: true))
+        settle()
+        XCTAssertEqual(t.selected, .home)
+        XCTAssertEqual(t.opened, [.home], "Messages and Profile dropped")
+        XCTAssertTrue(t.awaitingSignIn)
+        XCTAssertEqual(t.startURL(.home, settings: settings), TabsModel.login, "Home opens the login form")
+        // Signed in again: Messages is a fresh page, not the old session's.
+        t.update(PageState(loggedIn: true, profilePath: "/someone/"))
+        settle()
+        XCTAssertFalse(t.awaitingSignIn)
+        XCTAssertEqual(t.startURL(.home, settings: settings), settings.homeURL, "then Home's own feed")
+        t.tap(.messages, settings: settings)
+        XCTAssertFalse(t.controller(.messages) === oldMessages, "Messages starts over")
+        XCTAssertEqual(t.opened, [.home, .messages])
+    }
+
+    func testFirstSignedOutReportAlsoGoesToTheLoginForm() {
+        let t = TabsModel()
+        t.update(PageState(loggedOut: true))
+        settle()
+        XCTAssertEqual(t.startURL(.home, settings: settings), TabsModel.login)
+    }
+
+    func testRepeatedSignedOutReportsResetOnlyOnce() {
+        let t = TabsModel()
+        t.update(PageState(loggedOut: true))
+        settle()
+        _ = t.startURL(.home, settings: settings) // Home made its page
+        t.update(PageState(loggedOut: true))
+        settle()
+        XCTAssertEqual(t.startURL(.home, settings: settings), settings.homeURL, "no second trip queued")
+    }
+
+    func testSignInPagesAreLeftAlone() {
+        XCTAssertEqual(TabsModel.login.absoluteString, "https://www.instagram.com/accounts/login/?next=%2F")
+        XCTAssertTrue(TabsModel.isSignInPage(TabsModel.login))
+        XCTAssertTrue(TabsModel.isSignInPage(URL(string: "https://www.instagram.com/accounts/emailsignup/")))
+        XCTAssertTrue(TabsModel.isSignInPage(URL(string: "https://www.instagram.com/challenge/abc/")))
+        XCTAssertFalse(TabsModel.isSignInPage(URL(string: "https://www.instagram.com/tonybxy/")))
+        XCTAssertFalse(TabsModel.isSignInPage(URL(string: "https://www.instagram.com/")))
+        XCTAssertFalse(TabsModel.isSignInPage(nil))
+    }
 }

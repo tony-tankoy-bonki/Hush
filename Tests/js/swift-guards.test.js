@@ -85,3 +85,14 @@ test("tony (18 Dec): the loading moon breathes (scale and opacity), never spins 
   assert.match(src, /static let cycle: CFTimeInterval = 2\.4/);
   assert.match(src, /static let minScale = 0\.9\d/);
 });
+
+test("tony's phone (18 Dec): signed out, the app starts over on Home's login form (the same one hush.js sends stuck pages to) and the Activity page goes", () => {
+  const tabs = read("NativeTabs.swift");
+  const js = fs.readFileSync(path.join(DIR, "Resources/hush.js"), "utf8");
+  const swiftLogin = fs.readFileSync(path.join(DIR, "NativeTabs.swift"), "utf8").match(/static let login = URL\(string: "https:\/\/www\.instagram\.com([^"]+)"\)/);
+  const jsLogin = js.match(/var SIGNIN_URL = "([^"]+)"/);
+  assert.ok(swiftLogin && jsLogin, "both name the login form");
+  assert.equal(swiftLogin[1], jsLogin[1]);
+  assert.match(tabs, /if !self\.state\.loggedOut \{ self\.resetForSignOut\(\) \}/, "a sign-out resets the tabs");
+  assert.match(read("ContentView.swift"), /guard tabs\.showBar else \{\s*if activity\.isStarted \{ activity\.stop\(\) \}/, "the preloaded Activity page is dropped");
+});
