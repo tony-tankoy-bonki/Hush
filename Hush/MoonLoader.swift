@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Hush's loading moon: an indigo crescent that breathes softly, a slow
+/// Hush's loading moon: an indigo crescent (lighter in dark mode, so it shows on black) that breathes softly, a slow
 /// pulse in size and colour about every 2.4s.
 ///
 /// Cheap on purpose: the moon is drawn once into a bitmap, and the motion is a
@@ -23,12 +23,14 @@ final class MoonLoaderView: UIView {
     private static let animationKey = "hush.moon"
     private let imageView = UIImageView()
     private var observers: [NSObjectProtocol] = []
+    private var pointSize: CGFloat = 42
 
     init(pointSize: CGFloat) {
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         backgroundColor = .clear
-        imageView.image = Self.moonImage(pointSize: pointSize)
+        self.pointSize = pointSize
+        imageView.image = Self.moonImage(pointSize: pointSize, dark: traitCollection.userInterfaceStyle == .dark)
         imageView.contentMode = .center
         imageView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(imageView)
@@ -53,6 +55,12 @@ final class MoonLoaderView: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     deinit { for o in observers { NotificationCenter.default.removeObserver(o) } }
+
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous)
+        guard previous?.userInterfaceStyle != traitCollection.userInterfaceStyle else { return }
+        imageView.image = Self.moonImage(pointSize: pointSize, dark: traitCollection.userInterfaceStyle == .dark)
+    }
 
     override var intrinsicContentSize: CGSize { imageView.image?.size ?? .zero }
 
@@ -94,14 +102,18 @@ final class MoonLoaderView: UIView {
     }
 
     /// The moon symbol filled with Hush's flat indigo gradient (#6C6AE6 to
-    /// #504ACC, top to bottom), drawn once.
-    static func moonImage(pointSize: CGFloat) -> UIImage? {
+    /// #504ACC, top to bottom), drawn once. In dark mode a lighter one
+    /// (#B8B6F7 to #A5A3F3, Hush's dark tint), because dark indigo on black
+    /// was nearly invisible.
+    static func moonImage(pointSize: CGFloat, dark: Bool = false) -> UIImage? {
         let config = UIImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)
         guard let symbol = UIImage(systemName: "moon.fill", withConfiguration: config)?
             .withTintColor(.black, renderingMode: .alwaysOriginal) else { return nil }
         let size = symbol.size
-        let top = UIColor(red: 0x6C / 255, green: 0x6A / 255, blue: 0xE6 / 255, alpha: 1)
-        let bottom = UIColor(red: 0x50 / 255, green: 0x4A / 255, blue: 0xCC / 255, alpha: 1)
+        let top = dark ? UIColor(red: 0xB8 / 255, green: 0xB6 / 255, blue: 0xF7 / 255, alpha: 1)
+                       : UIColor(red: 0x6C / 255, green: 0x6A / 255, blue: 0xE6 / 255, alpha: 1)
+        let bottom = dark ? UIColor(red: 0xA5 / 255, green: 0xA3 / 255, blue: 0xF3 / 255, alpha: 1)
+                          : UIColor(red: 0x50 / 255, green: 0x4A / 255, blue: 0xCC / 255, alpha: 1)
         return UIGraphicsImageRenderer(size: size).image { ctx in
             symbol.draw(in: CGRect(origin: .zero, size: size))
             let cg = ctx.cgContext
@@ -116,8 +128,8 @@ final class MoonLoaderView: UIView {
 }
 
 /// Covers one tab while it has nothing to show yet (see WebController.isLoading):
-/// the app's background with the moon in the middle. Appears at once and goes
-/// away in a blink (0.12s) as soon as the page is there.
+/// the app's background with the moon in the middle. Appears at once and
+/// fades out (0.25s) once the page has real content (see LoadTracker).
 struct MoonLoadingOverlay: View {
     @ObservedObject var controller: WebController
 
@@ -132,6 +144,6 @@ struct MoonLoadingOverlay: View {
                 .transition(.asymmetric(insertion: .identity, removal: .opacity))
             }
         }
-        .animation(.easeOut(duration: 0.12), value: controller.isLoading)
+        .animation(.easeOut(duration: LoadTracker.fade), value: controller.isLoading)
     }
 }
