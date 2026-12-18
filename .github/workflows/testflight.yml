@@ -83,7 +83,22 @@ jobs:
             || python3 -m pip install --quiet pyjwt cryptography
           python3 - <<'PY'
           import json, os, sys, time, urllib.request, urllib.error
+          import re
           import jwt
+          # Shape checks first (values are never printed).
+          shapes = {
+              "ASC_ISSUER_ID": (os.environ["ISSUER_ID"].strip(), r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "a UUID like 69a6de7e-xxxx-xxxx-xxxx-xxxxxxxxxxxx"),
+              "ASC_KEY_ID": (os.environ["KEY_ID"].strip(), r"[A-Z0-9]{10}", "10 capital letters and digits"),
+              "APPLE_TEAM_ID": (os.environ["TEAM_ID"].strip(), r"[A-Z0-9]{10}", "10 capital letters and digits"),
+          }
+          bad = [f"{name} should be {hint} (it has {len(v)} characters)"
+                 for name, (v, pat, hint) in shapes.items() if not re.fullmatch(pat, v, re.I)]
+          for b in bad:
+              print("::error title=Secret looks wrong::" + b)
+          if bad:
+              sys.exit(1)
+          os.environ["ISSUER_ID"] = shapes["ASC_ISSUER_ID"][0]
+          os.environ["KEY_ID"] = shapes["ASC_KEY_ID"][0]
           key = open(os.environ["KEY_PATH"]).read()
           now = int(time.time())
           token = jwt.encode({"iss": os.environ["ISSUER_ID"], "iat": now, "exp": now + 600,
