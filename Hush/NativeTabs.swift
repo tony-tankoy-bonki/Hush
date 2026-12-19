@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import WebKit
 
 /// Hush's own bottom tabs. Each tab keeps its own Instagram page alive, so
 /// switching is instant and you keep your place, like a real iPhone app.
@@ -21,6 +22,20 @@ enum HushTab: String, CaseIterable, Identifiable {
         case .messages: return "paperplane"
         case .profile: return "person.crop.circle"
         }
+    }
+
+    /// The word under the tab's icon. The profile tab shows your Instagram
+    /// username, so you can see which account Hush is signed in to (tony,
+    /// 19 Dec, Profile v2 option A); "Profile" until it is known.
+    func label(profilePath: String) -> String {
+        guard self == .profile else { return title }
+        return Self.username(profilePath: profilePath) ?? title
+    }
+
+    /// "/yourname/" → "yourname"; nil when no profile is known yet.
+    static func username(profilePath: String) -> String? {
+        guard let first = profilePath.split(separator: "/").first, !first.isEmpty else { return nil }
+        return String(first)
     }
 }
 
@@ -231,6 +246,29 @@ final class TabsModel: ObservableObject {
         }
     }
 
+    /// Hush Settings' "Sign out of Instagram" (tony, 19 Dec, Profile v2
+    /// option A): removes Instagram's cookies and site data from the store
+    /// every Hush web view uses (WKWebsiteDataStore.default(), see
+    /// InstagramWebView.makeWebView), then runs the usual signed-out path
+    /// (update with loggedOut: alert history and badge cleared, Home back on
+    /// Instagram's login form, Messages and Profile dropped).
+    @MainActor func signOutOfInstagram() {
+        let store = WKWebsiteDataStore.default()
+        let types = WKWebsiteDataStore.allWebsiteDataTypes()
+        store.fetchDataRecords(ofTypes: types) { [weak self] records in
+            let instagram = records.filter { TabsModel.isInstagramRecord($0.displayName) }
+            store.removeData(ofTypes: types, for: instagram) {
+                DispatchQueue.main.async { self?.update(PageState(loggedOut: true)) }
+            }
+        }
+    }
+
+    /// A website data record that belongs to Instagram (instagram.com,
+    /// cdninstagram.com...). Other sites' data is left alone.
+    static func isInstagramRecord(_ displayName: String) -> Bool {
+        displayName.lowercased().contains("instagram")
+    }
+
     /// Signed in again after a reset: Home's feed, unless it is already there.
     private func goHomeAfterSignIn() {
         let home = controller(.home)
@@ -362,36 +400,26 @@ struct HushTabBar: View {
 }
 
 /// The bar itself, also watching TabRoutes for the highlighted tab.
+/// Every tab has its icon above a small label, the profile tab your username
+/// (tony, 19 Dec, Profile v2 option A). Same 49pt height as before: a
+/// slightly smaller icon makes room for the label.
 private struct HushTabBarButtons: View {
     @ObservedObject var tabs: TabsModel
     @ObservedObject var routes: TabRoutes
     let settings: HushSettings
 
+    /// One box for every icon, so the three symbols sit on one line and the
+    /// labels on one baseline, whatever each symbol's own height.
+    private static let iconBox: CGFloat = 26
+    private static let labelHeight: CGFloat = 13
+
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(HushTab.allCases) { tab in
-                let on = routes.highlighted(selected: tabs.selected) == tab
-                Button {
-                    if tabs.selected != tab { Haptics.select() } else { Haptics.tap() }
-                    tabs.tap(tab, settings: settings)
-                } label: {
-                    Image(systemName: on ? tab.icon + ".fill" : tab.icon)
-                        .font(.system(size: 23, weight: .regular))
-                        .foregroundStyle(on ? Color.hush : Color.primary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity) // whole slot is the tap target
-                        .contentShape(Rectangle())
-                        // No colour fade (tony, 19 Dec): flicking between tabs,
-                        // the old tab stayed indigo for a moment.
-                }
-                .buttonStyle(.plain)
-                .disabled(!tabs.isEnabled(tab))
-                .opacity(tabs.isEnabled(tab) ? 1 : 0.35)
-                .accessibilityLabel(tab.title)
-                .accessibilityAddTraits(on ? .isSelected : [])
-                // Like iOS's tab bar: touch and hold shows the tab enlarged at large text sizes.
-                .accessibilityShowsLargeContentViewer {
-                    Image(systemName: on ? tab.icon + ".fill" : tab.icon)
-                    Text(tab.title)
+        GeometryReader { geo in
+            // Equal slots: a long username truncates, it never widens its tab.
+            let slot = geo.size.width / CGFloat(HushTab.allCases.count)
+            HStack(spacing: 0) {
+                ForEach(HushTab.allCases) { tab in
+                    button(tab, width: slot, height: geo.size.height)
                 }
             }
         }
@@ -399,6 +427,43 @@ private struct HushTabBarButtons: View {
         .background(Color(.systemBackground).ignoresSafeArea(edges: .bottom))
         .overlay(alignment: .top) {
             Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 0.5)
+        }
+    }
+
+    private func button(_ tab: HushTab, width: CGFloat, height: CGFloat) -> some View {
+        let on = routes.highlighted(selected: tabs.selected) == tab
+        let label = tab.label(profilePath: tabs.state.profilePath)
+        let symbol = on ? tab.icon + ".fill" : tab.icon
+        return Button {
+            if tabs.selected != tab { Haptics.select() } else { Haptics.tap() }
+            tabs.tap(tab, settings: settings)
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: symbol)
+                    .font(.system(size: 21, weight: .regular))
+                    .frame(height: Self.iconBox)
+                Text(label)
+                    .font(.system(size: 10.5, weight: on ? .semibold : .medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: max(width - 12, 0), minHeight: Self.labelHeight, maxHeight: Self.labelHeight)
+            }
+            .foregroundStyle(on ? Color.hush : Color.primary)
+            .frame(width: width, height: height) // whole slot is the tap target
+            .contentShape(Rectangle())
+            // No colour fade (tony, 19 Dec): flicking between tabs,
+            // the old tab stayed indigo for a moment.
+        }
+        .buttonStyle(.plain)
+        .disabled(!tabs.isEnabled(tab))
+        .opacity(tabs.isEnabled(tab) ? 1 : 0.35)
+        .accessibilityLabel(tab.title)
+        .accessibilityValue(tab == .profile ? (HushTab.username(profilePath: tabs.state.profilePath) ?? "") : "")
+        .accessibilityAddTraits(on ? .isSelected : [])
+        // Like iOS's tab bar: touch and hold shows the tab enlarged at large text sizes.
+        .accessibilityShowsLargeContentViewer {
+            Image(systemName: symbol)
+            Text(label)
         }
     }
 }

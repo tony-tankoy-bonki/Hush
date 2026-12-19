@@ -188,7 +188,10 @@ struct ContentView: View {
                     .tint(Color.hush)
             }
             .fullScreenCover(isPresented: $showSettings) {
-                SettingsView(onReload: { tabs.reloadSelected() })
+                SettingsView(username: HushTab.username(profilePath: tabs.state.profilePath) ?? "",
+                             onReload: { tabs.reloadSelected() },
+                             onSignOut: { tabs.signOutOfInstagram() },
+                             onOpenPage: { url in tabs.openInSelected(url) })
                     .environmentObject(store)
                     .tint(Color.hush)
             }
