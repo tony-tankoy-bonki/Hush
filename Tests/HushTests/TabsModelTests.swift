@@ -112,6 +112,21 @@ final class TabsModelTests: XCTestCase {
         a.cancel(); b.cancel()
     }
 
+    func testOpenStoryHidesTheTabBarOnlyInItsOwnTab() {
+        let t = TabsModel()
+        t.update(PageState(loggedIn: true, profilePath: "/someone/"))
+        settle()
+        XCTAssertFalse(t.viewingStory)
+        t.recordRoute(URL(string: "https://www.instagram.com/stories/pal/3141592653/")!, in: .home)
+        XCTAssertTrue(t.viewingStory)
+        XCTAssertEqual(t.highlighted, .home)
+        t.selected = .messages
+        XCTAssertFalse(t.viewingStory, "another tab keeps its bar")
+        t.selected = .home
+        t.recordRoute(settings.homeURL, in: .home)
+        XCTAssertFalse(t.viewingStory, "closing the story brings the tabs back")
+    }
+
     func testInvalidProfileCannotChangeHost() {
         let t = TabsModel()
         t.update(PageState(loggedIn: true, profilePath: "@example.org/"))

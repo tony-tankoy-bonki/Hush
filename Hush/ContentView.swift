@@ -92,7 +92,9 @@ struct ContentView: View {
                 tabs.syncRoots(settings: new)
                 activity.apply(new)
             }
-            if tabs.showBar && !keyboardUp {
+            if tabs.showBar && !keyboardUp && !tabs.viewingStory {
+                // A story is open: its reply row takes the bar's place (no
+                // slide or fade, like every tab change).
                 HushTabBar(tabs: tabs, settings: store.settings)
             }
         }
