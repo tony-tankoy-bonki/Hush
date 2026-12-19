@@ -245,30 +245,34 @@ final class LoadTrackerTests: XCTestCase {
         XCTAssertFalse(c.isLoading)
     }
 
-    func testMoonBreathesSlowlyWithoutTurningAndRespectsReduceMotion() throws {
+    func testMoonTurnsIntoADotAndBackAndRespectsReduceMotion() throws {
+        // tony picked "moon turns to a dot" (19 Dec).
         let full = try XCTUnwrap(MoonLoaderView.animation(reduceMotion: false) as? CAAnimationGroup)
-        XCTAssertEqual(full.duration, 2.4, accuracy: 0.001)
+        XCTAssertEqual(full.duration, MoonLoaderView.cycle, accuracy: 0.001)
         XCTAssertEqual(full.repeatCount, .infinity)
         let parts = (full.animations ?? []).compactMap { $0 as? CAKeyframeAnimation }
-        XCTAssertEqual(parts.map { $0.keyPath ?? "" }.sorted(), ["opacity", "transform.scale"], "no rotation")
-        for a in parts {
-            let values = (a.values ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }
-            XCTAssertEqual(values.first, values.last, "a seamless loop")
-            XCTAssertEqual(values.max(), 1.0)
-        }
+        XCTAssertEqual(parts.map { $0.keyPath ?? "" }.sorted(), ["transform.rotation.z", "transform.scale"])
         let scale = try XCTUnwrap(parts.first { $0.keyPath == "transform.scale" })
-        let smallest = (scale.values ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }.min() ?? 0
-        XCTAssertGreaterThanOrEqual(smallest, 0.9, "a gentle breath, not a shrink")
-        let opacity = try XCTUnwrap(parts.first { $0.keyPath == "opacity" })
-        XCTAssertEqual((opacity.values ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }.min() ?? 0, 0.55, accuracy: 0.001)
+        let sizes = (scale.values ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }
+        XCTAssertEqual(sizes.first, 1.0)
+        XCTAssertEqual(sizes.last, 1.0, "a seamless loop")
+        XCTAssertEqual(sizes.min() ?? 1, MoonLoaderView.dotScale, accuracy: 0.001, "shrinks to a dot")
+        let turn = try XCTUnwrap(parts.first { $0.keyPath == "transform.rotation.z" })
+        let angles = (turn.values ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }
+        XCTAssertEqual((angles.last ?? 0) - (angles.first ?? 0), 2 * Double.pi, accuracy: 0.001, "one whole turn, so the loop has no jump")
+
+        let fill = try XCTUnwrap(MoonLoaderView.maskAnimation(diameter: 42, reduceMotion: false) as? CAKeyframeAnimation)
+        XCTAssertEqual(fill.keyPath, "path")
+        XCTAssertEqual(fill.duration, MoonLoaderView.cycle, accuracy: 0.001, "in step with the shrink")
+        XCTAssertEqual(fill.values?.count, 3)
 
         let calm = try XCTUnwrap(MoonLoaderView.animation(reduceMotion: true) as? CAAnimationGroup)
         let calmParts = (calm.animations ?? []).compactMap { $0 as? CAKeyframeAnimation }
-        XCTAssertEqual(calmParts.map { $0.keyPath ?? "" }, ["opacity"], "Reduce Motion: no change in size")
-        let calmMin = (calmParts.first?.values ?? []).compactMap { ($0 as? NSNumber)?.doubleValue }.min() ?? 0
-        XCTAssertGreaterThan(calmMin, 0.55, "gentler than the full pulse")
-        XCTAssertNotNil(MoonLoaderView.moonImage(pointSize: MoonLoader().size))
-        XCTAssertNotNil(MoonLoaderView.moonImage(pointSize: MoonLoader().size, dark: true), "lighter moon for dark mode")
+        XCTAssertEqual(calmParts.map { $0.keyPath ?? "" }, ["opacity"], "Reduce Motion: no turning, no change in size")
+        XCTAssertNil(MoonLoaderView.maskAnimation(diameter: 42, reduceMotion: true), "Reduce Motion: the crescent keeps its shape")
+        XCTAssertNotNil(MoonLoaderView.discImage(diameter: 42))
+        XCTAssertNotNil(MoonLoaderView.discImage(diameter: 42, dark: true), "lighter moon for dark mode")
+        XCTAssertNotNil(MoonLoaderView.moonImage(pointSize: 56))
     }
 
     func testQuietRefreshKeepsTheOldPageWithoutTheMoon() {
