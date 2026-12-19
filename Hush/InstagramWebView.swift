@@ -616,8 +616,8 @@ struct InstagramWebView: UIViewRepresentable {
         webView.uiDelegate = coordinator
         coordinator.observe(webView)
         controller.webView = webView
-        // Native pull to refresh.
-        let refresh = UIRefreshControl()
+        // Pull to refresh with the Hush moon (MoonRefreshControl: drop and land).
+        let refresh = MoonRefreshControl()
         refresh.addTarget(coordinator, action: #selector(Coordinator.pulled(_:)), for: .valueChanged)
         webView.scrollView.refreshControl = refresh
         // Swipe back from the left edge works even when there's no page to go
@@ -792,7 +792,11 @@ struct InstagramWebView: UIViewRepresentable {
             } else {
                 (sender.superview?.superview as? WKWebView)?.reload()
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { sender.endRefreshing() }
+            // A plain UIRefreshControl would spin forever: end it shortly.
+            // The moon one ends itself once it has landed and breathed.
+            if !(sender is MoonRefreshControl) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { sender.endRefreshing() }
+            }
         }
 
         private static let hushSource: String = {
