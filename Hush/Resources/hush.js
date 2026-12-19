@@ -222,6 +222,8 @@
   // measured on tony's account) is centred 68pt from the right. Both are laid
   // out from the right, so one shift fits every iPhone width.
   var PLUS_SHIFT = 48;
+  // Story open and close fades (watchStoryFade), in ms.
+  var STORY_FADE_IN = 260, STORY_FADE_BACK = 200, STORY_WAIT_MAX = 450;
   function buildCSS(s) {
     var rules = linkRules(s);
     if (s.hideStories) {
@@ -269,6 +271,16 @@
       " background: rgba(118, 118, 128, 0.24) !important; border-radius: 22px !important; }\n" +
       "html.__ih-viewing-story .__ih-replypill::placeholder, html.__ih-viewing-story .__ih-replypill ::placeholder" +
       " { color: #8E8E93 !important; opacity: 1 !important; }\n";
+    // Opening a story (tony, 19 Dec, picked "Soft fade in"): the page stays
+    // out of sight while Instagram's black loading frame and spinner are up,
+    // then the story fades in while easing up to full size. Closing it fades
+    // the feed back in. See watchStoryFade. Opacity only with Reduce Motion.
+    if (s.nativeTabs) css += "html.__ih-story-wait body { opacity: 0 !important; }\n" +
+      "html.__ih-story-pop body { transform-origin: 50% 50vh; animation: __ihStoryIn " + STORY_FADE_IN + "ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }\n" +
+      "html.__ih-story-back body { animation: __ihFadeIn " + STORY_FADE_BACK + "ms ease-out both; }\n" +
+      "@keyframes __ihStoryIn { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }\n" +
+      "@keyframes __ihFadeIn { from { opacity: 0; } to { opacity: 1; } }\n" +
+      "@media (prefers-reduced-motion: reduce) { html.__ih-story-pop body { animation-name: __ihFadeIn; } }\n";
     // Option D: Instagram's + and heart live in the Hush bar, so its own header row goes.
     // Taken out of the page and made invisible, but not display:none: Instagram
     // only opens its + menu for a control that has a real box on screen. It
@@ -1532,6 +1544,20 @@
   function storyReplyLabel(path) {
     var m = /^\/stories\/([a-zA-Z0-9._]{1,30})\//.exec(path || "");
     return m && m[1] !== "highlights" ? "Reply to " + m[1] + "\u2026" : "";
+  }
+  // The opened story's picture or video can be shown: one that fills most of
+  // the screen's width has loaded (a picture) or has a frame (a video).
+  function storyMediaReady(doc) {
+    var view = doc.defaultView;
+    var minW = ((view && view.innerWidth) || 0) * 0.5;
+    var els = doc.querySelectorAll("img, video");
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      // Feed posts are articles: one still on the page doesn't count.
+      if (el.closest("article") || el.getBoundingClientRect().width < minW) continue;
+      if (el.tagName === "VIDEO" ? el.readyState >= 2 : el.complete && el.naturalWidth > 0) return true;
+    }
+    return false;
   }
   function markStoryReply(doc, s) {
     if (!s.nativeTabs || !doc.documentElement.classList.contains("__ih-viewing-story")) return;
@@ -2982,6 +3008,7 @@
       scheduled = false;
       if (!win.location || !doc.documentElement) return;
       playReelOnce();
+      safe(watchStoryFade);
       markPage();
       ensureStyle();
       if (!doc.body) return;
@@ -3001,6 +3028,40 @@
       (win.requestAnimationFrame || function (f) { setTimeout(f, 16); })(run);
     }
 
+    // A story opened from the feed (tony, 19 Dec): no hard cut. Until the
+    // story's picture or video is ready (or STORY_WAIT_MAX passes) the page is
+    // hidden, so Instagram's black frame and spinner never show; then it fades
+    // in. Leaving the story fades the page back in. Runs right when the route
+    // changes (not a frame later), so the loading frame is never painted.
+    var inStory;
+    var storyTimers = [];
+    function storyClear() {
+      while (storyTimers.length) win.clearTimeout(storyTimers.pop());
+      doc.documentElement.classList.remove("__ih-story-wait", "__ih-story-pop", "__ih-story-back");
+    }
+    function storyReveal(cls, ms) {
+      var root = doc.documentElement;
+      root.classList.remove("__ih-story-wait");
+      root.classList.add(cls);
+      storyTimers.push(win.setTimeout(function () { root.classList.remove(cls); }, ms + 60));
+    }
+    function watchStoryFade() {
+      if (!s.nativeTabs || s.sheet || !doc.documentElement) return;
+      var now = /^\/stories\//.test(win.location.pathname || "");
+      if (inStory === undefined) inStory = now; // first look: the page we loaded on
+      if (now === inStory) return;
+      inStory = now;
+      storyClear();
+      if (!now) { storyReveal("__ih-story-back", STORY_FADE_BACK); return; }
+      doc.documentElement.classList.add("__ih-story-wait");
+      var started = Date.now();
+      (function check() {
+        if (!inStory) return;
+        if (storyMediaReady(doc) || Date.now() - started >= STORY_WAIT_MAX) storyReveal("__ih-story-pop", STORY_FADE_IN);
+        else storyTimers.push(win.setTimeout(check, 30));
+      })();
+    }
+
     // Intercept in-app navigation (Instagram is a single-page app).
     ["pushState", "replaceState"].forEach(function (name) {
       var orig = win.history[name];
@@ -3016,11 +3077,12 @@
           }
         }
         var r = orig.apply(win.history, arguments);
+        safe(watchStoryFade);
         schedule();
         return r;
       };
     });
-    win.addEventListener("popstate", function () { if (!goHomeIfBlocked()) schedule(); });
+    win.addEventListener("popstate", function () { if (!goHomeIfBlocked()) { safe(watchStoryFade); schedule(); } });
 
     // Catch taps on blocked links before Instagram's router sees them.
     doc.addEventListener("click", function (e) {
