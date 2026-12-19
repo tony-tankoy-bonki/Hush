@@ -434,6 +434,7 @@
   // the page to finish loading, no loading spinner, EMPTY_DELAY_MS with
   // nothing new added to the page, and at least EMPTY_FLOOR_MS since it began.
   var EMPTY_FLOOR_MS = 3000;
+  var EMPTY_AGAIN_MS = 500;
   var LOADING = "[role='progressbar'], [aria-busy='true'], svg[aria-label^='Loading' i], [data-visualcompletion='loading-state']";
   function feedStillLoading(doc) {
     if (doc.readyState !== "complete") return true;
@@ -484,7 +485,10 @@
       doc.__ihEmptySince = now;
       doc.__ihEmptySize = size;
     }
-    var wait = EMPTY_DELAY_MS - (now - doc.__ihEmptySince);
+    // tony's recording (19 Dec): back on Home, Instagram refreshed the feed
+    // and the screen sat blank for ~2s before the card came back. Once this
+    // page has been caught up, a short settle is enough.
+    var wait = (doc.__ihCaughtUpOnce ? EMPTY_AGAIN_MS : EMPTY_DELAY_MS) - (now - doc.__ihEmptySince);
     var perf = doc.defaultView && doc.defaultView.performance;
     if (perf && typeof perf.now === "function") wait = Math.max(wait, EMPTY_FLOOR_MS - perf.now());
     if (wait > 0) {
@@ -519,6 +523,7 @@
     // info?") are drawn after main in the same layer, so they stay on top and tappable.
     emptyCardParent(doc).appendChild(card);
     placeEmptyCard(doc, card);
+    doc.__ihCaughtUpOnce = true;
     // Tell the app: a soft tap, and the calm moment it waits for (see CalmMoments.swift).
     var hv = doc.defaultView;
     var hh = hv && hv.webkit && hv.webkit.messageHandlers && hv.webkit.messageHandlers.hush;
@@ -837,6 +842,9 @@
   function sheetMode(doc) {
     return !!(doc.documentElement && doc.documentElement.classList.contains("__ih-sheet"));
   }
+  // Pages that list accounts (Activity, a profile's Followers / Following),
+  // where suggestions come after a "Suggested for you" heading in the same list.
+  var FOLLOW_LISTS = /^\/(notifications|[^\/]+\/(followers|following))(\/|$)/;
   function isFeedPage(doc) {
     if (sheetMode(doc)) return false;
     var p = (doc.location && doc.location.pathname) || "/";
@@ -905,9 +913,9 @@
         if (el.children.length > 2) continue; // only small label elements
         // A chat message can read "Suggested for you": never hide a chat.
         if (inChat(doc) || el.closest(CHAT_ITEM)) continue;
-        // Activity mixes real notifications and suggestions in one list: hide
+        // Activity and follow lists mix real rows and suggestions in one list: hide
         // only the heading here (the rows after it are handled below).
-        if (/^\/notifications/.test((doc.location && doc.location.pathname) || "")) {
+        if (FOLLOW_LISTS.test((doc.location && doc.location.pathname) || "")) {
           var head = el;
           while (head.parentElement && (head.parentElement.textContent || "").trim().length <= 40 &&
                  !head.parentElement.querySelector("a[href], button, [role='button']")) head = head.parentElement;
@@ -930,7 +938,9 @@
       }
     });
 
-    if (s.hideSuggested && /^\/notifications/.test((doc.location && doc.location.pathname) || "")) safe(function () {
+    // Activity, and the Followers / Following lists of a profile: Instagram
+    // adds account suggestions after a "Suggested for you" heading.
+    if (s.hideSuggested && FOLLOW_LISTS.test((doc.location && doc.location.pathname) || "")) safe(function () {
       // Activity: real "started following you" rows have Follow Back buttons and
       // stay. Account suggestions come after a "Suggested for you" heading.
       var first = scanText.suggested[0];
@@ -1142,6 +1152,19 @@
     return cur;
   }
 
+  // A bar of tabs: at most 8 slots, little text, short, and every slot holds
+  // a link or button. A list of accounts, posts or chats is none of these.
+  function isNavRow(row) {
+    var kids = row.children;
+    if (kids.length > 8 || (row.textContent || "").trim().length > 80) return false;
+    if (row.querySelector("input, textarea, video, article")) return false;
+    for (var k = 0; k < kids.length; k++) {
+      if (!kids[k].matches(INTERACTIVE) && !kids[k].querySelector(INTERACTIVE)) return false;
+    }
+    var r = row.getBoundingClientRect ? row.getBoundingClientRect() : null;
+    return !(r && r.height > 120);
+  }
+
   function collapseNavSlots(doc, s) {
     var oldRows = doc.querySelectorAll(".__ih-navrow");
     for (var r = 0; r < oldRows.length; r++) oldRows[r].classList.remove("__ih-navrow");
@@ -1157,8 +1180,11 @@
       if (!row || row === doc.body || row.children.length < 3) continue;
       // A nav slot is an icon and maybe a short label, never a whole region.
       if ((slot.textContent || "").trim().length > 30) continue;
+      // Hide the link's slot either way, but only even out a real bar: a few
+      // short icon slots, not a list. (tony, 19 Dec: the "Suggested for you |
+      // See all" row of the Following list turned the whole list into columns.)
       hide(slot);
-      row.classList.add("__ih-navrow");
+      if (isNavRow(row)) row.classList.add("__ih-navrow");
     }
   }
 

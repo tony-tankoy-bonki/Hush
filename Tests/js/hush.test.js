@@ -451,3 +451,56 @@ test("app photo picker: off in a browser, and other inputs click as usual", () =
 });
 
 
+
+// tony's recording (19 Dec 15:38): on his profile's Following list, the
+// "Suggested for you | See all" row was taken for a tab bar slot (See all goes
+// to /explore/people/), so the whole list was turned into a row of columns.
+const FOLLOW_LIST_PAGE = (n, m) => `<main><div id="list">
+  <div id="search"><input placeholder="Search"></div>
+  ${Array.from({ length: n }, (_, i) => `<div id="mine${i}"><a href="/friend${i}/"><img></a>
+    <div><a href="/friend${i}/"><span>friend${i}</span></a><span>Friend ${i}</span></div>
+    <div role="button" tabindex="0"><div>Following</div></div></div>`).join("")}
+  <div id="sughead"><span>Suggested for you</span><a href="/explore/people/">See all</a></div>
+  ${Array.from({ length: m }, (_, i) => `<div id="sug${i}"><a href="/other${i}/"><img></a>
+    <div><a href="/other${i}/"><span>other${i}</span></a><span>Other ${i}</span><span>Followed by friend0</span></div>
+    <div role="button" tabindex="0"><div>Follow</div></div></div>`).join("")}
+</div></main>`;
+
+test("tony (19 Dec): the Following list is never turned into columns; its suggestions go", async () => {
+  for (const path of ["/tonybxy/following/", "/tonybxy/followers/"]) {
+    const w = page(FOLLOW_LIST_PAGE(4, 3), {}, "https://www.instagram.com" + path);
+    await tick();
+    const $ = (id) => w.document.getElementById(id);
+    assert.equal(w.document.querySelectorAll(".__ih-navrow").length, 0, path + ": no list made a nav row");
+    for (let i = 0; i < 4; i++) assert.ok(!hidden($("mine" + i)), path + ": account " + i + " stays");
+    for (const id of ["list", "search"]) assert.ok(!hidden($(id)), path + ": " + id + " stays");
+    assert.ok(hidden($("sughead")), path + ": Suggested heading hidden");
+    for (let i = 0; i < 3; i++) assert.ok(hidden($("sug" + i)), path + ": suggestion " + i + " hidden");
+  }
+});
+
+test("tony (19 Dec): with suggestions shown, the Following list keeps them and stays a list", async () => {
+  const w = page(FOLLOW_LIST_PAGE(4, 3), { hideSuggested: false }, "https://www.instagram.com/tonybxy/following/");
+  await tick();
+  const $ = (id) => w.document.getElementById(id);
+  assert.equal(w.document.querySelectorAll(".__ih-navrow").length, 0);
+  for (let i = 0; i < 3; i++) assert.ok(!hidden($("sug" + i)));
+});
+
+// tony's recording (19 Dec 15:45): back on Home, Instagram refreshed the feed
+// (his post went), and the screen sat blank for ~2s before the card came back.
+test("tony (19 Dec): once caught up, an emptied feed gets the card back quickly", async () => {
+  const w = page(`<main><div id="feed"></div></main>`, {});
+  await new Promise((r) => setTimeout(r, hush.EMPTY_FLOOR_MS + 400));
+  assert.ok(w.document.getElementById("__ih-empty"), "caught up first");
+  const art = w.document.createElement("article");
+  art.innerHTML = "<span>tonybxy</span>";
+  w.document.getElementById("feed").appendChild(art);
+  w.__instahushResume();
+  assert.equal(w.document.getElementById("__ih-empty"), null, "a post takes the card away");
+  art.remove();
+  w.__instahushResume();
+  await new Promise((r) => setTimeout(r, 800));
+  w.__instahushResume();
+  assert.ok(w.document.getElementById("__ih-empty"), "back within a moment, not ~2s of blank");
+});
