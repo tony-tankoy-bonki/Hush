@@ -99,3 +99,15 @@ test("page fade: the fade is opacity only with Reduce Motion", () => {
   const css = fs.readFileSync(path.join(__dirname, "../../Hush/Resources/hush.js"), "utf8");
   assert.match(css, /prefers-reduced-motion: reduce\) \{ html\.__ih-page-in\.__ih-page-grow body \{ animation-name: __ihFadeIn/);
 });
+
+test("page fade: Back to Home without a caught-up card fades in once Home is drawn", async () => {
+  const w = await load("https://www.instagram.com/");
+  w.history.pushState(null, "", "/vopla.fr/");
+  drawProfile(w);
+  await wait(hush.PAGE_FADE_IN + 150);
+  w.history.back();
+  await wait(5); // popstate
+  w.document.querySelector("main").innerHTML = `<div><span>maya.k shared a new photo from the weekend</span></div>`;
+  await wait(90);
+  assert.ok(!has(w, "__ih-page-wait"), "shown as soon as Home is drawn, not after the full wait");
+});

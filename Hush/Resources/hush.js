@@ -3105,7 +3105,7 @@
           var r = arts[i].getBoundingClientRect();
           if (r.height > 40) return true;
         }
-        return false;
+        // No card and no post yet: drawn once the page itself has changed.
       }
       var now = mainParts(doc), was = st.parts;
       if (!now) return false;
