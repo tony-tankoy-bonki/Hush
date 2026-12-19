@@ -1,14 +1,23 @@
 import SwiftUI
 import Network
 
-/// How the offline note shows over a tab.
+/// How the offline (or couldn't-load) note shows over a tab.
 enum OfflineStyle: Equatable {
     /// Nothing of the page is on screen: the whole web area is replaced by the
-    /// offline screen (the moon, "You're offline", Try again).
+    /// offline screen (the moon, "You’re offline", Try again).
     case full
     /// A page is already there: it stays, and a small "No connection · Retry"
     /// capsule sits at the top.
     case capsule
+    /// Nothing is on screen and the first load failed for another reason
+    /// (certificate, DNS, a WebKit error): "Couldn’t load", Try again.
+    case failed
+    /// The page kept crashing WebKit and the app stopped reloading it:
+    /// "Something went wrong", Try again.
+    case crashed
+
+    /// Covers the whole web area (nothing of the page is shown).
+    var isFullScreen: Bool { self != .capsule }
 }
 
 /// The pure decisions behind the offline screen (no UIKit, no WebKit).
@@ -34,20 +43,35 @@ enum OfflinePolicy {
         return isConnectivityError(domain: e.domain, code: e.code)
     }
 
-    /// NSURLErrorCancelled: a load replaced by another one (a redirect, a new
-    /// tap, a blocked link). Never an error to the person.
-    static func isCancellation(_ error: Error) -> Bool {
-        let e = error as NSError
-        return e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled
+    /// WebKit's error domain (WKErrorDomain is a different one).
+    static let webKitErrorDomain = "WebKitErrorDomain"
+    /// WebKit's "Frame load interrupted" (a navigation the app cancelled, e.g.
+    /// a blocked page or a link sent to Safari) and "Plug-in handled load"
+    /// (a video played by the system).
+    static let webKitCancelCodes: Set<Int> = [102, 204]
+
+    /// A load replaced by another one (a redirect, a new tap, a blocked or
+    /// outside link). Never an error to the person.
+    static func isCancellation(domain: String, code: Int) -> Bool {
+        (domain == NSURLErrorDomain && code == NSURLErrorCancelled)
+            || (domain == webKitErrorDomain && webKitCancelCodes.contains(code))
     }
 
-    /// What to show for a failed load, or nil for "nothing" (cancelled and
-    /// non-network errors). `hasContent`: an earlier page is on screen;
-    /// `committed`: the failing load had already replaced it (a partly drawn
-    /// page). Either one keeps the page and shows only the capsule.
+    static func isCancellation(_ error: Error) -> Bool {
+        let e = error as NSError
+        return isCancellation(domain: e.domain, code: e.code)
+    }
+
+    /// What to show for a failed load, or nil for "nothing". `hasContent`: an
+    /// earlier page is on screen; `committed`: the failing load had already
+    /// replaced it (a partly drawn page). Either one keeps the page: the
+    /// capsule for a network error, nothing otherwise. With nothing on screen
+    /// any error but a cancellation gets a full screen, never a blank area.
     static func style(domain: String, code: Int, hasContent: Bool, committed: Bool) -> OfflineStyle? {
-        guard isConnectivityError(domain: domain, code: code) else { return nil }
-        return (hasContent || committed) ? .capsule : .full
+        if isCancellation(domain: domain, code: code) { return nil }
+        let pageThere = hasContent || committed
+        if isConnectivityError(domain: domain, code: code) { return pageThere ? .capsule : .full }
+        return pageThere ? nil : .failed
     }
 
     static func style(for error: Error, hasContent: Bool, committed: Bool) -> OfflineStyle? {
@@ -97,9 +121,30 @@ final class ConnectivityMonitor {
 }
 
 /// The offline screen (design 1A): the pulsing moon, a title, one line and a
-/// Try again button, on the app's calm background.
+/// Try again button, on the app's calm background. Also used, with other
+/// words, when a page couldn't load or kept crashing.
 struct OfflineScreen: View {
+    var style: OfflineStyle = .full
     let onRetry: () -> Void
+
+    /// The same fixed indigo as the other primary buttons (see WelcomeView).
+    private static let indigo = Color(red: 0x58 / 255, green: 0x56 / 255, blue: 0xD6 / 255)
+
+    private var title: LocalizedStringKey {
+        switch style {
+        case .failed: return "Couldn’t load"
+        case .crashed: return "Something went wrong"
+        case .full, .capsule: return "You’re offline"
+        }
+    }
+
+    private var message: LocalizedStringKey {
+        switch style {
+        case .failed: return "Please try again in a moment."
+        case .crashed: return "This page stopped working."
+        case .full, .capsule: return "Check your connection."
+        }
+    }
 
     var body: some View {
         ZStack {
@@ -108,10 +153,10 @@ struct OfflineScreen: View {
                 MoonLoader(size: 42)
                     .frame(width: 64, height: 64)
                     .accessibilityHidden(true)
-                Text("You're offline")
+                Text(title)
                     .font(.title3.weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
-                Text("Check your connection.")
+                Text(message)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Button {
@@ -120,13 +165,13 @@ struct OfflineScreen: View {
                 } label: {
                     Text("Try again")
                         .font(.headline)
-                        .foregroundColor(Color(uiColor: .systemBackground))
-                        .padding(.horizontal, 28)
-                        .frame(minHeight: 44)
-                        .background(Color.hush, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .foregroundStyle(Color.white)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, minHeight: 50)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.roundedRectangle(radius: 14))
+                .tint(Self.indigo)
                 .padding(.top, 14)
                 .accessibilityLabel("Try again")
                 .accessibilityHint("Loads the page again")
@@ -160,10 +205,17 @@ struct OfflineCapsule: View {
             .frame(minHeight: 44) // a 44pt tap target around the 36pt capsule
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CapsulePressStyle())
         .padding(.top, 4)
         .accessibilityLabel("No connection. Retry")
         .accessibilityHint("Loads the page again")
+    }
+}
+
+/// Dims the capsule while it is pressed, like a system button.
+private struct CapsulePressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 
@@ -176,8 +228,8 @@ struct OfflineLayer: View {
     var body: some View {
         ZStack(alignment: .top) {
             switch controller.offline {
-            case .full:
-                OfflineScreen { controller.retry() }
+            case .full, .failed, .crashed:
+                OfflineScreen(style: controller.offline ?? .full) { controller.retry() }
                     .transition(.opacity)
             case .capsule:
                 OfflineCapsule { controller.retry() }
