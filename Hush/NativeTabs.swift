@@ -333,7 +333,8 @@ struct HushTabBar: View {
                         .foregroundStyle(on ? Color.hush : Color.primary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity) // whole slot is the tap target
                         .contentShape(Rectangle())
-                        .animation(.easeOut(duration: 0.2), value: on)
+                        // No colour fade (tony, 19 Dec): flicking between tabs,
+                        // the old tab stayed indigo for a moment.
                 }
                 .buttonStyle(.plain)
                 .disabled(!tabs.isEnabled(tab))

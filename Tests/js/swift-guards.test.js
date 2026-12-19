@@ -123,3 +123,7 @@ test("tony (18 Dec 23:57): 'Why I made Hush' row uses a lightbulb, not his photo
   const src = read("SettingsView.swift");
   assert.match(src, /Label\("Why I made Hush", systemImage: "lightbulb"\)/);
 });
+
+test("tony's recording (19 Dec): the tab bar highlight changes at once, no colour fade", () => {
+  assert.doesNotMatch(code("NativeTabs.swift"), /\.animation\(|withAnimation/, "tab highlight is instant");
+});

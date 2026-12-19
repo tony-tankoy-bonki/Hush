@@ -486,3 +486,21 @@ test("tony (19 Dec): with suggestions shown, the Following list keeps them and s
   assert.equal(w.document.querySelectorAll(".__ih-navrow").length, 0);
   for (let i = 0; i < 3; i++) assert.ok(!hidden($("sug" + i)));
 });
+
+// tony's recording (19 Dec 15:45): back on Home, Instagram refreshed the feed
+// (his post went), and the screen sat blank for ~2s before the card came back.
+test("tony (19 Dec): once caught up, an emptied feed gets the card back quickly", async () => {
+  const w = page(`<main><div id="feed"></div></main>`, {});
+  await new Promise((r) => setTimeout(r, hush.EMPTY_FLOOR_MS + 400));
+  assert.ok(w.document.getElementById("__ih-empty"), "caught up first");
+  const art = w.document.createElement("article");
+  art.innerHTML = "<span>tonybxy</span>";
+  w.document.getElementById("feed").appendChild(art);
+  w.__instahushResume();
+  assert.equal(w.document.getElementById("__ih-empty"), null, "a post takes the card away");
+  art.remove();
+  w.__instahushResume();
+  await new Promise((r) => setTimeout(r, 800));
+  w.__instahushResume();
+  assert.ok(w.document.getElementById("__ih-empty"), "back within a moment, not ~2s of blank");
+});

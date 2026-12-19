@@ -434,6 +434,7 @@
   // the page to finish loading, no loading spinner, EMPTY_DELAY_MS with
   // nothing new added to the page, and at least EMPTY_FLOOR_MS since it began.
   var EMPTY_FLOOR_MS = 3000;
+  var EMPTY_AGAIN_MS = 500;
   var LOADING = "[role='progressbar'], [aria-busy='true'], svg[aria-label^='Loading' i], [data-visualcompletion='loading-state']";
   function feedStillLoading(doc) {
     if (doc.readyState !== "complete") return true;
@@ -484,7 +485,10 @@
       doc.__ihEmptySince = now;
       doc.__ihEmptySize = size;
     }
-    var wait = EMPTY_DELAY_MS - (now - doc.__ihEmptySince);
+    // tony's recording (19 Dec): back on Home, Instagram refreshed the feed
+    // and the screen sat blank for ~2s before the card came back. Once this
+    // page has been caught up, a short settle is enough.
+    var wait = (doc.__ihCaughtUpOnce ? EMPTY_AGAIN_MS : EMPTY_DELAY_MS) - (now - doc.__ihEmptySince);
     var perf = doc.defaultView && doc.defaultView.performance;
     if (perf && typeof perf.now === "function") wait = Math.max(wait, EMPTY_FLOOR_MS - perf.now());
     if (wait > 0) {
@@ -519,6 +523,7 @@
     // info?") are drawn after main in the same layer, so they stay on top and tappable.
     emptyCardParent(doc).appendChild(card);
     placeEmptyCard(doc, card);
+    doc.__ihCaughtUpOnce = true;
     // Tell the app: a soft tap, and the calm moment it waits for (see CalmMoments.swift).
     var hv = doc.defaultView;
     var hh = hv && hv.webkit && hv.webkit.messageHandlers && hv.webkit.messageHandlers.hush;
