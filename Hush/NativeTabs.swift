@@ -296,7 +296,7 @@ final class TabsModel: ObservableObject {
         DispatchQueue.main.async {
             self.selected = .home
             if self.controllers[.home]?.webView != nil {
-                self.controller(.home).load(url)
+                self.controller(.home).open(url)
             } else {
                 self.pendingStart[.home] = url
             }
@@ -308,7 +308,7 @@ final class TabsModel: ObservableObject {
     func openInSelected(_ url: URL) {
         DispatchQueue.main.async {
             if self.controllers[self.selected]?.webView != nil {
-                self.controller(self.selected).load(url)
+                self.controller(self.selected).open(url)
             } else {
                 self.openInHome(url)
             }
@@ -318,7 +318,7 @@ final class TabsModel: ObservableObject {
     private func openInMessages(_ url: URL) {
         DispatchQueue.main.async {
             if self.opened.contains(.messages) {
-                self.controller(.messages).load(url)
+                self.controller(.messages).open(url)
             } else {
                 self.pendingStart[.messages] = url
                 self.opened.append(.messages)
