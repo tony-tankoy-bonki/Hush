@@ -26,7 +26,7 @@ struct SettingsView: View {
                         VStack(spacing: 2) {
                             Text("Hush")
                                 .font(.title3.weight(.semibold))
-                            Text("A calmer way to use Instagram")
+                            Text("A calmer way to use social media")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }
@@ -39,12 +39,12 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    fact("Reels feed hidden", "play.slash")
+                    fact("Short video feed hidden", "play.slash")
                     fact("Explore hidden", "safari")
                     fact("Suggested posts hidden", "person.crop.circle.badge.xmark")
                     fact("Home shows people you follow", "person.2")
                     fact("Messages, Stories and profiles work as usual", "bubble.left.and.bubble.right")
-                    fact("Reels friends send you play once", "paperplane")
+                    fact("Videos friends send you play once", "paperplane")
                     NavigationLink {
                         HowHushWorksView()
                     } label: {
