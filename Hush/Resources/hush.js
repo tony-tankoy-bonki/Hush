@@ -267,6 +267,15 @@
     // row of icons, or an empty strip is left above the app's bar.
     if (s.nativeTabs) css += "html.__ih-in .__ih-tabbar, html.__ih-in .__ih-tabbox { display: none !important; }\n";
     // A story's reply box (markStoryReply): Hush's filled pill, not an outline.
+    // Messages inbox (tony, 19 Dec, mockup A): Instagram's "yourname ⌄"
+    // button opens its switch-accounts page, which reads as signed out and
+    // throws you to Home behind the Instagram logo. It becomes a plain
+    // "Messages" title you can't tap, and the "Messages" label above the chat
+    // list goes so it isn't said twice ("Requests" keeps its place).
+    css += ".__ih-accttitle { pointer-events: none !important; font-size: 0 !important; }\n" +
+      ".__ih-accttitle > * { display: none !important; }\n" +
+      ".__ih-accttitle::before { content: \"Messages\"; font-size: 16px; font-weight: 700; line-height: 20px; }\n" +
+      ".__ih-inboxlabel { visibility: hidden !important; }\n";
     if (s.nativeTabs) css += "html.__ih-viewing-story .__ih-replypill { border: none !important; outline: none !important;" +
       " background: rgba(118, 118, 128, 0.24) !important; border-radius: 22px !important; }\n" +
       "html.__ih-viewing-story .__ih-replypill::placeholder, html.__ih-viewing-story .__ih-replypill ::placeholder" +
@@ -1048,6 +1057,7 @@
     safe(function () { markActivityNews(doc, s); });
     safe(function () { markSheetHeader(doc, s); });
     safe(function () { markStoryReply(doc, s); });
+    safe(function () { markInboxTitle(doc); });
     safe(function () { handlePrompts(doc, s); });
     safe(function () { dropBarOffsets(doc, s); });
     safe(function () { reportState(doc); });
@@ -1577,6 +1587,56 @@
       if (parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== "none") { frame = el; break; }
     }
     (frame || box).classList.add("__ih-replypill");
+  }
+
+  // The account button at the top of the Messages inbox: a short name with a
+  // chevron (or the name of your own profile), above the search box and not
+  // inside the chat list.
+  var ACCOUNT_NAME = /^[A-Za-z0-9._]{1,30}$/;
+  function inboxPath(doc) { return /^\/direct\/inbox(\/|$)/.test((doc.location && doc.location.pathname) || ""); }
+  function findAccountTitle(doc) {
+    var search = doc.querySelector("input");
+    var mine = (pageState(doc).profile || "").replace(/^\/|\/$/g, "");
+    var cands = doc.querySelectorAll("[role='button'], button, a");
+    for (var i = 0; i < cands.length && i < 200; i++) {
+      var el = cands[i];
+      if (el.closest(CHAT_ITEM + ", .__ih-hidden, .__ih-tabbox, .__ih-tabbar, nav")) continue;
+      if (search && (search.compareDocumentPosition(el) & 4)) break; // after the search box
+      var t = (el.textContent || "").trim();
+      if (!ACCOUNT_NAME.test(t)) continue;
+      var chev = el.querySelector("svg[aria-label*='hevron'], svg[aria-label*='Down']");
+      if (chev || (mine && t === mine)) return el;
+    }
+    return null;
+  }
+  function findInboxLabel(doc) {
+    var els = doc.querySelectorAll("span, h1, h2, h3, div");
+    for (var i = 0; i < els.length && i < 1500; i++) {
+      var el = els[i];
+      if (el.children.length || (el.textContent || "").trim() !== "Messages") continue;
+      if (el.closest(CHAT_ITEM + ", .__ih-accttitle, .__ih-tabbox, nav")) continue;
+      for (var up = el.parentElement, k = 0; up && up !== doc.body && k < 4; up = up.parentElement, k++) {
+        if (/^Messages\s*Requests(\s*\(\d+\))?$/.test((up.textContent || "").trim().replace(/\s+/g, " "))) return el;
+      }
+    }
+    return null;
+  }
+  function markInboxTitle(doc) {
+    var onInbox = inboxPath(doc);
+    var pairs = [["__ih-accttitle", onInbox ? findAccountTitle : null], ["__ih-inboxlabel", onInbox ? findInboxLabel : null]];
+    for (var p = 0; p < pairs.length; p++) {
+      var cls = pairs[p][0];
+      var keep = pairs[p][1] ? (doc.querySelector("." + cls) || pairs[p][1](doc)) : null;
+      var old = doc.querySelectorAll("." + cls);
+      for (var x = 0; x < old.length; x++) if (old[x] !== keep) old[x].classList.remove(cls);
+      if (keep && !keep.classList.contains(cls)) keep.classList.add(cls);
+    }
+    var title = doc.querySelector(".__ih-accttitle");
+    if (title && title.getAttribute("aria-label") !== "Messages") {
+      title.setAttribute("aria-label", "Messages");
+      title.setAttribute("aria-disabled", "true");
+      title.setAttribute("tabindex", "-1");
+    }
   }
 
   function markSheetHeader(doc, s) {
@@ -3086,6 +3146,12 @@
 
     // Catch taps on blocked links before Instagram's router sees them.
     doc.addEventListener("click", function (e) {
+      // The inbox's account button is a plain title now: a tap does nothing.
+      if (e.target && e.target.closest && e.target.closest(".__ih-accttitle")) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
       if (!a) return;
       fixSharedReelLinks(a.parentNode || doc, s); // in case it was tapped before the scan ran
