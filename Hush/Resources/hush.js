@@ -284,6 +284,10 @@
       "html.__ih-in .__ih-bottom0 { bottom: 0 !important; }\n" +
       // Instagram keeps room (margin) under the page for its bottom bar, which the app hides.
       "html.__ih-in .__ih-tabbox + *, html.__ih-in *:has(+ .__ih-tabbox) { margin-bottom: 0 !important; }\n";
+    // Instagram's red "new follower / like" pill that floats under its heart
+    // (tony's phone, 19 Dec): hidden; the Hush bar's heart shows an indigo dot
+    // instead (see markActivityNews). visibility, so it is still found next scan.
+    if (s.nativeTabs) css += "html.__ih-in .__ih-actpill { visibility: hidden !important; pointer-events: none !important; }\n";
     // Instagram's own splash (see reportReady): never shown.
     // (visibility, not display: real content that mounts inside it is still measured.)
     css += ".__ih-splash { visibility: hidden !important; }\n";
@@ -991,6 +995,7 @@
     safe(function () { collapseNavSlots(doc, s); });
     safe(function () { markActiveTab(doc); });
     safe(function () { markIgHeader(doc, s); });
+    safe(function () { markActivityNews(doc, s); });
     safe(function () { markSheetHeader(doc, s); });
     safe(function () { handlePrompts(doc, s); });
     safe(function () { dropBarOffsets(doc, s); });
@@ -1340,6 +1345,96 @@
       if (keep[k].getAttribute("aria-hidden") !== "true") { keep[k].setAttribute("aria-hidden", "true"); keep[k].__ihAria = true; }
     }
     markPinnedUnderHeader(doc, s, keep.length > 0);
+  }
+
+  // New activity (a follower, a like): Instagram shows a red pill with a
+  // person or heart and a count under its heart, for a few seconds, and may put
+  // a red dot on the heart itself (tony's phone, 19 Dec 2026). Its header is
+  // hidden under the Hush bar, so the pill floated out of line. Hush hides the
+  // pill and tells the app, which puts a quiet indigo dot on its own heart
+  // until Activity is opened. Markup unknown: found by look (a small solid red
+  // box near the top right with a number or icon), never by class names.
+  function isRed(cs) {
+    var m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s\/]+([\d.]+))?/.exec(cs.backgroundColor || "");
+    if (!m) return false;
+    var a = m[4] === undefined ? 1 : parseFloat(m[4]);
+    return a >= 0.6 && +m[1] >= 200 && +m[2] <= 110 && +m[3] <= 130;
+  }
+  var PILL_SKIP = "article, main, [role='main'], [role='dialog'], .__ih-tabbar, .__ih-tabbox, #__ih-empty";
+  function activityPill(el, view, w) {
+    for (var cur = el, n = 0; cur && n < 6 && cur !== cur.ownerDocument.body; n++, cur = cur.parentElement) {
+      if (cur.closest(PILL_SKIP)) return null;
+      var r = cur.getBoundingClientRect();
+      if (r.width < 18 || r.width > 220 || r.height < 14 || r.height > 70) continue;
+      if (r.top > 170 || r.left + r.width / 2 < w * 0.45) continue;
+      if (!isRed(view.getComputedStyle(cur))) continue;
+      if (!/\d/.test(cur.textContent || "") && !cur.querySelector("svg, img")) continue;
+      // The whole pill (with its little arrow): the highest box still pill-sized.
+      var box = cur;
+      for (var up = cur.parentElement, k = 0; up && k < 3 && up !== up.ownerDocument.body; up = up.parentElement, k++) {
+        var ur = up.getBoundingClientRect();
+        if (ur.width > 240 || ur.height > 90 || up.closest(PILL_SKIP) || up.querySelector("a[href]")) break;
+        box = up;
+      }
+      return box;
+    }
+    return null;
+  }
+  function markActivityNews(doc, s) {
+    if (!s.nativeTabs) return;
+    var view = doc.defaultView;
+    if (!view || !view.getComputedStyle || !doc.documentElement.classList.contains("__ih-in")) return;
+    var now = Date.now();
+    // Cheap: a few times a second at most, with one catch-up look after.
+    if (doc.__ihActAt && now - doc.__ihActAt < 600) {
+      if (!doc.__ihActTimer) doc.__ihActTimer = view.setTimeout(function () {
+        doc.__ihActTimer = 0;
+        safe(function () { markActivityNews(doc, s); });
+      }, 600 - (now - doc.__ihActAt));
+      return;
+    }
+    doc.__ihActAt = now;
+    var found = false;
+    // Already hidden, still there.
+    var hidden = doc.querySelectorAll(".__ih-actpill");
+    for (var i = 0; i < hidden.length; i++) if (hidden[i].isConnected) found = true;
+    // A red dot or count on Instagram's own (hidden) heart.
+    var hearts = doc.querySelectorAll(ACTIVITY_SEL);
+    for (var h = 0; h < hearts.length && !found; h++) {
+      var link = hearts[h].closest("a") || hearts[h];
+      if (link.closest("article, [role='dialog']")) continue;
+      var parts = link.querySelectorAll("div, span");
+      for (var p = 0; p < parts.length; p++) {
+        var pr = parts[p].getBoundingClientRect();
+        if (pr.width >= 4 && pr.width <= 30 && pr.height >= 4 && pr.height <= 30 && isRed(view.getComputedStyle(parts[p]))) { found = true; break; }
+      }
+    }
+    // The floating pill: look at the top right of the page.
+    var w = view.innerWidth || 390;
+    if (doc.elementsFromPoint) {
+      var seen = [];
+      for (var y = 8; y <= 160; y += 12) {
+        for (var x = Math.round(w * 0.5); x < w - 4; x += 16) {
+          var stack = doc.elementsFromPoint(x, y);
+          for (var e = 0; e < stack.length && e < 4; e++) {
+            var el = stack[e];
+            if (seen.indexOf(el) !== -1 || el === doc.body || el === doc.documentElement) continue;
+            seen.push(el);
+            var pill = activityPill(el, view, w);
+            if (pill && !pill.classList.contains("__ih-actpill")) {
+              pill.classList.add("__ih-actpill");
+              pill.setAttribute("aria-hidden", "true");
+              found = true;
+            }
+          }
+        }
+      }
+    }
+    if (found === !!doc.__ihActNew) return;
+    doc.__ihActNew = found;
+    if (!found) return; // the dot stays until Activity is opened
+    var hh = view.webkit && view.webkit.messageHandlers && view.webkit.messageHandlers.hush;
+    if (hh) try { hh.postMessage({ activityNew: true }); } catch (err) {}
   }
 
   // In the Activity sheet the app's bar carries the Hush logo and Done.

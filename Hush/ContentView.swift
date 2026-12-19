@@ -5,6 +5,12 @@ struct ContentView: View {
     @EnvironmentObject var store: SettingsStore
     @State private var showSettings = false
     @State private var showActivity = false
+    /// Something new in Activity (Instagram's red pill, hidden): a quiet
+    /// indigo dot on the heart until Activity is opened (tony picked A, 19 Dec).
+    @State private var activityDot = false
+    /// When Activity was last closed: Instagram's own badge can take a moment
+    /// to clear, so a report right after doesn't bring the dot straight back.
+    @State private var activityClosedAt = Date.distantPast
     /// Followers, Following or a post's Likes, in a sheet like Activity (ListSheet).
     @State private var listPage: ListPage?
     /// Hush's calm people search (AccountSearchView).
@@ -24,10 +30,14 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             HushTopBar(showActions: tabs.showBar,
+                       activityDot: activityDot,
                        onSearch: { showSearch = true },
                        onCreatePost: { tabs.instagramAction("createPost", settings: store.settings) },
                        onCreateStory: { tabs.instagramAction("createStory", settings: store.settings) },
-                       onActivity: { showActivity = true },
+                       onActivity: {
+                           activityDot = false
+                           showActivity = true
+                       },
                        onSettings: { showSettings = true })
             ZStack {
                 // Behind the tabs, see-through: the preloaded Notifications
@@ -154,6 +164,13 @@ struct ContentView: View {
             }
             .hushGoodToKnow()
             .hushSupporterOffer(isClear: !showAlertsPrompt && !showActivity && listPage == nil && !showSearch && !showSettings && whatsNew == nil)
+            .onReceive(NotificationCenter.default.publisher(for: .hushActivityNew)) { _ in
+                guard !showActivity, Date().timeIntervalSince(activityClosedAt) > 8 else { return }
+                activityDot = true
+            }
+            .onChange(of: showActivity) { open in
+                if open { activityDot = false } else { activityClosedAt = Date() }
+            }
             .onReceive(NotificationCenter.default.publisher(for: .hushCaughtUp)) { note in
                 // Only the tab you're looking at.
                 guard (note.object as AnyObject?) === tabs.controller(tabs.selected) else { return }
