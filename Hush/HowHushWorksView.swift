@@ -35,7 +35,7 @@ struct HowHushWorksView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Hush gives you time back.")
                         .font(.headline)
-                    Text("No Reels, no Explore, no suggested posts. Just the people you follow and your messages. When you’ve caught up, you’re done.")
+                    Text("No Reels, no Explore, no suggested posts. Just the people you follow and your messages.")
                         .foregroundStyle(.secondary)
                 }
                 .fixedSize(horizontal: false, vertical: true)

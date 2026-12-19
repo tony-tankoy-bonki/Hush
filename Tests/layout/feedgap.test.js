@@ -49,7 +49,6 @@ for (const [name, feed] of Object.entries(GAPS)) {
     assert.equal(await top(p, "#p1"), 0, "first post starts right under the Hush bar");
     if (await p.$("#p2")) assert.equal(await top(p, "#p2"), 620, "the next post follows straight after");
     assert.ok(await p.$eval("#p1 .hd", (e) => e.getBoundingClientRect().height === 54), "post header shown in full");
-    assert.equal(await p.$("#__ih-empty"), null, "no caught-up card over a real post");
     assert.deepEqual(errors, []);
     await ctx.close();
   });

@@ -213,11 +213,6 @@ struct ContentView: View {
                 activity.stop()
                 activityDropped = true
             }
-            .onReceive(NotificationCenter.default.publisher(for: .hushCaughtUp)) { note in
-                // Only the tab you're looking at.
-                guard (note.object as AnyObject?) === tabs.controller(tabs.selected) else { return }
-                CaughtUp.didShow()
-            }
             .onAppear {
                 // A fresh install has nothing "new"; the welcome says hello instead.
                 if !UserDefaults.standard.bool(forKey: WelcomeView.shownKey) {

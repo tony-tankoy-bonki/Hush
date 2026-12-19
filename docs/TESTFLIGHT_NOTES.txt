@@ -5,7 +5,7 @@ Hush is a calm way to keep up with friends: it opens the Instagram website you s
 Please try:
 1. Sign in, then use Home, Messages and Profile from the bar at the bottom.
 2. Pull down to refresh the feed. The moon should cover the page until posts are back, with no grey boxes or flashes.
-3. If your feed is quiet, you should see "You're all caught up", but only after the feed has finished loading.
+3. If your feed is quiet, the moon should still lift within a few seconds, with no grey boxes.
 4. Tap the magnifier in the Hush bar, search for a person by name and tap them to open their profile.
 5. On your profile, tap your followers or following count (or the likes under a post). The list opens in a sheet like the heart: tap someone to open their profile, or swipe down to close.
 6. Open a profile or a chat, leave Hush for a few minutes, then come back. You should still be there.

@@ -10,7 +10,7 @@ The listing text itself is in [APP_STORE.md](APP_STORE.md). This file covers wha
 - [ ] **Put the demo login in App Store Connect only**: App Review Information > Sign-in required > user name and password. Never put it in this repo, which is public.
 - [ ] **Contact details** in App Review Information: your name, phone and email, so Apple can call instead of rejecting.
 - [ ] **Paste the notes** from section 2 into App Review Information > Notes.
-- [ ] **Attach a screen recording** (optional but strongly helps 4.2): 30 to 60 seconds on an iPhone showing the welcome, the feed opening on Following, the caught-up screen, Messages tab, a shared reel, the Activity sheet, Settings with This week in Hush, and How Hush works. Upload it to App Review Information > Attachment.
+- [ ] **Attach a screen recording** (optional but strongly helps 4.2): 30 to 60 seconds on an iPhone showing the welcome, the feed opening on Following, Messages tab, a shared reel, the Activity sheet, Settings with This week in Hush, and How Hush works. Upload it to App Review Information > Attachment.
 - [ ] **Age rating** questionnaire answered as in section 4.
 - [ ] **Accessibility labels** (App Store Connect > App Accessibility): claim **Dark Interface** and **Reduced Motion**. Claim **Larger Text** only after checking the feed, Messages and Settings at the largest size on your iPhone. Don't claim VoiceOver or Voice Control: Hush's own screens support them, but Instagram's pages are only as accessible as Instagram makes them.
 - [ ] **App Privacy**: "Data Not Collected" (section 5 says why that's true).
@@ -31,7 +31,7 @@ Hush is a focus tool for people who want to keep in touch with friends on Instag
 HOW TO REVIEW
 1. Open Hush. A short welcome appears once; tap Continue.
 2. Sign in on Instagram's own login page with the demo account in the Sign-in section. Hush never sees or stores the password: it is typed into Instagram's website.
-3. The feed opens on Following (people you follow, newest first). Reels, Explore and suggested posts are hidden. When nothing is left but hidden posts, Hush shows "You're all caught up" instead of more suggestions (the demo account follows few accounts, so this appears quickly).
+3. The feed opens on Following (people you follow, newest first). Reels, Explore and suggested posts are hidden.
 4. Messages tab: open the chat with a shared reel. It plays once, on its own, with no swiping into more reels.
 5. Tap the heart at the top right for the native Activity sheet. Tap + for the native Post/Story menu.
 6. Tap the sliders button (top right) for Settings: "This week in Hush", How Hush works, message alerts, app icons and Report a bug.
@@ -41,7 +41,6 @@ HOW TO REVIEW
 WHAT HUSH ADDS ON TOP OF THE WEBSITE (native SwiftUI)
 - Native tab bar (Home, Messages, Profile), each tab kept alive, with pull to refresh and swipe back
 - Native top bar, Activity sheet and Post/Story menu
-- "You're all caught up" screen when only hidden posts are left
 - Native photo and video picker for posting
 - "Posted" confirmation screen after sharing
 - Calm people search: native search screen that finds accounts only (no Explore grid, hashtags, places or posts); recent searches kept only on the device
@@ -66,7 +65,7 @@ Photos, camera and microphone are only requested when the user chooses to post o
 
 ## 3. Answers ready for likely questions
 
-**4.2 Minimum functionality ("this is just a website").** Point to the native feature list above and the screen recording. Hush changes how Instagram is used (no endless feeds, an end to the feed, usage awareness, calm alerts), which a bookmark cannot do. If rejected with a generic 4.2 message, reply in Resolution Center listing each native screen with a screenshot, then appeal at https://developer.apple.com/contact/app-store/?topic=appeal if needed.
+**4.2 Minimum functionality ("this is just a website").** Point to the native feature list above and the screen recording. Hush changes how Instagram is used (no endless feeds, usage awareness, calm alerts), which a bookmark cannot do. If rejected with a generic 4.2 message, reply in Resolution Center listing each native screen with a screenshot, then appeal at https://developer.apple.com/contact/app-store/?topic=appeal if needed.
 
 **5.2.2 Third-party services ("show you are permitted to use Instagram").** Reply: Hush displays instagram.com in a WKWebView exactly as Safari would, with the user's own sign-in on Instagram's own page. It uses no developer API from Instagram or Meta; the only requests it makes itself are the two the website already makes (inbox check for alerts, people search; see the caveat below). It doesn't scrape or store content, and doesn't remove ads or bypass any Instagram limit. Users agree to Instagram's terms when they sign in on Instagram's page. Similar apps approved on the App Store work the same way. Hush will add any attribution Apple asks for.
 
@@ -81,7 +80,7 @@ Hush does not download, save, convert, cache or re-host any audio, video or phot
 
 Hush is a focus tool. It opens the public website instagram.com in a standard WebKit browser view, exactly as Safari would. Each person signs in with their own Instagram account on Instagram's own login page, and every photo and video is played by Instagram's own website player, streamed from Instagram's servers, under the terms the person accepted with Instagram. Hush has no servers and stores no content.
 
-What Hush adds is a set of limits: it hides Reels, Explore and suggested posts, and shows a "You're all caught up" screen, so people spend less time scrolling. It cannot do anything the website does not already allow in Safari.
+What Hush adds is a set of limits: it hides Reels, Explore and suggested posts, so people spend less time scrolling. It cannot do anything the website does not already allow in Safari.
 
 In the new build we have also removed the Photos "add" permission and turned off the long-press save menu on photos and videos, so there is no way to save anyone's media from Hush.
 

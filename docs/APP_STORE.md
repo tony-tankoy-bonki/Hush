@@ -42,4 +42,4 @@ calm,focus,screen time,reels blocker,no reels,distraction free,mindful,digital w
 See [APP_REVIEW.md](APP_REVIEW.md): paste-ready reviewer notes, demo account steps, age rating answers and replies for likely questions.
 
 ## Screenshots needed
-6.9" iPhone (1320 x 2868): feed of people you follow, "You're all caught up", a DM with a shared reel playing once, This week in Hush, a message alert. Use the demo account or blur real people. No Instagram logo or name in the images.
+6.9" iPhone (1320 x 2868): feed of people you follow, a DM with a shared reel playing once, This week in Hush, a message alert. Use the demo account or blur real people. No Instagram logo or name in the images.

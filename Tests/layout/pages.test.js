@@ -32,17 +32,19 @@ const DEVICES = [
 ];
 
 const fx = (name) => `[data-fixture="${name}"]`;
-// first: what must sit at y=0. visible / hidden: data-fixture names (or CSS
+// first: what must sit at y=0 (empty: nothing at all may be painted, the
+// feed is Instagram's empty page). visible / hidden: data-fixture names (or CSS
 // selectors starting with # or [). feedHeader: Instagram's feed header with +
 // and heart is on this page. bar: Instagram's bottom bar is on this page.
 const SCREENS = [
   { id: "home-feed", url: "/", first: fx("stories-tray"), feedHeader: true, bar: true, noReelPosts: true,
     visible: ["stories-tray", "story-own", "story-pal", "post-1", "post-2", "post-3"],
     hidden: ["suggested-carousel", "post-suggested", "post-reel"] },
-  { id: "feed-suggested-strip", url: "/", first: "#__ih-empty", waitFor: "#__ih-empty", feedHeader: true, bar: true,
-    visible: ["#__ih-empty"], hidden: ["strip", "rows"] },
-  { id: "feed-following-empty", url: "/?variant=following", first: "#__ih-empty", waitFor: "#__ih-empty", feedHeader: true, bar: true,
-    visible: ["#__ih-empty"], hidden: ["rows"] },
+  // Feeds left empty by hiding: Instagram's own empty page, ready once settled.
+  { id: "feed-suggested-strip", url: "/", empty: true, waitFor: "html.__ih-ready", feedHeader: true, bar: true,
+    hidden: ["strip", "rows"] },
+  { id: "feed-following-empty", url: "/?variant=following", empty: true, waitFor: "html.__ih-ready", feedHeader: true, bar: true,
+    hidden: ["rows"] },
   { id: "notifications", url: "/notifications/", first: fx("top-bar"), bar: true,
     visible: ["act-like", "act-follow-back", "follow-back-btn", "act-mention", "act-following", "act-follow-back-2"],
     hidden: ["suggestions", "see-all"] },
@@ -88,7 +90,7 @@ async function open(screen, dev) {
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto("https://www.instagram.com" + screen.url, { waitUntil: "domcontentloaded" });
-  if (screen.waitFor) await page.waitForSelector(screen.waitFor, { timeout: 5000 });
+  if (screen.waitFor) await page.waitForSelector(screen.waitFor, { timeout: 5000, state: "attached" });
   await page.waitForTimeout(400);
   // Let a few scans run, including ones after the page changes.
   for (let k = 0; k < 2; k++) {
@@ -152,7 +154,7 @@ function state(args) {
     const r = el.getBoundingClientRect();
     if (r.bottom > 0) consider(Math.max(r.top, 0), el.tagName.toLowerCase() + (el.dataset.fixture ? `[${el.dataset.fixture}]` : ""));
   }
-  const f = q(first);
+  const f = first && q(first);
   const firstTop = f && shown(f) ? f.getBoundingClientRect().top : null;
 
   // Instagram's feed header: invisible, but + and heart keep real boxes.
@@ -201,6 +203,11 @@ for (const screen of SCREENS) {
             const b = s.igHeader[k];
             assert.ok(b && !b.none && b.w > 0 && b.h > 0, `${label}: Instagram's ${k} has no box (${JSON.stringify(b)}), so the Hush bar's ${k} can't use it`);
           }
+        }
+        if (screen.empty) {
+          assert.equal(s.topWhat, "nothing", `${label}: an empty feed shows nothing of Instagram's hidden blocks, but ${s.topWhat} is painted at ${Math.round(s.top)}px`);
+          assert.equal(await page.$("#__ih-empty"), null, `${label}: no card of Hush's`);
+          return;
         }
         assert.ok(s.firstTop !== null, `${label}: ${screen.first} not visible`);
         assert.ok(Math.abs(s.firstTop) <= 0.5, `${label}: ${screen.first} should start at y=0, is at ${s.firstTop}`);

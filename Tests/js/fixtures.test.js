@@ -18,7 +18,7 @@ const URLS = {
 };
 const ALL_OFF = {
   hideReels: false, hideExplore: false, hideSuggested: false,
-  limitFeed: false, hideStories: false, followingFeed: false,
+  hideStories: false, followingFeed: false,
 };
 
 const windows = [];
@@ -82,24 +82,6 @@ test("home: Reel posts in the feed hidden", async () => {
   assert.ok(isHidden(q(w, '[data-fixture="feed-reel"]')));
 });
 
-test("home: feed capped at feedLimit with one end card after the last visible post", async () => {
-  const w = await load("home.html", { limitFeed: true, feedLimit: 20 });
-  assert.ok(!isHidden(post(w, 1)));
-  assert.ok(!isHidden(post(w, 20)));
-  assert.ok(isHidden(post(w, 21)));
-  assert.ok(isHidden(post(w, 30)));
-  const cards = w.document.querySelectorAll("#__ih-endcard");
-  assert.equal(cards.length, 1);
-  assert.equal(cards[0].previousElementSibling, post(w, 20));
-  assert.match(cards[0].textContent, /caught up/i);
-});
-
-test("home: the feed-reel and suggested items don't count toward the feed limit", async () => {
-  const w = await load("home.html", { limitFeed: true, feedLimit: 5 });
-  for (let i = 1; i <= 5; i++) assert.ok(!isHidden(post(w, i)), "post " + i);
-  assert.ok(isHidden(post(w, 6)));
-});
-
 test("home: stories tray visible by default, hidden with hideStories", async () => {
   let w = await load("home.html", {});
   assert.ok(!isHidden(q(w, 'a[href="/stories/alice/"]')));
@@ -107,14 +89,13 @@ test("home: stories tray visible by default, hidden with hideStories", async () 
   assert.ok(isHidden(q(w, 'a[href="/stories/alice/"]')));
 });
 
-test("home: everything visible with all toggles off, no end card", async () => {
+test("home: everything visible with all toggles off", async () => {
   const w = await load("home.html", ALL_OFF);
   assert.ok(!isHidden(navLink(w, "/reels/")));
   assert.ok(!isHidden(navLink(w, "/explore/")));
   assert.ok(!isHidden(q(w, '[data-fixture="suggested-for-you"]')));
   assert.ok(!isHidden(q(w, '[data-fixture="feed-reel"]')));
   assert.ok(!isHidden(post(w, 30)));
-  assert.equal(w.document.getElementById("__ih-endcard"), null);
 });
 
 test("home: each toggle works on its own", async () => {
@@ -131,15 +112,11 @@ test("home: each toggle works on its own", async () => {
   assert.ok(isHidden(q(w, '[data-fixture="suggested-for-you"]')));
   assert.ok(!isHidden(navLink(w, "/reels/")));
   assert.ok(!isHidden(post(w, 30)));
-
-  w = await load("home.html", { ...ALL_OFF, limitFeed: true, feedLimit: 10 });
-  assert.ok(isHidden(post(w, 11)));
-  assert.ok(!isHidden(navLink(w, "/reels/")));
 });
 
 // Real Instagram puts unlabeled posts under a single "Suggested posts" header.
-test("home: posts under the 'Suggested posts' header hidden even without the feed cap", async () => {
-  const w = await load("home.html", { limitFeed: false });
+test("home: posts under the 'Suggested posts' header hidden", async () => {
+  const w = await load("home.html", {});
   for (const el of w.document.querySelectorAll('[data-fixture-suggested="1"]')) assert.ok(isHidden(el));
   assert.ok(isHidden(q(w, '[data-fixture="suggested-posts-header"]')));
   assert.ok(!isHidden(post(w, 30)));
@@ -148,17 +125,15 @@ test("home: posts under the 'Suggested posts' header hidden even without the fee
 test("home: feed is not capped by default", async () => {
   const w = await load("home.html", {});
   assert.ok(!isHidden(post(w, 30)));
-  assert.equal(w.document.getElementById("__ih-endcard"), null);
 });
 
-test("home: running the script twice keeps one style tag and one end card", async () => {
-  const w = await load("home.html", { limitFeed: true }, { runs: 2 });
+test("home: running the script twice keeps one style tag", async () => {
+  const w = await load("home.html", {}, { runs: 2 });
   assert.equal(w.document.querySelectorAll("#__ih-style").length, 1);
-  assert.ok(w.document.querySelectorAll("#__ih-endcard").length <= 1);
 });
 
 test("home: content added later (infinite scroll) is handled", async () => {
-  const w = await load("home.html", { limitFeed: true, feedLimit: 20 });
+  const w = await load("home.html", {});
   const feed = q(w, '[data-fixture="feed"]');
   const late = w.document.createElement("article");
   late.id = "late";
@@ -171,21 +146,20 @@ test("home: content added later (infinite scroll) is handled", async () => {
   await tick();
   assert.ok(isHidden(w.document.getElementById("late")));
   assert.ok(isHidden(w.document.getElementById("late-sug")));
-  assert.equal(w.document.querySelectorAll("#__ih-endcard").length, 1);
 });
 
 test("home: live update turns hiding off and back on", async () => {
-  const w = await load("home.html", { limitFeed: true });
+  const w = await load("home.html", {});
   w.__instahushApply(ALL_OFF);
   await tick();
   assert.ok(!isHidden(navLink(w, "/reels/")));
   assert.ok(!isHidden(q(w, '[data-fixture="suggested-for-you"]')));
   assert.ok(!isHidden(post(w, 30)));
-  assert.equal(w.document.getElementById("__ih-endcard"), null);
-  w.__instahushApply({ limitFeed: true });
+  w.__instahushApply({});
   await tick();
   assert.ok(isHidden(navLink(w, "/reels/")));
-  assert.ok(isHidden(post(w, 30)));
+  assert.ok(isHidden(q(w, '[data-fixture="suggested-for-you"]')));
+  assert.ok(!isHidden(post(w, 30)));
 });
 
 test("home: tapping a Reels link is cancelled, tapping a post is not", async () => {
@@ -209,11 +183,10 @@ test("profile: Reels tab hidden, Posts and Tagged tabs visible", async () => {
   assert.ok(!isHidden(q(w, 'a[role="tab"][href="/someuser/tagged/"]')));
 });
 
-test("profile: suggested accounts hidden, grid posts visible, no feed cap", async () => {
-  const w = await load("profile.html", { feedLimit: 1 });
+test("profile: suggested accounts hidden, grid posts visible", async () => {
+  const w = await load("profile.html", {});
   assert.ok(isHidden(q(w, 'a[href="/similar_one/"]')));
   assert.ok(!isHidden(q(w, 'a[href="/p/G6/"]')));
-  assert.equal(w.document.getElementById("__ih-endcard"), null);
 });
 
 // ---------- Direct messages ----------

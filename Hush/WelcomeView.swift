@@ -71,7 +71,6 @@ struct WelcomeView: View {
             VStack(alignment: .leading, spacing: 20) {
                 point("play.slash", "No Reels or Explore")
                 point("person.2", "Just the people you follow")
-                point("checkmark.circle", "Done when you’ve caught up")
             }
             .padding(.top, 40)
             .padding(.horizontal, 36)

@@ -10,7 +10,7 @@ enum MakerNote {
     static let paragraphs = [
         "Hi, I’m Tony. I’m 25, and for years Instagram took more from me than it gave. I’d open it to reply to a friend and look up much later, deep in Reels, comparing my life to people I’d never met.",
         "I didn’t want to quit. My friends are there, and so are the messages that matter. I just wanted the endless parts gone.",
-        "So I made Hush. No Reels, no Explore, no suggested posts. Just the people you follow, your messages, and a clear moment when you’re caught up.",
+        "So I made Hush. No Reels, no Explore, no suggested posts. Just the people you follow and your messages.",
         "I hope it gives you some time and attention back, for the people and things you care about.",
     ]
 

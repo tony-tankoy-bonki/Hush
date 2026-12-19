@@ -361,8 +361,8 @@ test("resume: one scan when a tab comes back, so what changed while hidden is ha
 test("fixed experience: DEFAULTS are the one calm setup the app always passes", () => {
   assert.deepEqual(
     { ...hush.DEFAULTS },
-    { hideReels: true, allowSingleReels: true, hideExplore: true, hideSuggested: true, limitFeed: false,
-      feedLimit: 20, hideStories: false, followingFeed: true, hideAds: false });
+    { hideReels: true, allowSingleReels: true, hideExplore: true, hideSuggested: true,
+      hideStories: false, followingFeed: true, hideAds: false });
   // A reel a friend sends plays alone, the Reels feed and Explore never open,
   // DMs and profiles do.
   assert.ok(!hush.shouldBlockPath("/reel/abc/", {}));
