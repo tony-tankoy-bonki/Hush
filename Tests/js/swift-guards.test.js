@@ -69,8 +69,13 @@ test("tony's phone (18 Dec): signed out, the top bar shows only the moon and Hus
   }
   const content = read("ContentView.swift");
   assert.match(content, /HushTopBar\(showActions: tabs\.showBar/, "the top bar's buttons follow the signed-in state");
-  assert.match(content, /if tabs\.showBar && !keyboardUp \{\s*HushTabBar/, "the tab bar shows only when signed in");
+  assert.match(content, /if tabs\.showBar && !keyboardUp && !tabs\.viewingStory \{[\s\S]{0,200}?HushTabBar/, "the tab bar shows only when signed in");
   assert.match(read("NativeTabs.swift"), /var showBar: Bool \{ state\.loggedIn \|\| forceBar \}/);
+});
+
+test("tony (19 Dec, mockup A): while a story is open the tab bar steps aside for its reply row", () => {
+  assert.match(read("NativeTabs.swift"), /let story = first == "stories"/);
+  assert.match(read("NativeTabs.swift"), /var viewingStory: Bool \{ storyTabs\.contains\(selected\) \}/);
 });
 
 test("tony's phone (18 Dec): the tab bar steps aside while the keyboard is up, so the comment box sits on the keyboard", () => {

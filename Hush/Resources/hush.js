@@ -264,6 +264,11 @@
     // Hide the whole fixed bar (its background and top line too), not just the
     // row of icons, or an empty strip is left above the app's bar.
     if (s.nativeTabs) css += "html.__ih-in .__ih-tabbar, html.__ih-in .__ih-tabbox { display: none !important; }\n";
+    // A story's reply box (markStoryReply): Hush's filled pill, not an outline.
+    if (s.nativeTabs) css += "html.__ih-viewing-story .__ih-replypill { border: none !important; outline: none !important;" +
+      " background: rgba(118, 118, 128, 0.24) !important; border-radius: 22px !important; }\n" +
+      "html.__ih-viewing-story .__ih-replypill::placeholder, html.__ih-viewing-story .__ih-replypill ::placeholder" +
+      " { color: #8E8E93 !important; opacity: 1 !important; }\n";
     // Option D: Instagram's + and heart live in the Hush bar, so its own header row goes.
     // Taken out of the page and made invisible, but not display:none: Instagram
     // only opens its + menu for a control that has a real box on screen. It
@@ -1004,6 +1009,7 @@
     safe(function () { markIgHeader(doc, s); });
     safe(function () { markActivityNews(doc, s); });
     safe(function () { markSheetHeader(doc, s); });
+    safe(function () { markStoryReply(doc, s); });
     safe(function () { handlePrompts(doc, s); });
     safe(function () { dropBarOffsets(doc, s); });
     safe(function () { reportState(doc); });
@@ -1492,6 +1498,35 @@
     }
     return null;
   }
+  // A story you opened (tony, 19 Dec, mockup A): the app's tab bar steps
+  // aside and Instagram's reply row takes its place, in Hush's style: a
+  // filled grey pill with no outline that says "Reply to name…". Only the
+  // box's frame and placeholder change; typing, the heart and send are
+  // Instagram's own.
+  function storyReplyLabel(path) {
+    var m = /^\/stories\/([a-zA-Z0-9._]{1,30})\//.exec(path || "");
+    return m && m[1] !== "highlights" ? "Reply to " + m[1] + "\u2026" : "";
+  }
+  function markStoryReply(doc, s) {
+    if (!s.nativeTabs || !doc.documentElement.classList.contains("__ih-viewing-story")) return;
+    var view = doc.defaultView;
+    var box = doc.querySelector('textarea, [role="textbox"][contenteditable="true"]');
+    if (!box || !view) return;
+    var label = storyReplyLabel(view.location.pathname);
+    if (label && box.tagName === "TEXTAREA" && box.getAttribute("placeholder") !== label) {
+      box.setAttribute("placeholder", label);
+    }
+    if (box.closest(".__ih-replypill")) return;
+    // The outlined frame is one of the few blocks around the box, or else the
+    // box itself (its own default border doesn't count while a frame exists).
+    var frame = null;
+    for (var el = box.parentElement, i = 0; el && el !== doc.body && i < 5; el = el.parentElement, i++) {
+      var cs = view.getComputedStyle(el);
+      if (parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== "none") { frame = el; break; }
+    }
+    (frame || box).classList.add("__ih-replypill");
+  }
+
   function markSheetHeader(doc, s) {
     var old = doc.querySelectorAll(".__ih-sheetback");
     var keep = null;

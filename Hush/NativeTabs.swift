@@ -143,7 +143,17 @@ final class TabsModel: ObservableObject {
             section = first == profile ? .profile : owner
         }
         if routes[owner] != section { routes[owner] = section }
+        let story = first == "stories"
+        if storyTabs.contains(owner) != story {
+            if story { storyTabs.insert(owner) } else { storyTabs.remove(owner) }
+        }
     }
+
+    // A story is open in these tabs. While the visible tab shows one, the tab
+    // bar steps aside and Instagram's reply row (styled by hush.js) takes its
+    // place: one bottom bar, not two (tony, 19 Dec, mockup A).
+    @Published private var storyTabs: Set<HushTab> = []
+    var viewingStory: Bool { storyTabs.contains(selected) }
 
     private static func validProfile(_ path: String) -> String {
         path.range(of: #"^/[a-zA-Z0-9._]{1,30}/?$"#, options: .regularExpression) != nil ? path : ""
