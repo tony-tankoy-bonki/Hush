@@ -258,7 +258,11 @@
     // list goes so it isn't said twice ("Requests" keeps its place).
     css += ".__ih-accttitle { font-size: 0 !important; cursor: default !important; }\n" +
       ".__ih-accttitle > * { display: none !important; }\n" +
-      ".__ih-accttitle::before { content: \"Messages\"; font-size: 16px; font-weight: 700; line-height: 20px; }\n" +
+      ".__ih-accttitle::before { content: attr(data-ih-title); font-size: 16px; font-weight: 700; line-height: 20px; }\n" +
+      // Your own Profile (tony, 19 Dec, mockup A): same plain title, the gear
+      // stays, and the Threads icon (a door to another app) goes, keeping its
+      // room so the title stays centred.
+      ".__ih-threads { visibility: hidden !important; pointer-events: none !important; }\n" +
       ".__ih-inboxlabel { visibility: hidden !important; }\n";
     if (s.nativeTabs) css += "html.__ih-viewing-story .__ih-replypill { border: none !important; outline: none !important;" +
       " background: rgba(118, 118, 128, 0.24) !important; border-radius: 22px !important; }\n" +
@@ -1414,7 +1418,7 @@
     }
     return out.replace(/\s+/g, " ").trim();
   }
-  function findAccountTitle(doc) {
+  function findAccountTitle(doc, needChevron) {
     var search = doc.querySelector("input");
     var mine = (pageState(doc).profile || "").replace(/^\/|\/$/g, "");
     var skip = CHAT_ITEM + ", .__ih-hidden, .__ih-tabbox, .__ih-tabbar, nav";
@@ -1438,7 +1442,7 @@
         if (other) break;
         if (up.querySelector(CHEVRON)) { box = up; break; }
       }
-      if (!box && mine && t === mine) box = el;
+      if (!box && !needChevron && mine && t === mine) box = el;
       if (!box) continue;
       var btn = box.closest("[role='button'], button, a");
       if (btn && !btn.querySelector("input, a[href='/'], a[href*='/direct/new']") && !btn.closest(skip)) box = btn;
@@ -1458,9 +1462,44 @@
     }
     return null;
   }
+  // Your own profile: "/yourname/" or one of its tabs.
+  function ownProfilePath(doc) {
+    var path = (doc.location && doc.location.pathname) || "";
+    var mine = (pageState(doc).profile || "").replace(/^\/|\/$/g, "");
+    return !!mine && path.toLowerCase().indexOf("/" + mine.toLowerCase() + "/") === 0;
+  }
+  // A link that goes to Threads, directly or through Instagram's link redirect.
+  var THREADS_HOST = /(^|\.)threads\.(net|com)$/i;
+  function threadsLink(doc, href) {
+    try {
+      var u = new URL(href, (doc.location && doc.location.href) || "https://www.instagram.com/");
+      if (THREADS_HOST.test(u.hostname)) return true;
+      var inner = u.searchParams.get("u");
+      return !!inner && THREADS_HOST.test(new URL(inner).hostname);
+    } catch (e) { return false; }
+  }
+  // Instagram's Threads icon: a link to Threads, or an icon named Threads.
+  function findThreadsIcons(doc) {
+    var out = [];
+    var els = doc.querySelectorAll("a[href*='threads'], svg[aria-label*='Threads']");
+    for (var i = 0; i < els.length && out.length < 4; i++) {
+      var isSvg = els[i].tagName.toLowerCase() === "svg";
+      if (!isSvg && !threadsLink(doc, els[i].getAttribute("href"))) continue;
+      var el = isSvg ? els[i].closest("a, button, [role='button']") : els[i];
+      if (!el || el.closest(CHAT_ITEM + ", article")) continue;
+      if (textOutsideIcons(el).length > 0) continue; // a labelled link, not the icon
+      if (out.indexOf(el) < 0) out.push(el);
+    }
+    return out;
+  }
   function markInboxTitle(doc) {
     var onInbox = inboxPath(doc);
-    var pairs = [["__ih-accttitle", onInbox ? findAccountTitle : null], ["__ih-inboxlabel", onInbox ? findInboxLabel : null]];
+    var onMine = !onInbox && ownProfilePath(doc);
+    var label = onInbox ? "Messages" : "Profile";
+    var pairs = [
+      ["__ih-accttitle", onInbox ? function (d) { return findAccountTitle(d, false); } : onMine ? function (d) { return findAccountTitle(d, true); } : null],
+      ["__ih-inboxlabel", onInbox ? findInboxLabel : null]
+    ];
     for (var p = 0; p < pairs.length; p++) {
       var cls = pairs[p][0];
       var keep = pairs[p][1] ? (doc.querySelector("." + cls) || pairs[p][1](doc)) : null;
@@ -1469,10 +1508,18 @@
       if (keep && !keep.classList.contains(cls)) keep.classList.add(cls);
     }
     var title = doc.querySelector(".__ih-accttitle");
-    if (title && title.getAttribute("aria-label") !== "Messages") {
-      title.setAttribute("aria-label", "Messages");
+    if (title && title.getAttribute("data-ih-title") !== label) {
+      title.setAttribute("data-ih-title", label);
+      title.setAttribute("aria-label", label);
       title.setAttribute("aria-disabled", "true");
       title.setAttribute("tabindex", "-1");
+    }
+    var threads = findThreadsIcons(doc);
+    var oldT = doc.querySelectorAll(".__ih-threads");
+    for (var t = 0; t < oldT.length; t++) if (threads.indexOf(oldT[t]) < 0) oldT[t].classList.remove("__ih-threads");
+    for (var u = 0; u < threads.length; u++) {
+      if (!threads[u].classList.contains("__ih-threads")) threads[u].classList.add("__ih-threads");
+      if (threads[u].getAttribute("aria-hidden") !== "true") threads[u].setAttribute("aria-hidden", "true");
     }
   }
 
