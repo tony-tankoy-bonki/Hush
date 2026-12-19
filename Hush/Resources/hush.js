@@ -2488,7 +2488,7 @@
   // the page shows once and whole instead of piece by piece (tony's
   // recording, 19 Dec). Never longer than READY_PICTURES_MS after the content
   // came in: a slow picture then fades in on its own (see markLateImages).
-  var READY_PICTURES_MS = 1200;
+  var READY_PICTURES_MS = 2000;
   // Too small to notice popping in (an icon, a verified badge).
   var PICTURE_MIN = 16;
   // Hush's own things.
@@ -2499,7 +2499,7 @@
     var now = Date.now();
     if (!doc.__ihRealSince) doc.__ihRealSince = now;
     var left = READY_PICTURES_MS - (now - doc.__ihRealSince);
-    if (left <= 0 || !(picturePending(doc) || skeletonShown(doc))) return false;
+    if (left <= 0 || !(picturePending(doc) || skeletonShown(doc) || greyBoxShown(doc))) return false;
     // Look again when the time is up (a picture's load also looks again).
     if (!doc.__ihPicTimer) {
       doc.__ihPicTimer = view.setTimeout(function () {
@@ -2515,10 +2515,14 @@
     return r.width >= PICTURE_MIN && r.height >= PICTURE_MIN &&
       r.bottom > 0 && r.right > 0 && r.top < vh && r.left < vw;
   }
-  // A picture that has a source and has neither loaded nor failed yet.
+  // A picture that has neither loaded nor failed yet. One with no source at
+  // all counts too: Instagram lays out an empty <img> first and gives it its
+  // source a moment later (tony's phone, build .27: the post photo and the
+  // avatars still popped in, because a picture with no source is "complete").
   function imgLoading(img) {
-    if (img.complete || img.__ihFailed) return false;
-    return !!(img.getAttribute("src") || img.getAttribute("srcset") || img.currentSrc);
+    if (img.__ihFailed) return false;
+    if (!(img.getAttribute("src") || img.getAttribute("srcset") || img.currentSrc)) return true;
+    return !img.complete || img.naturalWidth === 0;
   }
   function picturePending(doc) {
     var view = doc.defaultView;
@@ -2527,6 +2531,39 @@
       var img = imgs[i];
       if (!imgLoading(img) || img.closest(OWN)) continue;
       if (onFirstScreen(view, img.getBoundingClientRect())) return true;
+    }
+    return false;
+  }
+  // An empty grey box on the first screen: Instagram's stand-in for a photo
+  // or an avatar that isn't there yet, or one of its placeholder rows (tony's
+  // phone, build .27: the feed showed a grey photo box and the inbox its grey
+  // rows as the moon lifted). A box with nothing inside, at least 24px each
+  // way, filled with a colour other than the page's. Hush's own things and
+  // hidden placeholder rows don't count. Only ever delays the moon (by at
+  // most READY_PICTURES_MS), never hides anything.
+  var GREY_MIN = 24;
+  function greyBoxShown(doc) {
+    var view = doc.defaultView;
+    if (!view || !view.getComputedStyle) return false;
+    var page = "";
+    try { page = view.getComputedStyle(doc.body).backgroundColor; } catch (e) {}
+    var els = doc.querySelectorAll("div, span");
+    var looked = 0;
+    for (var i = 0; i < els.length && i < 3000 && looked < 300; i++) {
+      var el = els[i];
+      if (el.firstElementChild || (el.textContent || "").trim()) continue;
+      looked++;
+      var r = el.getBoundingClientRect();
+      if (r.width < GREY_MIN || r.height < GREY_MIN) continue;
+      if (!onFirstScreen(view, r)) continue;
+      var cs = view.getComputedStyle(el);
+      var bg = cs.backgroundColor || "";
+      var img = cs.backgroundImage || "";
+      var filled = (bg && bg !== page && !/^(transparent|rgba\([^)]*,\s*0\))$/.test(bg)) || /gradient/.test(img);
+      if (!filled || /url\(/.test(img)) continue;
+      if (cs.visibility === "hidden" || cs.opacity === "0") continue;
+      if (el.closest(OWN) || el.closest(".__ih-skel, .__ih-hidden, .__ih-splash")) continue;
+      return true;
     }
     return false;
   }

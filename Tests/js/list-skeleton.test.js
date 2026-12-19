@@ -55,6 +55,7 @@ function page(body, { url = "https://www.instagram.com/tonybxy/followers/", shee
   fakeLayout(w);
   // jsdom never loads pictures: they count as loaded here (see pictures.test.js).
   Object.defineProperty(w.HTMLImageElement.prototype, "complete", { get() { return true; } });
+  Object.defineProperty(w.HTMLImageElement.prototype, "naturalWidth", { get() { return 100; } });
   w.__instahush = {};
   w.__instahushNative = true;
   if (sheet) w.__instahushSheet = sheet;
@@ -184,10 +185,12 @@ test("feed and chats: grey boxes are left alone, readiness unchanged", async () 
     { url: "https://www.instagram.com/direct/t/1/", sheet: "" });
   await tick();
   assert.ok(!marked(chat.$("sk0")), "chat");
-  assert.equal(chat.ready(), 1, "a chat with its text box is ready as before");
+  assert.equal(chat.ready(), 0, "grey boxes on the first screen hold the moon a moment (build .27)");
+  await tick(2100);
+  assert.equal(chat.ready(), 1, "but never past the cap");
 });
 
-test("profile and Messages inbox: grey placeholder rows hidden; ready waits for them to go (at most 1.2s)", async () => {
+test("profile and Messages inbox: grey placeholder rows hidden; ready waits for them to go (at most 2s)", async () => {
   for (const url of ["https://www.instagram.com/maya/", "https://www.instagram.com/direct/inbox/"]) {
     const p = page(`<main role="main"><div><a href="/maya/" style="height:30px"><span>maya</span></a></div><div id="list">${skels(2)}</div></main>`,
       { url, sheet: "" });
@@ -201,7 +204,7 @@ test("profile and Messages inbox: grey placeholder rows hidden; ready waits for 
   }
   const stuck = page(`<main role="main"><div><a href="/maya/" style="height:30px"><span>maya</span></a></div>${skels(2)}</main>`,
     { url: "https://www.instagram.com/maya/", sheet: "" });
-  await tick(1000);
+  await tick(1800);
   assert.equal(stuck.ready(), 0);
   await tick(400);
   assert.equal(stuck.ready(), 1, "never held past the cap");

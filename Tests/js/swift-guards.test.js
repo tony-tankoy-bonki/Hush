@@ -79,13 +79,11 @@ test("tony's phone (18 Dec): the tab bar steps aside while the keyboard is up, s
   assert.match(content, /keyboardWillHideNotification[\s\S]*?keyboardUp = false/);
 });
 
-test("tony (19 Dec, picked option B): the loading moon turns into a dot and back, all in Core Animation, calm with Reduce Motion", () => {
+test("tony (18 Dec, again 19 Dec after trying the dot): the loading moon breathes (scale and opacity), never spins or shrinks to a dot", () => {
   const src = read("MoonLoader.swift");
-  assert.match(src, /transform\.rotation\.z/);
-  assert.match(src, /static let dotScale = 0\.\d+/);
-  assert.match(src, /keyPath: "path"/, "the crescent fills in via its mask");
-  assert.match(src, /guard !reduceMotion else \{ return nil \}/, "no mask motion with Reduce Motion");
-  assert.doesNotMatch(src, /CADisplayLink|Timer\.scheduled/, "no per-frame work in the app");
+  assert.doesNotMatch(src, /rotation/, "no rotation");
+  assert.match(src, /static let cycle: CFTimeInterval = 2\.4/);
+  assert.match(src, /static let minScale = 0\.9\d/);
 });
 
 test("tony's phone (18 Dec): signed out, the app starts over on Home's login form (the same one hush.js sends stuck pages to) and the Activity page goes", () => {
