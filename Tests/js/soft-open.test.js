@@ -71,11 +71,11 @@ test("router started but title not yet named: waits, then content is enough", ()
   assert.strictEqual(w.__instahushGoCheck(true), "ok");
 });
 
-test("Hush's own caught-up card coming and going is not a page change", () => {
+test("Hush's own element in the page coming and going is not a page change", () => {
   const w = page(FEED);
   w.__instahushGo("/neymarjr/");
   const card = w.document.createElement("div");
-  card.id = "__ih-empty";
+  card.id = "__ih-own";
   w.document.querySelector("main").appendChild(card);
   assert.notStrictEqual(w.__instahushGoCheck(false), "ok");
 });

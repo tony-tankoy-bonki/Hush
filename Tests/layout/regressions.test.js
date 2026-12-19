@@ -98,16 +98,6 @@ test("tony's account (17 Dec, a438ef8): no room kept under the feed for Instagra
   await ctx.close();
 });
 
-test("tony's account (17 Dec, a438ef8): the caught-up screen's Messages button opens the app's Messages tab", async () => {
-  const { ctx, page: p } = await load(page("<div></div>"), { url: "https://www.instagram.com/?variant=following", init: FAKE_APP });
-  await p.waitForSelector("#__ih-empty a.__ih-btn", { timeout: 5000 });
-  await p.click("#__ih-empty a.__ih-btn");
-  await p.waitForTimeout(200);
-  assert.deepEqual(await p.evaluate(() => window.__sent.filter((m) => m.openTab)), [{ openTab: "messages" }]);
-  assert.equal(await p.evaluate(() => location.pathname), "/", "Home tab stays on the feed (no chat list inside Home)");
-  await ctx.close();
-});
-
 test("first phone install (17 Dec, 0beeeee): a 'Suggested for you' strip in a feed without <article>s never blanks the feed", async () => {
   const div = (i) => `<div class="post" style="height:600px"><a href="/pal${i}/">pal${i}</a><img alt="" style="display:block;width:100%;height:400px;background:#333"></div>`;
   const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0">

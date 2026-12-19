@@ -15,7 +15,7 @@ const SRC = fs
 // Everything that hides something is on. allowSingleReels keeps its default (on).
 const ALL_ON = {
   hideReels: true, hideExplore: true, hideSuggested: true,
-  limitFeed: true, feedLimit: 1, hideStories: true, followingFeed: true,
+  hideStories: true, followingFeed: true,
 };
 
 const windows = [];
@@ -75,7 +75,6 @@ test("dm: text messages and the composer are untouched", async () => {
   assert.ok(!isHidden(q(w, '[data-fixture="msg-text-1"]')));
   assert.ok(!isHidden(q(w, '[data-fixture="msg-story-reply"] [dir="auto"]')));
   assert.ok(!isHidden(q(w, '[data-fixture="composer"] [role="textbox"]')));
-  assert.equal(w.document.getElementById("__ih-endcard"), null, "feed cap must not touch DMs");
 });
 
 test("dm: tapping any shared item is allowed", async () => {

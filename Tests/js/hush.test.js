@@ -30,19 +30,19 @@ test("path rules", () => {
   assert.ok(hush.shouldBlockPath("/reel/abc/", { allowSingleReels: false }));
 });
 
-test("hides suggested posts and reel posts, limits feed", async () => {
+test("hides suggested posts and reel posts, never caps the feed", async () => {
   const posts = Array.from({ length: 6 }, (_, i) => `<article id="a${i}"><span>post ${i}</span></article>`).join("");
   const w = page(
     `<main>${posts}<article id="sug"><span>Suggested for you</span></article><article id="reel"><a href="/reel/x/">r</a></article></main>`,
-    { limitFeed: true, feedLimit: 3 }
+    { limitFeed: true, feedLimit: 3 } // retired settings the app may still send: ignored
   );
   await tick();
   const $ = (id) => w.document.getElementById(id);
   assert.ok(hidden($("sug")));
   assert.ok(hidden($("reel")));
   assert.ok(!hidden($("a2")));
-  assert.ok(hidden($("a3")));
-  assert.ok(w.document.getElementById("__ih-endcard"));
+  assert.ok(!hidden($("a5")));
+  assert.equal(w.document.querySelector("[id^='__ih-'][id$='card'], #__ih-empty"), null, "no card of Hush's own");
 });
 
 test("CSS hides reels and explore links", () => {
@@ -121,32 +121,50 @@ test("For you posts from accounts you don't follow are hidden; header says Follo
   assert.match(w.document.querySelector("header span").textContent, /Following/);
 });
 
-test("empty feed shows the all-caught-up screen after a moment, not on the login page", async () => {
+const isReady = (w) => w.document.documentElement.classList.contains("__ih-ready");
+
+test("an empty feed lifts the moon once the page has settled, not straight away, with no card", async () => {
   const w = page(`<main><div><span>More accounts</span><div>a</div></div></main>`, {});
   await tick();
-  assert.equal(w.document.getElementById("__ih-empty"), null); // not straight away
+  assert.ok(!isReady(w), "not straight away");
   await new Promise((r) => setTimeout(r, 1700));
-  assert.equal(w.document.getElementById("__ih-empty"), null, "not before the page has had time to bring its posts");
-  await new Promise((r) => setTimeout(r, hush.EMPTY_FLOOR_MS - 1700 + 400));
-  assert.ok(w.document.getElementById("__ih-empty"));
-  const out = page(`<main><a href="/accounts/login/">Log in</a></main>`, {});
-  await new Promise((r) => setTimeout(r, hush.EMPTY_FLOOR_MS + 400));
-  assert.equal(out.document.getElementById("__ih-empty"), null);
+  assert.ok(!isReady(w), "not before the page has had time to bring its posts");
+  await new Promise((r) => setTimeout(r, hush.FEED_FLOOR_MS - 1700 + 400));
+  assert.ok(isReady(w), "ready once the empty feed has settled");
+  assert.doesNotMatch(w.document.body.textContent, /caught up/i, "Instagram's own page, no card of Hush's");
+  assert.equal(w.document.getElementById("__ih-empty"), null);
 });
 
 // tony's phone (18 Dec): "You're all caught up", then his own post arrived.
-test("caught-up card waits while posts are still arriving or a spinner shows", async () => {
+test("an empty feed keeps the moon while a spinner shows; the post that arrives lifts it", async () => {
   const w = page(`<main><div id="feed"></div><svg id="spin" aria-label="Loading..." style="width:20px;height:20px"></svg></main>`, {});
+  // jsdom lays nothing out: the spinner is on screen.
+  w.document.getElementById("spin").getClientRects = () => [{ width: 20, height: 20 }];
   await tick();
-  // A post arrives at 2.5s, while the spinner was up: no card first.
-  await new Promise((r) => setTimeout(r, 2500));
-  assert.equal(w.document.getElementById("__ih-empty"), null);
+  // A post arrives at 3s, while the spinner was up: the moon waited for it.
+  await new Promise((r) => setTimeout(r, hush.FEED_FLOOR_MS + 500));
+  w.__instahushResume();
+  assert.ok(!isReady(w), "still loading: the moon stays");
   const art = w.document.createElement("article");
   art.innerHTML = "<span>tonybxy</span><span>Starting from 0</span>";
   w.document.getElementById("spin").remove();
   w.document.getElementById("feed").appendChild(art);
-  await new Promise((r) => setTimeout(r, hush.EMPTY_FLOOR_MS + 400));
-  assert.equal(w.document.getElementById("__ih-empty"), null, "the post shows, never the card");
+  w.__instahushResume();
+  await tick();
+  assert.ok(isReady(w), "the post lifts the moon");
+  assert.equal(w.document.getElementById("__ih-empty"), null);
+});
+
+// Review (19 Dec): a spinner that never goes away must not keep a timer
+// running for as long as the empty feed is open (battery).
+test("an empty feed with a spinner that never goes away: ready by FEED_MAX_MS, then no more timers", async () => {
+  const w = page(`<main><div id="feed"></div><svg id="spin" aria-label="Loading..." style="width:20px;height:20px"></svg></main>`, {});
+  w.document.getElementById("spin").getClientRects = () => [{ width: 20, height: 20 }];
+  await tick();
+  await new Promise((r) => setTimeout(r, hush.FEED_MAX_MS + 600));
+  assert.ok(isReady(w), "the moon lifts, never stuck");
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.ok(!w.document.__ihFeedTimer, "no timer left waiting on the feed");
 });
 
 test("empty space left above the first post is collapsed, real content stays", async () => {
@@ -211,14 +229,16 @@ const FOLLOWING_PAGE = (rows) => `
       <div><a id="me" href="/tonybxy/"><img alt=""></a></div></div>
   </div></div>`;
 
-test("Following feed with only accounts to follow: rows hidden, header kept, caught-up card shown", async () => {
+test("Following feed with only accounts to follow: rows hidden, header and bar kept, ready once settled", async () => {
   const w = page(FOLLOWING_PAGE(8), {}, "https://www.instagram.com/?variant=following");
   await tick();
   const $ = (id) => w.document.getElementById(id);
   for (let i = 0; i < 8; i++) assert.ok(hidden($("row" + i)), "row " + i);
   for (const id of ["top", "plus", "heart", "list", "bar", "home", "dm", "me"]) assert.ok(!hidden($(id)), id + " stays");
-  await new Promise((r) => setTimeout(r, hush.EMPTY_FLOOR_MS + 400));
-  assert.ok($("__ih-empty"), "caught-up card appears once the feed stays empty");
+  await new Promise((r) => setTimeout(r, hush.FEED_FLOOR_MS + 400));
+  assert.ok(isReady(w), "the moon lifts once the feed stays empty");
+  for (const id of ["top", "plus", "heart", "bar", "home", "dm", "me"]) assert.ok(!hidden($(id)), id + " still stays");
+  assert.equal($("__ih-empty"), null, "no card over Instagram's page");
 });
 
 test("a single account row is hidden without taking the page with it", async () => {
@@ -485,24 +505,6 @@ test("tony (19 Dec): with suggestions shown, the Following list keeps them and s
   const $ = (id) => w.document.getElementById(id);
   assert.equal(w.document.querySelectorAll(".__ih-navrow").length, 0);
   for (let i = 0; i < 3; i++) assert.ok(!hidden($("sug" + i)));
-});
-
-// tony's recording (19 Dec 15:45): back on Home, Instagram refreshed the feed
-// (his post went), and the screen sat blank for ~2s before the card came back.
-test("tony (19 Dec): once caught up, an emptied feed gets the card back quickly", async () => {
-  const w = page(`<main><div id="feed"></div></main>`, {});
-  await new Promise((r) => setTimeout(r, hush.EMPTY_FLOOR_MS + 400));
-  assert.ok(w.document.getElementById("__ih-empty"), "caught up first");
-  const art = w.document.createElement("article");
-  art.innerHTML = "<span>tonybxy</span>";
-  w.document.getElementById("feed").appendChild(art);
-  w.__instahushResume();
-  assert.equal(w.document.getElementById("__ih-empty"), null, "a post takes the card away");
-  art.remove();
-  w.__instahushResume();
-  await new Promise((r) => setTimeout(r, 800));
-  w.__instahushResume();
-  assert.ok(w.document.getElementById("__ih-empty"), "back within a moment, not ~2s of blank");
 });
 
 test("tony (19 Dec): Followers, Following and Likes open in the app's sheet, like Activity", async () => {

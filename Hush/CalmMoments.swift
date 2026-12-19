@@ -3,40 +3,22 @@ import SwiftUI
 import UIKit
 
 extension Notification.Name {
-    /// hush.js showed "You're all caught up" in a tab's feed.
-    static let hushCaughtUp = Notification.Name("hushCaughtUp")
     /// hush.js saw Instagram's "new follower / like" pill (which it hides): the
     /// Hush bar's heart shows a quiet dot until Activity is opened.
     static let hushActivityNew = Notification.Name("hushActivityNew")
 }
 
-// MARK: Caught up
-
-/// The end of the feed is Hush's best moment: a soft tap, and (rarely) the one
-/// good time to ask for a rating, because the person has finished, not stopped mid-scroll.
-enum CaughtUp {
-    /// Not more than once a minute, so a refresh doesn't tap again.
-    static let hapticGap: TimeInterval = 60
-    private static var lastHaptic: Date?
-
-    static func didShow(now: Date = Date()) {
-        if let last = lastHaptic, now.timeIntervalSince(last) < hapticGap { return }
-        lastHaptic = now
-        let soft = UIImpactFeedbackGenerator(style: .soft)
-        soft.impactOccurred(intensity: 0.7)
-        ReviewPrompt.maybeAsk()
-    }
-}
-
 // MARK: Review prompt
 
 /// Asks for an App Store rating with Apple's own prompt, only:
-/// - when someone has just reached "You're all caught up" (never while scrolling),
-/// - after at least 5 days with Hush,
+/// - at a calm moment, never while scrolling: when Settings is closed, or once
+///   the "Posted" moment has played (tony, 19 Dec, after the caught-up screen
+///   that used to ask was removed),
+/// - after at least a week with Hush,
 /// - at most once per version and once every 120 days.
 /// iOS also limits the prompt to 3 times a year and may not show it at all.
 enum ReviewPrompt {
-    static let minDaysUsed = 5
+    static let minDaysUsed = 7
     static let minGap: TimeInterval = 120 * 24 * 3600
     static let lastAskedKey = "hush.review.lastAsked"
     static let lastVersionKey = "hush.review.lastVersion"
@@ -53,11 +35,11 @@ enum ReviewPrompt {
         defaults.set(version, forKey: lastVersionKey)
     }
 
-    static func maybeAsk() {
+    /// `after`: seconds to wait first, so whatever just closed or played has settled.
+    static func maybeAsk(after delay: TimeInterval = 1.5) {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         guard shouldAsk(daysUsed: UsageTracker.shared.daysUsed, version: version, now: Date()) else { return }
-        // Let the caught-up screen settle first.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             guard UIApplication.shared.applicationState == .active,
                   let scene = UIApplication.shared.connectedScenes
                     .first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene else { return }

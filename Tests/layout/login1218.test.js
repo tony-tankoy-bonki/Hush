@@ -2,8 +2,8 @@
 // showed its saved-profile chooser ("tonybxy / Continue / Use another profile
 // / Create new account / Meta") at "/" with Hush's signed-in bar and tab bar
 // still up, then Meta's "Log in to your Meta Account" password page, which
-// Hush's "You're all caught up" card covered a second later: no way to sign
-// in. Neither page has a login link or a name="password" box.
+// Hush's old "You're all caught up" card covered a second later: no way to
+// sign in. Neither page has a login link or a name="password" box.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -71,18 +71,17 @@ const lastState = (p) => p.evaluate(() => {
   const s = window.__sent.filter((m) => m && typeof m === "object" && "loggedOut" in m);
   return s.length ? s[s.length - 1] : null;
 });
-const hasCard = (p) => p.evaluate(() => !!document.getElementById("__ih-empty"));
 const signedInLook = (p) => p.evaluate(() => document.documentElement.classList.contains("__ih-in"));
 
 for (const [name, html] of [["the saved-profile chooser", CHOOSER], ["Meta's password page", META_PASSWORD], ["Meta's password page before its form", META_TITLE_ONLY]]) {
-  test(`${name} at "/" reads as signed out, with no caught-up card over it`, async () => {
+  test(`${name} at "/" reads as signed out, Instagram's own page shown`, async () => {
     const { ctx, page: p, loads } = await open({ "/": html });
     await p.goto("https://www.instagram.com/");
-    await p.waitForTimeout(3600); // past the card's wait (3s floor + 1.5s quiet)
+    await p.waitForTimeout(3600); // past an empty feed's settle (2.5s floor)
     const st = await lastState(p);
     assert.equal(st && st.loggedOut, true, "reported signed out, so the app drops its tab bar and signed-in buttons");
     assert.equal(st.loggedIn, false);
-    assert.equal(await hasCard(p), false, "no 'You're all caught up' card");
+    assert.equal(await p.$("#__ih-empty"), null, "nothing of Hush's over it");
     assert.equal(await signedInLook(p), false, "Instagram's own page shows, not the signed-in look");
     assert.equal(st.signIn, true, "a way in: the app never reloads over it");
     assert.deepEqual(loads, ["/"], "a way in already: not sent anywhere else");
@@ -90,12 +89,13 @@ for (const [name, html] of [["the saved-profile chooser", CHOOSER], ["Meta's pas
   });
 }
 
-test("signed in with an empty feed, the caught-up card still shows", async () => {
+test("signed in with an empty feed, the moon still lifts once it has settled", async () => {
   const { ctx, page: p } = await open({ "/": EMPTY_FEED });
   await p.goto("https://www.instagram.com/");
   await p.waitForTimeout(3600);
   assert.equal((await lastState(p)).loggedIn, true);
-  assert.equal(await hasCard(p), true);
+  assert.ok(await p.evaluate(() => window.__sent.some((m) => m && m.ready === true)), "ready sent to the app");
+  assert.equal(await p.$("#__ih-empty"), null, "no card of Hush's");
   await ctx.close();
 });
 

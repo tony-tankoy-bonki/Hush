@@ -1,8 +1,8 @@
 // Hush hide rules. Injected at document start into instagram.com.
 // Settings come from window.__instahush (set by the app before this file runs).
 // Hush is one fixed calm experience with no switches: the app always passes
-// the values in DEFAULTS. The settings object stays as internal config, so a
-// future daily limit (limitFeed) or remote rules can still use it.
+// the values in DEFAULTS. The settings object stays as internal config, so remote
+// rules can still use it.
 // Live updates: the app calls window.__instahushApply(newSettings).
 // Remote rules (data only, never code): window.__instahushRules, see docs/RULES.md.
 //
@@ -17,8 +17,6 @@
     allowSingleReels: true, // a reel a friend sends you in DMs still plays, on its own
     hideExplore: true,
     hideSuggested: true,
-    limitFeed: false, // internal: room for a future daily limit
-    feedLimit: 20,
     hideStories: false, // the Stories bar stays
     followingFeed: true, // home opens on the Following feed
     hideAds: false // off: hiding Instagram's ads is the likeliest App Store / Meta objection
@@ -54,8 +52,8 @@
   // What a remote rule may never hide, or hide anything around (the CSS form is
   // in REMOTE_GUARD, the scan's in remoteSafe).
   var REMOTE_KEEP = "main, [role='main'], article, a[href*='/direct/'], [role='row'], [role='grid'], textarea, input, [contenteditable]";
-  var REMOTE_GUARD = ":not(body, main, [role='main'], #__ih-empty, :has(" + REMOTE_KEEP + "))" +
-    ":not([role='row'] *, [role='grid'] *, #__ih-empty *)";
+  var REMOTE_GUARD = ":not(body, main, [role='main'], :has(" + REMOTE_KEEP + "))" +
+    ":not([role='row'] *, [role='grid'] *)";
   var NO_RULES = { hideSelectors: [], hideHeadings: [], blockPaths: [], rejected: 0 };
   var remote = NO_RULES;
   // Selectors that matched far too much on a page: dropped for this session.
@@ -199,7 +197,7 @@
   // The scan's side of the same guard (and a fallback where :has isn't known).
   function remoteSafe(doc, el) {
     if (el === doc.body || el === doc.documentElement || el === doc.head) return false;
-    if (el.matches("main, [role='main'], #__ih-empty") || el.closest("[role='row'], [role='grid'], #__ih-empty")) return false;
+    if (el.matches("main, [role='main']") || el.closest("[role='row'], [role='grid']")) return false;
     return !el.querySelector(REMOTE_KEEP);
   }
   var cssDirty = false;
@@ -226,7 +224,7 @@
   var STORY_FADE_IN = 260, STORY_FADE_BACK = 200, STORY_WAIT_MAX = 450;
   // Page open and back fades (watchPageFade), in ms. tony picked "Soft fade"
   // (19 Dec) for opening a profile from search and going back to Home.
-  var PAGE_FADE_IN = 220, PAGE_WAIT_MAX = 500, RETURN_CARD_MS = 1500;
+  var PAGE_FADE_IN = 220, PAGE_WAIT_MAX = 500;
   function buildCSS(s) {
     var rules = linkRules(s);
     if (s.hideStories) {
@@ -248,23 +246,6 @@
       ".__ih-navrow > :not(.__ih-hidden) { flex: 1 1 0 !important; min-width: 0 !important; max-width: none !important;" +
       " width: auto !important; display: flex !important; justify-content: center !important; align-items: center !important;" +
       " margin-left: 0 !important; margin-right: 0 !important; }\n";
-    css +=
-      ".__ih-empty { position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 0; background: Canvas;" +
-      " display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 0 40px;" +
-      " text-align: center; font: 15px -apple-system, system-ui, sans-serif; color: inherit; }\n" +
-      ".__ih-empty svg { width: 72px !important; height: 72px !important; flex: none !important; margin-bottom: 6px; }\n" +
-      ".__ih-empty b { font-size: 20px; font-weight: 600; }\n" +
-      ".__ih-empty span { opacity: 0.6; line-height: 1.4; max-width: 280px; }\n" +
-      ".__ih-empty a { text-decoration: none; }\n" +
-      ".__ih-btn { margin-top: 14px; background: #5856D6; color: #fff !important; font-weight: 600;" +
-      " padding: 11px 28px; border-radius: 10px; }\n" +
-      // Indigo at >= 4.5:1 on the page background, light and dark.
-      ".__ih-link { color: #5856D6 !important; font-weight: 600; padding: 8px; }\n" +
-      "@media (prefers-color-scheme: dark) { .__ih-link { color: #A5A3F3 !important; } }\n";
-    css +=
-      ".__ih-endcard { padding: 40px 24px; text-align: center; font: 15px -apple-system, sans-serif;" +
-      " color: #737373; }\n.__ih-endcard b { display: block; font-size: 18px; color: inherit; margin-bottom: 6px; }\n" +
-      "@media (prefers-color-scheme: dark) { .__ih-endcard { color: #A8A8A8; } }\n";
     // The app draws its own tab bar once you're logged in; hide Instagram's.
     // Hide the whole fixed bar (its background and top line too), not just the
     // row of icons, or an empty strip is left above the app's bar.
@@ -430,7 +411,7 @@
       var n = titles[i];
       var t = (n.nodeValue || "").trim().toLowerCase();
       var el = n.parentElement;
-      if (!el || el.closest("article, #__ih-empty, [role='tablist']")) continue;
+      if (!el || el.closest("article, [role='tablist']")) continue;
       // In the app the title is hidden with the whole header row; changing its
       // text there would only upset Instagram's page (React hydration error).
       if (t === "for you" && s.hideSuggested && !s.nativeTabs) n.nodeValue = n.nodeValue.replace(/for you/i, "Following");
@@ -445,38 +426,17 @@
     }
   }
 
-  // When everything left in the feed is hidden, show a calm "all caught up"
-  // screen instead of a blank page.
-  var MOON_SVG = '<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">' +
-    '<defs><linearGradient id="__ih-g" x1="0" y1="0" x2="1" y2="1">' +
-    '<stop offset="0" stop-color="#6C6AE6"/><stop offset="1" stop-color="#504ACC"/></linearGradient>' +
-    '<mask id="__ih-m"><rect width="64" height="64" fill="#fff"/><circle cx="40" cy="22" r="17" fill="#000"/></mask></defs>' +
-    '<circle cx="31" cy="34" r="21" fill="url(#__ih-g)" mask="url(#__ih-m)"/></svg>';
-
-  function hasVisibleMedia(doc) {
-    // Anywhere on the page: Instagram's + flow (photo preview, canvas) opens
-    // outside <main>.
-    var m = doc.querySelectorAll("img, video, canvas");
-    for (var i = 0; i < m.length; i++) {
-      if (m[i].closest(".__ih-hidden, #__ih-empty")) continue;
-      var r = m[i].getBoundingClientRect();
-      if (r.width > 150 && r.height > 150) return true;
-    }
-    return false;
-  }
-
   // Something big of Instagram's open over the page: a sheet or dialog, or a
   // pinned layer with a photo or picker (the + flow). A small menu (the +
-  // "Post / Story" menu) doesn't count: it is drawn above the caught-up page
-  // anyway, and stepping aside for it left a blank screen behind the menu.
+  // "Post / Story" menu) doesn't count.
   function dialogOpen(doc) {
     var view = doc.defaultView;
     var vw = (view && view.innerWidth) || 0, vh = (view && view.innerHeight) || 0;
     var d = doc.querySelectorAll("[role='dialog'], [aria-modal='true'], dialog[open]");
     for (var i = 0; i < d.length; i++) {
-      if (d[i].closest(".__ih-hidden, #__ih-empty")) continue;
-      // A full-screen dismissal surface can wrap a compact Post/Story menu.
-      // Keep the card under it, but yield to real editors and media pickers.
+      if (d[i].closest(".__ih-hidden")) continue;
+      // A full-screen dismissal surface can wrap a compact Post/Story menu:
+      // that doesn't count, but real editors and media pickers do.
       var menu = d[i].querySelector("[role='menu']");
       if (menu && vw && vh && !d[i].querySelector("img, video, canvas, input:not([type='file']), textarea, [contenteditable='true']")) {
         var mr = menu.getBoundingClientRect();
@@ -489,7 +449,7 @@
     var layers = doc.querySelectorAll("body > *, body > * > *");
     for (var j = 0; j < layers.length; j++) {
       var el = layers[j];
-      if (el.id === "__ih-empty" || /^(SCRIPT|STYLE|LINK|META)$/.test(el.tagName)) continue;
+      if (/^(SCRIPT|STYLE|LINK|META)$/.test(el.tagName)) continue;
       if (el.classList.contains("__ih-hidden") || el.classList.contains("__ih-tabbox") || el.classList.contains("__ih-igheader")) continue;
       var pos = view.getComputedStyle(el).position;
       if (pos !== "fixed" && pos !== "absolute") continue;
@@ -497,165 +457,6 @@
       if (b.width * b.height > vw * vh * 0.3 && el.querySelector("img, video, canvas, input:not([type='file'])")) return true;
     }
     return false;
-  }
-
-  var EMPTY_DELAY_MS = 1500;
-  // tony's phone (18 Dec): "You're all caught up", then his own post arrived.
-  // The feed comes in after the page has loaded, so the card also waits for:
-  // the page to finish loading, no loading spinner, EMPTY_DELAY_MS with
-  // nothing new added to the page, and at least EMPTY_FLOOR_MS since it began.
-  var EMPTY_FLOOR_MS = 3000;
-  var EMPTY_AGAIN_MS = 500;
-  var LOADING = "[role='progressbar'], [aria-busy='true'], svg[aria-label^='Loading' i], [data-visualcompletion='loading-state']";
-  function feedStillLoading(doc) {
-    if (doc.readyState !== "complete") return true;
-    var l;
-    try { l = doc.querySelectorAll(LOADING); } catch (e) { l = []; }
-    for (var i = 0; i < l.length; i++) {
-      if (l[i].closest(".__ih-hidden, #__ih-empty")) continue;
-      if (l[i].getClientRects && l[i].getClientRects().length) return true;
-    }
-    return false;
-  }
-  function updateEmptyState(doc, s, articles) {
-    var card = doc.getElementById("__ih-empty");
-    var anyVisible = false;
-    for (var i = 0; i < articles.length; i++) if (!articles[i].classList.contains("__ih-hidden")) { anyVisible = true; break; }
-    // Never over a signed-out page (tony's phone, 18 Dec: the card covered
-    // Meta's password page after logging out, so you couldn't sign in).
-    var loggedOut = !!doc.querySelector('a[href*="/accounts/login"], input[name="password"]') ||
-      signingIn(doc) || pageState(doc).loggedOut;
-    // Posts aren't always <article>: never cover a page that still shows a
-    // big photo or video.
-    // Never over an open Instagram sheet (e.g. "Save your login info?"), or
-    // its buttons can't be tapped.
-    // With suggestions switched on, a list of accounts to follow is content too.
-    var followShown = false;
-    if (!s.hideSuggested) {
-      var fb = scanText ? scanText.follow : [];
-      for (var f = 0; f < fb.length; f++) if (!fb[f].closest(".__ih-hidden")) { followShown = true; break; }
-    }
-    var show = isFeedPage(doc) && !anyVisible && !followShown && !loggedOut && !dialogOpen(doc) && !hasVisibleMedia(doc);
-    if (!show) {
-      doc.__ihEmptySince = 0;
-      if (card) card.parentNode.removeChild(card);
-      return;
-    }
-    if (card) {
-      var parent = emptyCardParent(doc);
-      if (card.parentNode !== parent) parent.appendChild(card);
-      placeEmptyCard(doc, card);
-      return;
-    }
-    // Wait until the feed has stayed empty for a moment, so it never flashes
-    // while posts are still loading.
-    var now = Date.now();
-    // Anything added to the page (posts on their way) starts the wait again.
-    var size = doc.body ? doc.body.getElementsByTagName("*").length : 0;
-    if (!doc.__ihEmptySince || doc.__ihEmptySize !== size || feedStillLoading(doc)) {
-      doc.__ihEmptySince = now;
-      doc.__ihEmptySize = size;
-    }
-    // tony's recording (19 Dec): back on Home, Instagram refreshed the feed
-    // and the screen sat blank for ~2s before the card came back. Once this
-    // page has been caught up, a short settle is enough.
-    var wait = (doc.__ihCaughtUpOnce ? EMPTY_AGAIN_MS : EMPTY_DELAY_MS) - (now - doc.__ihEmptySince);
-    var perf = doc.defaultView && doc.defaultView.performance;
-    if (perf && typeof perf.now === "function") wait = Math.max(wait, EMPTY_FLOOR_MS - perf.now());
-    // tony's recording (19 Dec, back from a profile opened from search): the
-    // screen sat blank, then the card popped in. Coming back to a feed that
-    // was already caught up, the card is there at once (behind the page
-    // fade); it goes again by itself if new posts turn up.
-    if (doc.__ihCaughtUpOnce && doc.__ihReturnAt && now - doc.__ihReturnAt < RETURN_CARD_MS) wait = 0;
-    if (wait > 0) {
-      var view = doc.defaultView;
-      if (view && !doc.__ihEmptyTimer) {
-        doc.__ihEmptyTimer = view.setTimeout(function () {
-          doc.__ihEmptyTimer = 0;
-          updateEmptyState(doc, curSettings || s, doc.querySelectorAll("article"));
-        }, wait + 20);
-      }
-      return;
-    }
-    card = doc.createElement("div");
-    card.id = "__ih-empty";
-    card.className = "__ih-empty";
-    card.addEventListener("click", function (e) {
-      var a = e.target.closest && e.target.closest("a.__ih-btn");
-      var view = doc.defaultView;
-      var h = view && view.webkit && view.webkit.messageHandlers && view.webkit.messageHandlers.hush;
-      if (!a || !curSettings || !curSettings.nativeTabs || !h) return;
-      // In the app, Messages is its own tab.
-      e.preventDefault();
-      try { h.postMessage({ openTab: "messages" }); } catch (err) {}
-    });
-    card.innerHTML = MOON_SVG +
-      "<b>You're all caught up</b>" +
-      "<span>You've seen the latest posts from people you follow.</span>" +
-      '<a class="__ih-btn" href="/direct/inbox/">Messages</a>' +
-      '<a class="__ih-link" href="' + (s.followingFeed ? "/?variant=following" : "/") + '">Refresh</a>';
-    // Inside Instagram's own page (main), on layer 0: it covers the empty feed, but
-    // Instagram's menus and pop-ups (the + "Post / Story" menu, "Save your login
-    // info?") are drawn after main in the same layer, so they stay on top and tappable.
-    emptyCardParent(doc).appendChild(card);
-    placeEmptyCard(doc, card);
-    doc.__ihCaughtUpOnce = true;
-    // Tell the app: a soft tap, and the calm moment it waits for (see CalmMoments.swift).
-    var hv = doc.defaultView;
-    var hh = hv && hv.webkit && hv.webkit.messageHandlers && hv.webkit.messageHandlers.hush;
-    if (hh) try { hh.postMessage({ caughtUp: true }); } catch (err) {}
-  }
-
-  // The caught-up screen is a solid page under Instagram's header (Following,
-  // +, heart), so nothing Instagram still shows can ever show through it.
-  function pageBackground(doc) {
-    var view = doc.defaultView;
-    var els = [doc.body, doc.documentElement];
-    for (var i = 0; i < els.length; i++) {
-      if (!els[i] || !view || !view.getComputedStyle) continue;
-      var c = view.getComputedStyle(els[i]).backgroundColor;
-      if (c && c !== "transparent" && !/rgba\(.*,\s*0\)$/.test(c)) return c;
-    }
-    return "Canvas";
-  }
-  function feedHeaderBottom(doc) {
-    var view = doc.defaultView;
-    var limit = ((view && view.innerHeight) || 800) * 0.4;
-    var titles = scanText ? scanText.titles : [];
-    for (var i = 0; i < titles.length; i++) {
-      var n = titles[i];
-      var el = n.parentElement;
-      if (!el || el.closest("article, .__ih-hidden, .__ih-igheader, #__ih-empty")) continue;
-      // Climb to the whole header row (the label's line with + and heart):
-      // the tallest short block around the label.
-      var b = el.getBoundingClientRect().bottom;
-      for (var p = el.parentElement; p && p !== doc.body; p = p.parentElement) {
-        if (p.matches("main, [role='main'], section") || p.querySelector("article, [role='tablist'], main")) break;
-        var r = p.getBoundingClientRect();
-        if (r.height > 120) break;
-        if (r.bottom > b) b = r.bottom;
-      }
-      if (b > 0 && b < limit) return Math.round(b);
-    }
-    return 0;
-  }
-  function emptyCardParent(doc) {
-    if (doc.__ihCardInBody && doc.body) return doc.body;
-    return doc.querySelector("main, [role='main']") || doc.body || doc.documentElement;
-  }
-  function placeEmptyCard(doc, card) {
-    var top = feedHeaderBottom(doc) + "px";
-    if (card.style.top !== top) card.style.top = top;
-    // If Instagram's main has a transform (or similar), a fixed card is laid out
-    // inside it and can collapse: then sit in the page body instead.
-    var view = doc.defaultView;
-    if (card.parentNode !== doc.body && doc.body && view && view.innerHeight &&
-        card.getBoundingClientRect().height < view.innerHeight * 0.5) {
-      doc.__ihCardInBody = true;
-      doc.body.appendChild(card);
-    }
-    var bg = pageBackground(doc);
-    if (card.style.backgroundColor !== bg) card.style.background = bg;
   }
 
   // Hiding is diffed: each scan marks what it hides, and only elements whose
@@ -762,7 +563,7 @@
     var root = doc.documentElement;
     if (!s.sheet && !root.classList.contains("__ih-sheet") && !root.classList.contains("__ih-in")) return null;
     var STOP = STRUCTURE + ", section, ul, li, [role='list'], [role='listitem'], [role='row'], [role='grid'], [role='dialog'], " +
-      "a[href^='/']:not([href='/']), .__ih-tabbar, .__ih-tabbox, .__ih-igheader, .__ih-sheetback, #__ih-empty";
+      "a[href^='/']:not([href='/']), .__ih-tabbar, .__ih-tabbox, .__ih-igheader, .__ih-sheetback";
     var block = el;
     while (block.parentElement && block.parentElement !== doc.body) {
       var p = block.parentElement;
@@ -841,7 +642,7 @@
       var t = v.trim().toLowerCase();
       if (!t) continue;
       var el = n.parentElement;
-      if (!el || el.id === "__ih-empty" || el.closest("#__ih-empty")) continue;
+      if (!el) continue;
       if (FOLLOW_TEXT.test(t)) {
         var b = el.closest(FOLLOW_SEL);
         if (b && out.follow.indexOf(b) === -1) out.follow.push(b);
@@ -914,7 +715,7 @@
   }
 
   // The app's Activity sheet (the heart): window.__instahushSheet = "activity".
-  // Never a feed there, so no caught-up screen or end card.
+  // Never a feed there.
   function sheetMode(doc) {
     return !!(doc.documentElement && doc.documentElement.classList.contains("__ih-sheet"));
   }
@@ -955,8 +756,6 @@
     scanText = indexText(doc);
 
     var articles = doc.querySelectorAll("article");
-    var visible = 0;
-    var limitHit = false;
 
     // On the feed, Instagram shows one "Suggested posts" header and then plain,
     // unlabeled posts after it. Everything after that header is suggested.
@@ -987,14 +786,6 @@
       // Feed posts that are Reels link to /reel/ID. Only in the feed: on /reel/ID
       // itself (a reel someone sent you) the article IS the reel you opened.
       if (s.hideReels && isFeedPage(doc) && a.querySelector('a[href^="/reel/"]')) hideIt = true;
-      if (!hideIt && s.limitFeed && isFeedPage(doc)) {
-        if (visible >= s.feedLimit) {
-          hideIt = true;
-          limitHit = true;
-        } else {
-          visible++;
-        }
-      }
       if (hideIt) hide(a);
       else a.classList.remove("__ih-hidden");
     }
@@ -1068,7 +859,7 @@
     }
 
     // Each step runs on its own: if Instagram's page trips one, the others
-    // (and the caught-up screen) still work.
+    // still work.
     safe(function () { fixSharedReelLinks(doc, s); });
     safe(function () { collapseNavSlots(doc, s); });
     safe(function () { markActiveTab(doc); });
@@ -1081,14 +872,12 @@
     safe(function () { dropBarOffsets(doc, s); });
     safe(function () { reportState(doc); });
     safe(function () { handleSignedOut(doc, s); });
-    safe(function () { updateEndCard(doc, s, limitHit, articles); });
     safe(function () { relabelFeedHeader(doc, s); });
     safe(function () { collapseFeedGap(doc, articles); });
     lateHides = false;
     unhideStale(doc, false);
     // After blocks that fill in again have come back, so it never covers them.
     safe(function () { pullFirstPostUp(doc, articles); });
-    safe(function () { updateEmptyState(doc, s, articles); });
     safe(function () { markSkeletons(doc); });
     safe(function () { reportReady(doc); });
     safe(function () { markLateImages(doc); });
@@ -1138,7 +927,7 @@
     var emptiedBy = ".__ih-hidden, " + linkRules(curSettings).concat("a[href^='/stories/']").join(", ");
     for (var node = first; node && node !== main; node = node.parentElement) {
       for (var sib = node.previousElementSibling; sib; sib = sib.previousElementSibling) {
-        if (sib.id === "__ih-empty" || sib.tagName === "STYLE" || sib.tagName === "SCRIPT") continue;
+        if (sib.tagName === "STYLE" || sib.tagName === "SCRIPT") continue;
         // At the top of the feed any empty block above the first post (an
         // emptied or never-filled stories tray, a placeholder Instagram keeps
         // its height for) collapses. Once you have scrolled, a recycled feed
@@ -1361,7 +1150,7 @@
     }
     return inHeader.concat(out); // Instagram's header first
   }
-  var NOT_HEADER = "article, [role='tablist'], main, [role='main'], .__ih-tabbar, .__ih-tabbox, #__ih-empty";
+  var NOT_HEADER = "article, [role='tablist'], main, [role='main'], .__ih-tabbar, .__ih-tabbox";
   function igHeaderRow(doc) {
     var create = controls(doc, CREATE_SEL);
     for (var i = 0; i < create.length; i++) {
@@ -1442,7 +1231,7 @@
     var a = m[4] === undefined ? 1 : parseFloat(m[4]);
     return a >= 0.6 && +m[1] >= 200 && +m[2] <= 110 && +m[3] <= 130;
   }
-  var PILL_SKIP = "article, main, [role='main'], [role='dialog'], .__ih-tabbar, .__ih-tabbox, #__ih-empty";
+  var PILL_SKIP = "article, main, [role='main'], [role='dialog'], .__ih-tabbar, .__ih-tabbox";
   function activityPill(el, view, w) {
     for (var cur = el, n = 0; cur && n < 6 && cur !== cur.ownerDocument.body; n++, cur = cur.parentElement) {
       if (cur.closest(PILL_SKIP)) return null;
@@ -1527,7 +1316,7 @@
   // icon-only link or button (an svg, no text) in the top-left corner.
   var SHEET_BACK_ARIA = "[aria-label='Back'], [aria-label='Go back']";
   var SHEET_CONTROL = "a, button, [role='button'], [role='link']";
-  var NOT_SHEET_BACK = "article, li, [role='listitem'], [role='row'], [role='dialog'], .__ih-hidden, #__ih-empty, .__ih-tabbar, .__ih-tabbox";
+  var NOT_SHEET_BACK = "article, li, [role='listitem'], [role='row'], [role='dialog'], .__ih-hidden, .__ih-tabbar, .__ih-tabbox";
   function normText(el) { return (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase(); }
   // The small clickable thing around a candidate icon, or null.
   function sheetBackBox(doc, c) {
@@ -1850,7 +1639,7 @@
     var links = doc.querySelectorAll("a[href]");
     for (var i = 0; i < links.length; i++) {
       var href = links[i].getAttribute("href");
-      if (!href || href.charAt(0) !== "/" || links[i].closest("article, [role='dialog'], #__ih-empty")) continue;
+      if (!href || href.charAt(0) !== "/" || links[i].closest("article, [role='dialog']")) continue;
       var u = softTarget(win, href);
       if (u && samePlace(u, target)) {
         go.from = new win.URL(win.location.href);
@@ -1935,7 +1724,7 @@
       var t = v.trim().toLowerCase();
       if (t !== "post" && t !== "story") continue;
       var el = n.parentElement;
-      if (!el || el.closest("article, .__ih-hidden, #__ih-empty") || !el.getClientRects().length) continue;
+      if (!el || el.closest("article, .__ih-hidden") || !el.getClientRects().length) continue;
       found[t].push(el);
     }
     var other = want === "post" ? "story" : "post";
@@ -1961,7 +1750,7 @@
   function menuLayer(doc, menu) {
     var g = menu;
     while (g.parentElement && g.parentElement !== doc.body &&
-           !g.parentElement.querySelector("main, [role='main'], article, .__ih-tabbar, #__ih-empty")) g = g.parentElement;
+           !g.parentElement.querySelector("main, [role='main'], article, .__ih-tabbar")) g = g.parentElement;
     return g;
   }
   // html.__ih-picker: photo inputs parked under the + (see the CSS), for as
@@ -2187,7 +1976,7 @@
   var POSTED_FAILED = /^(upload failed|couldn'?t (upload|share|post)|could not (upload|share|post)|something went wrong|try again|retry)\b/i;
   var POSTED_COMPOSER = /^(add to (your )?story|share)$/i;
   var POSTED_START = /^\s*(upload|shar|post|your|add|could|something|try|retry|story|reel)/i;
-  var POSTED_SKIP = "article, a[href]:not([href='#']), textarea, input, [contenteditable]:not([contenteditable='false']), [role='textbox'], .__ih-hidden, #__ih-empty, #__ih-endcard";
+  var POSTED_SKIP = "article, a[href]:not([href='#']), textarea, input, [contenteditable]:not([contenteditable='false']), [role='textbox'], .__ih-hidden";
   var POSTED_NOTICE = "[role='dialog'], [role='alertdialog'], [role='alert'], [role='status'], [aria-live], header, [role='banner']";
 
   // The current create flow { t, kind, up, sent }, kept in sessionStorage so
@@ -2521,7 +2310,7 @@
   // class __ih-ready. The splash is hidden (visibility) whenever it is seen,
   // so it never shows even if the app's moon is gone.
   var READY_BARS = ".__ih-tabbar, .__ih-tabbox, .__ih-igheader, .__ih-sheetback, .__ih-hidden";
-  var SPLASH_BREAK = "article, main, [role='main'], a[href], input, textarea, button, [role='button'], [role='tablist'], .__ih-tabbar, #__ih-empty";
+  var SPLASH_BREAK = "article, main, [role='main'], a[href], input, textarea, button, [role='button'], [role='tablist'], .__ih-tabbar";
   function splashBox(doc, el) {
     var box = el;
     for (var p = el.parentElement; p && p !== doc.body && p !== doc.documentElement; p = p.parentElement) {
@@ -2556,10 +2345,10 @@
   function realContent(doc) {
     var arts = doc.querySelectorAll("article");
     for (var a = 0; a < arts.length; a++) if (!arts[a].classList.contains("__ih-hidden")) return true;
-    if (doc.getElementById("__ih-empty")) return true;
-    // On the feed only a post (or the caught-up card) counts: the stories
-    // tray comes first, and the posts are still grey boxes then.
-    if (isFeedPage(doc)) return false;
+    // On the feed a post counts, or else the page having settled (everything
+    // left hidden, or no new posts): the stories tray comes first, and the
+    // posts are still grey boxes then.
+    if (isFeedPage(doc)) return feedSettled(doc);
     // Followers, Following, Likes: the search box and heading come first, the
     // people only later (tony's recording, 19 Dec).
     if (onListPage(doc)) return listReady(doc);
@@ -2578,6 +2367,56 @@
     }
     var m = doc.querySelector("main, [role='main']");
     return !!(m && normText(m).length >= 30);
+  }
+  // A feed with no post to show (all hidden, or nothing new): ready once
+  // Instagram's page is drawn (main) and has settled: loaded, no loading
+  // spinner, nothing added to the page for FEED_SETTLE_MS, and at least
+  // FEED_FLOOR_MS since the page began (the feed comes in after the page has
+  // loaded). Grey photo boxes still up then hold the moon a little longer
+  // (waitingForPictures), and the app lifts it after its own hold anyway.
+  var FEED_SETTLE_MS = 1200;
+  var FEED_FLOOR_MS = 2500;
+  // Never wait longer than this (the app lifts the moon at 6 s anyway): a
+  // spinner that never goes away, or a page that keeps changing, must not
+  // keep a timer going for as long as the feed is open.
+  var FEED_MAX_MS = 6000;
+  var LOADING = "[role='progressbar'], [aria-busy='true'], svg[aria-label^='Loading' i], [data-visualcompletion='loading-state']";
+  function feedStillLoading(doc) {
+    if (doc.readyState !== "complete") return true;
+    var l;
+    try { l = doc.querySelectorAll(LOADING); } catch (e) { l = []; }
+    for (var i = 0; i < l.length; i++) {
+      if (l[i].closest(".__ih-hidden")) continue;
+      if (l[i].getClientRects && l[i].getClientRects().length) return true;
+    }
+    return false;
+  }
+  function feedSettled(doc) {
+    if (!doc.body || !doc.querySelector("main, [role='main']")) return false;
+    var now = Date.now();
+    // Anything added to the page (posts on their way) starts the wait again.
+    var size = doc.body.getElementsByTagName("*").length;
+    if (!doc.__ihFeedSince || doc.__ihFeedSize !== size || feedStillLoading(doc)) {
+      doc.__ihFeedSince = now;
+      doc.__ihFeedSize = size;
+    }
+    var wait = FEED_SETTLE_MS - (now - doc.__ihFeedSince);
+    var view = doc.defaultView;
+    var perf = view && view.performance;
+    if (perf && typeof perf.now === "function") {
+      if (perf.now() >= FEED_MAX_MS) return true;
+      wait = Math.max(wait, FEED_FLOOR_MS - perf.now());
+    }
+    if (wait <= 0) return true;
+    // Look again when the time is up (a change to the page also looks again).
+    // Once the page is ready there is nothing to wait for.
+    if (view && !doc.__ihFeedTimer && !doc.__ihReady) {
+      doc.__ihFeedTimer = view.setTimeout(function () {
+        doc.__ihFeedTimer = 0;
+        safe(function () { reportReady(doc); });
+      }, wait + 20);
+    }
+    return false;
   }
   // An account list: Followers, Following or a post's Likes, in the app's
   // list sheet or in a tab.
@@ -2677,7 +2516,7 @@
   // soon as something real shows up in it.
   var SKEL_CONTENT = "a, img, video, picture, canvas, iframe, svg, input, textarea, select, button, label, " +
     "[role='button'], [role='link'], [role='img'], [role='checkbox'], [contenteditable], [aria-label], " +
-    READY_BARS + ", [id^='__ih'], .__ih-empty, .__ih-endcard";
+    READY_BARS + ", [id^='__ih']";
   var SKEL_ROW_MAX = 120;
   var SKEL_ROW_SHAPES = 4;
   function skelFree(el) {
@@ -2734,7 +2573,7 @@
     var old = doc.querySelectorAll(".__ih-splash");
     var boxes = [];
     // (The signed-out pages end with a "from Meta" footer: not a splash.)
-    if (!signedOut && !doc.querySelector("article") && !doc.getElementById("__ih-empty")) {
+    if (!signedOut && !doc.querySelector("article")) {
       // Hidden, the logo measures 0: keep hiding it while nothing real is there.
       if (!real()) for (var k = 0; k < old.length; k++) if (old[k].isConnected) boxes.push(old[k]);
       var from = fromMetaEl(doc);
@@ -2752,10 +2591,9 @@
   }
   function reportReady(doc) {
     var ready = !!doc.__ihReady;
-    // Ready already, no splash marked and a post (or the card) up: nothing
-    // left to look for (markSplash would find nothing either).
-    if (ready && !doc.querySelector(".__ih-splash") &&
-        (doc.querySelector("article") || doc.getElementById("__ih-empty"))) return;
+    // Ready already, no splash marked and a post up: nothing left to look
+    // for (markSplash would find nothing either).
+    if (ready && !doc.querySelector(".__ih-splash") && doc.querySelector("article")) return;
     var state = scanPageState(doc);
     var isReal;
     var real = function () {
@@ -2785,7 +2623,7 @@
   // Too small to notice popping in (an icon, a verified badge).
   var PICTURE_MIN = 16;
   // Hush's own things.
-  var OWN = READY_BARS + ", [id^='__ih'], .__ih-endcard, .__ih-empty";
+  var OWN = READY_BARS + ", [id^='__ih']";
   function waitingForPictures(doc) {
     var view = doc.defaultView;
     if (!view) return false;
@@ -2949,26 +2787,6 @@
     }
     // Still behind the moon: maybe that was the last picture it waited for.
     if (!doc.__ihReady && doc.__ihRealSince) reportReady(doc);
-  }
-
-  function updateEndCard(doc, s, limitHit, articles) {
-    var card = doc.getElementById("__ih-endcard");
-    if (!limitHit || sheetMode(doc)) {
-      if (card) card.parentNode.removeChild(card);
-      return;
-    }
-    if (!card) {
-      card = doc.createElement("div");
-      card.id = "__ih-endcard";
-      card.className = "__ih-endcard";
-      card.innerHTML = "<b>You're all caught up</b>That's " + s.feedLimit + " posts. Time to do something else.";
-    }
-    // Place it right after the last visible article.
-    var last = null;
-    for (var i = 0; i < articles.length; i++) if (!articles[i].classList.contains("__ih-hidden")) last = articles[i];
-    if (last && last.parentNode && card.previousSibling !== last) {
-      last.parentNode.insertBefore(card, last.nextSibling);
-    }
   }
 
   // Set by the app's prelude for its Activity sheet: window.__instahushSheet = "activity".
@@ -3158,14 +2976,13 @@
     function pageDrawn(st) {
       if (trimSlash(win.location.pathname || "/") !== st.to) return true; // went elsewhere
       if (isFeedPage(doc)) {
-        if (doc.getElementById("__ih-empty")) return true;
         var arts = doc.querySelectorAll("article");
         for (var i = 0; i < arts.length; i++) {
           if (arts[i].classList.contains("__ih-hidden") || arts[i].closest(".__ih-hidden")) continue;
           var r = arts[i].getBoundingClientRect();
           if (r.height > 40) return true;
         }
-        // No card and no post yet: drawn once the page itself has changed.
+        // No post yet: drawn once the page itself has changed.
       }
       var now = mainParts(doc), was = st.parts;
       if (!now) return false;
@@ -3196,7 +3013,6 @@
       if (to === from || pageKind(from) !== "page" || pageKind(to) !== "page") return;
       if (shouldBlockPath(to, s)) return;
       pageClear();
-      if (to === "/" || to === "") doc.__ihReturnAt = Date.now();
       var st = pageFade = { to: to, parts: parts, timers: [], started: Date.now() };
       doc.documentElement.classList.add("__ih-page-wait");
       (function check() {
@@ -3277,7 +3093,7 @@
     if (goHomeIfBlocked()) return;
     // MutationObserver callbacks run before the next paint, so scanning right here
     // means hidden things (e.g. reels in the feed after switching tabs) never flash.
-    // Our own changes (end card, style tag) are made with the observer paused so
+    // Our own changes (style tag, marks) are made with the observer paused so
     // they don't trigger another scan.
     // characterData: Instagram can change "Following" back to "For you" in place.
     var OBSERVE = { childList: true, subtree: true, characterData: true };
@@ -3413,7 +3229,7 @@
     return n;
   }
 
-  var api = { validateRules: validateRules, setRules: setRules, RULE_LIMITS: RULE_LIMITS, PROTECTED_PATHS: PROTECTED_PATHS, pageState: pageState, pauseMedia: pauseMedia, runAction: runAction, softGo: softGo, softGoCheck: softGoCheck, EMPTY_DELAY_MS: EMPTY_DELAY_MS, EMPTY_FLOOR_MS: EMPTY_FLOOR_MS, PAGE_FADE_IN: PAGE_FADE_IN, PAGE_WAIT_MAX: PAGE_WAIT_MAX, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
+  var api = { validateRules: validateRules, setRules: setRules, RULE_LIMITS: RULE_LIMITS, PROTECTED_PATHS: PROTECTED_PATHS, pageState: pageState, pauseMedia: pauseMedia, runAction: runAction, softGo: softGo, softGoCheck: softGoCheck, FEED_SETTLE_MS: FEED_SETTLE_MS, FEED_FLOOR_MS: FEED_FLOOR_MS, FEED_MAX_MS: FEED_MAX_MS, PAGE_FADE_IN: PAGE_FADE_IN, PAGE_WAIT_MAX: PAGE_WAIT_MAX, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else if (root && root.document) install(root);
 })(typeof window !== "undefined" ? window : this);

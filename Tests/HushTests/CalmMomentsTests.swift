@@ -20,8 +20,8 @@ final class CalmMomentsTests: XCTestCase {
     // MARK: Review prompt
 
     func testNoRatingPromptInTheFirstDays() {
-        XCTAssertFalse(ReviewPrompt.shouldAsk(daysUsed: 4, version: "1.0.0", now: now, defaults: defaults))
-        XCTAssertTrue(ReviewPrompt.shouldAsk(daysUsed: 5, version: "1.0.0", now: now, defaults: defaults))
+        XCTAssertFalse(ReviewPrompt.shouldAsk(daysUsed: 6, version: "1.0.0", now: now, defaults: defaults))
+        XCTAssertTrue(ReviewPrompt.shouldAsk(daysUsed: 7, version: "1.0.0", now: now, defaults: defaults))
     }
 
     func testOncePerVersionAndNotTooOften() {

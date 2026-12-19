@@ -1,7 +1,8 @@
 // Real-browser check of the logged-in Following feed when it has no posts, only
 // accounts to follow (seen in tony's screen recording, 17 Dec 2026):
-// the account rows disappear, the header and tab bar stay put, the caught-up
-// card shows on its own (nothing overlapping it) and Home is indigo.
+// the account rows disappear, the header and tab bar stay put, the page is
+// Instagram's own (no card of Hush's), the moon lifts once it has settled,
+// and Home is indigo.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -32,7 +33,7 @@ async function open(url, settings = {}) {
 const visible = (page, sel) => page.evaluate((sel) => [...document.querySelectorAll(sel)]
   .filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }).length, sel);
 
-test("empty Following feed: rows gone, header and tabs stay, card alone, Home indigo", async () => {
+test("empty Following feed: rows gone, header and tabs stay, ready once settled, Home indigo", async () => {
   const { ctx, page } = await open("https://www.instagram.com/?variant=following");
   await page.waitForTimeout(100);
   assert.equal(await visible(page, "button"), 0, "no Follow buttons visible");
@@ -42,23 +43,21 @@ test("empty Following feed: rows gone, header and tabs stay, card alone, Home in
   const top = await page.$eval("#top", (e) => e.getBoundingClientRect().top);
   assert.equal(top, 0, "header at the top");
 
-  await page.waitForTimeout(3600); // caught-up card waits until the feed stays empty
-  const card = await page.$eval("#__ih-empty", (e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, l: r.left, r: r.right, bg: getComputedStyle(e).backgroundColor }; });
+  assert.equal(await page.evaluate(() => document.documentElement.classList.contains("__ih-ready")), false, "not ready straight away");
+  await page.waitForTimeout(3600); // an empty feed is ready once it has settled
+  assert.equal(await page.evaluate(() => document.documentElement.classList.contains("__ih-ready")), true, "the moon lifts on an empty feed");
+  assert.equal(await page.$("#__ih-empty"), null, "no card of Hush's over Instagram's page");
+  // Under the header only Instagram's empty page: no row, button or text
+  // left showing between the header and the tab bar.
   const header = await page.$eval("#top", (e) => e.getBoundingClientRect().bottom);
-  assert.ok(card.top >= header, "header (Following, +, heart) stays above the card");
-  assert.ok(card.top - header <= 1, "card starts right under the header");
-  assert.ok(!/rgba\(.*, 0\)$/.test(card.bg) && card.bg !== "transparent", "card is solid: " + card.bg);
-  // Whatever Instagram still shows can't show through: only its tab bar (and
-  // anything it opens, like the + flow) is drawn over the card.
-  const onTop = await page.evaluate((c) => {
-    const pts = [];
-    for (let y = c.top + 5; y < c.bottom - 5; y += 40) for (const x of [10, 187, 365]) pts.push([x, y]);
-    return pts.map(([x, y]) => [x, y, document.elementFromPoint(x, y)]).filter(([, , el]) => !(el && el.closest("#__ih-empty, #barbox")))
-      .map(([x, y, el]) => x + "," + y + ":" + (el ? el.id || el.tagName + "." + el.className : "none"));
-  }, card);
-  assert.deepEqual(onTop, [], "card covers everything under the header");
-  const text = await page.$eval("#__ih-empty b", (e) => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; });
-  assert.ok(text > card.top + 100 && text < card.bottom - 100, "message sits in the middle");
+  const bar = await page.$eval("#bar", (e) => e.getBoundingClientRect());
+  assert.ok(Math.abs(bar.bottom - 844) <= 1, "tab bar stays at the bottom: " + bar.bottom);
+  const shown = await page.evaluate(([top, bottom]) => [...document.querySelectorAll("main *")].filter((e) => {
+    const r = e.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0) || r.bottom <= top || r.top >= bottom) return false;
+    return getComputedStyle(e).visibility === "visible" && ([...e.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim()) || /^(BUTTON|IMG)$/.test(e.tagName));
+  }).map((e) => e.id || e.tagName), [header, bar.top]);
+  assert.deepEqual(shown, [], "nothing of the hidden rows shows");
 
   const color = (sel) => page.$eval(sel + " svg", (s) => getComputedStyle(s).color);
   assert.equal(await color("#home"), "rgb(88, 86, 214)", "Home tab is indigo");
@@ -89,7 +88,7 @@ test("with the app's own tab bar, Instagram's whole bar is gone: no strip, no li
   // Nothing pinned to the bottom of the screen is left visible.
   const pinned = await page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => {
     const cs = getComputedStyle(e), r = e.getBoundingClientRect();
-    return cs.position === "fixed" && r.height > 0 && r.bottom >= innerHeight - 1 && e.id !== "__ih-empty";
+    return cs.position === "fixed" && r.height > 0 && r.bottom >= innerHeight - 1;
   }).map((e) => e.id || e.tagName));
   assert.deepEqual(pinned, []);
   await ctx.close();

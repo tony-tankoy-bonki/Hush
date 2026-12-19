@@ -728,7 +728,7 @@ struct InstagramWebView: UIViewRepresentable {
             guard message.frameInfo.isMainFrame, origin.protocol == "https",
                   ["www.instagram.com", "instagram.com", "m.instagram.com"].contains(origin.host.lowercased()),
                   let body = message.body as? [String: Any] else { return }
-            // The caught-up screen's Messages button: switch to the Messages tab.
+            // A page button asking for one of the app's own tabs (e.g. Messages).
             if let tab = body["openTab"] as? String {
                 NotificationCenter.default.post(name: .hushOpenTab, object: tab)
                 return
@@ -748,13 +748,6 @@ struct InstagramWebView: UIViewRepresentable {
                 if sheet == nil, let kind = PostedKind(message: body) {
                     NotificationCenter.default.post(name: .hushPosted, object: self.controller,
                                                     userInfo: ["kind": kind.rawValue])
-                }
-                return
-            }
-            // The feed's "You're all caught up" screen appeared (not in the Activity sheet).
-            if body["caughtUp"] != nil {
-                if sheet == nil {
-                    NotificationCenter.default.post(name: .hushCaughtUp, object: self.controller)
                 }
                 return
             }

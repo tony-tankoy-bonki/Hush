@@ -44,7 +44,7 @@ opens on Following.
 - A story a friend sends, or a reply to your story, in Messages: **shows and plays.** Reply and react from Hush: **arrives in your friend's Instagram.**
 - Instagram's own "Turn on notifications", "Use the app" and "Add to Home Screen" prompts: **never show.**
 - "Save your login info?" after signing in: **its buttons can be tapped.**
-- Empty Following feed or the "Suggested for you | More accounts" page: **only the "You're all caught up" card, with Messages and Refresh. Messages opens the Messages tab.**
+- Empty Following feed or the "Suggested for you | More accounts" page: **no Reels, suggestions or account rows; just Instagram's page, and the moon lifts within a few seconds.**
 - + then "Add video" or "Story": **can be tapped, nothing on top of it.**
 - The feed bottom: **no extra empty space under the last post.**
 - Cold launch 5 times on a slow network (Settings > Developer > Network Link Conditioner, 3G): **no flash of Reels, suggestions or Instagram's own bars.**

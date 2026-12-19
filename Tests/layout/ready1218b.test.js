@@ -1,8 +1,8 @@
 // tony's phone, 18 Dec 2026 (cold launch): our moon vanished while Instagram
 // still showed its own splash (big logo, "from Meta") and then a grey
 // skeleton. hush.js now says `ready` ({ready: true}, and class __ih-ready on
-// <html>) only when the page has real content: a post, the caught-up card,
-// list rows, a profile, the signed-out welcome page. The splash is hidden.
+// <html>) only when the page has real content: a post (or, on an empty
+// feed, the page having settled), list rows, a profile, the signed-out welcome page. The splash is hidden.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -106,12 +106,13 @@ test("feed skeleton (stories tray, grey boxes, tab bar): not ready", async () =>
   await ctx.close();
 });
 
-test("empty feed: ready once the caught-up card shows, not before", async () => {
+test("empty feed: ready once the page has settled, not before, with no card", async () => {
   const { ctx, page: p } = await load(feedPage("<div></div>"), HOME, { wait: 500 });
   assert.equal(await readyCount(p), 0, "still waiting");
   await p.waitForTimeout(3600);
-  assert.ok(await p.$("#__ih-empty"), "card is there");
+  assert.equal(await p.$("#__ih-empty"), null, "no card of Hush's");
   assert.equal(await readyCount(p), 1);
+  assert.equal(await readyClass(p), true);
   await ctx.close();
 });
 

@@ -171,13 +171,6 @@ test("a post whose caption is \"Open app\" is never hidden", async () => {
   await ctx.close();
 });
 
-test("in the Activity sheet there's never a caught-up screen or end card, even on an empty feed", async () => {
-  const { ctx, page: p } = await load(feedPage("<div></div>"), "https://www.instagram.com/", { sheet: true, wait: 1900 });
-  assert.equal(await p.$("#__ih-empty"), null);
-  assert.equal(await p.$("#__ih-endcard"), null);
-  await ctx.close();
-});
-
 // Instagram's + menu: a full-screen catcher layer with a small "Post / Story"
 // menu under the +. `delay` ms after the + tap it appears; an item tap
 // records which one and closes the menu `close` ms later.

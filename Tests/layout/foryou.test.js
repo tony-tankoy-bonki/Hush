@@ -1,7 +1,7 @@
 // The exact screen from tony's phone (17 Dec, 15:13): "For you" with a
-// "Suggested for you | More accounts" strip and accounts to follow. The
-// caught-up screen must sit cleanly under the header, solid, with nothing
-// showing through or drawn over it, even when Hush can't recognise the rows.
+// "Suggested for you | More accounts" strip and accounts to follow. With
+// everything hidden the feed is Instagram's own empty page: no row, button or
+// text left showing, no card of Hush's, and the moon lifts once it settles.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -20,7 +20,7 @@ test.before(async () => {
 test.after(async () => { if (browser) await browser.close(); });
 
 for (const [w, h, name] of [[375, 667, "iPhone SE"], [430, 932, "Pro Max"]]) {
-  test(`For you + suggestions, ${name}: clean caught-up screen`, async () => {
+  test(`For you + suggestions, ${name}: clean empty feed`, async () => {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: "dark" });
     const page = await ctx.newPage();
     await page.route("https://www.instagram.com/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: PAGE }));
@@ -37,29 +37,19 @@ for (const [w, h, name] of [[375, 667, "iPhone SE"], [430, 932, "Pro Max"]]) {
     assert.equal(await page.$eval("#barbox", (e) => e.getBoundingClientRect().height), 0, "Instagram's bottom bar gone");
 
     await page.waitForTimeout(3600);
-    const card = await page.$eval("#__ih-empty", (e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, bg: getComputedStyle(e).backgroundColor }; });
-    assert.equal(card.top, 0, "card starts at the top, right under the Hush bar (Instagram's header row is hidden)");
-    assert.equal(card.bottom, h, "card reaches the bottom");
-    assert.equal(card.bg, "rgb(12, 16, 20)", "card uses the page's own background");
-    // No row, Follow button or text pokes through anywhere on the card.
-    const leaks = await page.evaluate((c) => {
-      const out = [];
-      for (let y = c.top + 4; y < c.bottom - 4; y += 24) for (let x = 8; x < innerWidth; x += 40) {
-        const el = document.elementFromPoint(x, y);
-        if (!el || !el.closest("#__ih-empty")) out.push(`${x},${y}:${el && (el.className || el.tagName)}`);
-      }
-      return out;
-    }, card);
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains("__ih-ready")), true, "the moon lifts on an empty feed");
+    assert.equal(await page.$("#__ih-empty"), null, "no card of Hush's");
+    // No row, Follow button or text pokes through anywhere on the screen
+    // (the header row is hidden under the Hush bar in the app).
+    const leaks = await page.evaluate(() => [...document.body.querySelectorAll("*")].filter((e) => {
+      const r = e.getBoundingClientRect();
+      if (!(r.width > 0 && r.height > 0) || r.bottom <= 0 || r.top >= innerHeight) return false;
+      for (let n = e; n; n = n.parentElement) if (getComputedStyle(n).opacity === "0") return false;
+      return getComputedStyle(e).visibility === "visible" && ([...e.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim()) || /^(BUTTON|IMG)$/.test(e.tagName));
+    }).map((e) => e.id || e.className || e.tagName));
     assert.deepEqual(leaks, []);
-    // Card content fits and is centred.
-    const box = await page.$eval("#__ih-empty", (e) => {
-      const kids = [...e.children].map((k) => k.getBoundingClientRect());
-      return { top: Math.min(...kids.map((k) => k.top)), bottom: Math.max(...kids.map((k) => k.bottom)),
-               xs: kids.map((k) => (k.left + k.right) / 2) };
-    });
-    assert.ok(box.top > card.top && box.bottom < card.bottom, "content inside the card");
-    for (const x of box.xs) assert.ok(Math.abs(x - w / 2) <= 1.5, `content centred (${x})`);
-    assert.equal(await page.$eval("#__ih-empty .__ih-link", (a) => a.getAttribute("href")), "/?variant=following", "Refresh stays on Following");
+    // The page keeps its own background, edge to edge.
+    assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(12, 16, 20)");
     await ctx.close();
   });
 }

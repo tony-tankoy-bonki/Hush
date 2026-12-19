@@ -61,13 +61,14 @@ const tray = `<div id="tray" style="height:110px;display:flex;gap:12px;padding:0
   ["pal", "sam", "kit"].map((u) => `<a href="/stories/${u}/1/" style="display:flex;flex-direction:column;align-items:center;color:#fff;text-decoration:none">` +
     `<img alt="" style="width:64px;height:64px;border-radius:50%;background:#777"><span>${u}</span></a>`).join("") + `</div>`;
 
-// first: the element that must sit at y=0. rows: containers whose icons must
+// first: the element that must sit at y=0 (empty: a feed left empty by hiding,
+// where nothing at all may be painted: Instagram's own empty page). rows: containers whose icons must
 // be level, evenly spaced and centred. darkReady: the page has a dark theme,
 // so in dark mode nothing may be white.
 const SCREENS = [
-  { id: "foryou", url: "/", html: read("foryou.html"), first: "#__ih-empty", waitFor: "#__ih-empty", darkReady: true },
-  { id: "real-header", url: "/", html: REAL, first: "#__ih-empty", waitFor: "#__ih-empty", darkReady: true },
-  { id: "following", url: "/?variant=following", html: read("following.html"), first: "#__ih-empty", waitFor: "#__ih-empty" },
+  { id: "foryou", url: "/", html: read("foryou.html"), empty: true, waitFor: "html.__ih-ready", darkReady: true },
+  { id: "real-header", url: "/", html: REAL, empty: true, waitFor: "html.__ih-ready", darkReady: true },
+  { id: "following", url: "/?variant=following", html: read("following.html"), empty: true, waitFor: "html.__ih-ready" },
   { id: "feed", url: "/", html: feedPage(GAPS["padding on the feed column"]), first: "#p1", darkReady: true },
   { id: "feed-stories", url: "/", html: feedPage(`<div>${tray}<div>${post("p1", "tonybxy")}${post("p2", "pal")}</div></div>`), first: "#tray", darkReady: true },
   ...["A", "C", "D"].map((v) => ({ id: `profile-${v}`, url: `/someuser/?v=${v}`, html: read("bar.html"),
@@ -173,7 +174,8 @@ function inspect(rowSels) {
 }
 
 function checkGeometry(g, screen, label) {
-  assert.ok(g.top <= TOP_SLACK, `${label}: gap at the top, first painted thing (${g.topWhat}) is ${Math.round(g.top)}px down`);
+  if (screen.empty) assert.equal(g.topWhat, "nothing", `${label}: an empty feed shows nothing of Instagram's hidden blocks, but ${g.topWhat} is painted at ${Math.round(g.top)}px`);
+  else assert.ok(g.top <= TOP_SLACK, `${label}: gap at the top, first painted thing (${g.topWhat}) is ${Math.round(g.top)}px down`);
   assert.deepEqual(g.overlaps, [], `${label}: elements overlap: ${g.overlaps.slice(0, 3).join("; ")}`);
   for (const r of g.rows) {
     assert.ok(!r.missing, `${label}: ${r.sel} missing`);
@@ -255,7 +257,7 @@ async function shoot(screen, dev, scheme) {
   try {
     await page.goto("https://www.instagram.com" + screen.url, { waitUntil: "domcontentloaded" });
     const early = await page.screenshot({ animations: "disabled", caret: "hide" });
-    if (screen.waitFor) await page.waitForSelector(screen.waitFor, { timeout: 5000 });
+    if (screen.waitFor) await page.waitForSelector(screen.waitFor, { timeout: 5000, state: "attached" });
     // Let a few scans run, including ones after the page changes.
     await page.waitForTimeout(300);
     for (let k = 0; k < 2; k++) {
@@ -263,7 +265,7 @@ async function shoot(screen, dev, scheme) {
       await page.waitForTimeout(100);
     }
     const g = await page.evaluate(inspect, screen.rows || []);
-    const firstTop = await page.$eval(screen.first, (e) => e.getBoundingClientRect().top).catch(() => null);
+    const firstTop = screen.first ? await page.$eval(screen.first, (e) => e.getBoundingClientRect().top).catch(() => null) : 0;
     const shot = await page.screenshot({ animations: "disabled", caret: "hide" });
     return { early, shot, g, firstTop, errors };
   } finally {

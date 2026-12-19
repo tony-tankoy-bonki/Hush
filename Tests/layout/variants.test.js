@@ -1,8 +1,9 @@
 // Variants of tony's "For you" screen (foryou.html) in shapes Instagram might
 // really use, found by an independent review (17 Dec 2026). Each must still give
 // a clean result: in the app Instagram's header row is hidden (its + and heart
-// live in the Hush bar, option D) but still works; rows and strip hidden, card
-// at the top; real posts never covered; the DM inbox never hidden.
+// live in the Hush bar, option D) but still works; rows and strip hidden, the
+// empty feed is Instagram's own page and the moon lifts; real posts never
+// covered; the DM inbox never hidden.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -66,8 +67,8 @@ for (const [name, html] of Object.entries(FEEDS)) {
     assert.equal(await h(page, "#tabs"), 0, "strip hidden");
     const rows = await page.$$eval(".r", (rs) => rs.filter((r) => r.getBoundingClientRect().height > 0).length);
     assert.equal(rows, 0, "no account rows visible");
-    const card = await page.$eval("#__ih-empty", (e) => e.getBoundingClientRect().top);
-    assert.equal(card, 0, "card at the top, right under the Hush bar");
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains("__ih-ready")), true, "the moon lifts on the empty feed");
+    assert.equal(await page.$("#__ih-empty"), null, "no card of Hush's");
     // The Hush bar's + and heart still run Instagram's own (hidden) controls.
     const clicked = await page.evaluate(() => {
       const got = [];
@@ -86,7 +87,8 @@ test("outside the app (no Hush bar) Instagram's header row, + and heart stay", a
   assert.equal(await h(page, "#hdr"), 56, "header kept");
   assert.equal(await page.$eval('#hdr a[href="/create/"]', (e) => getComputedStyle(e).visibility), "visible", "+ stays");
   assert.equal(await page.$eval('#hdr a[href="/notifications/"]', (e) => getComputedStyle(e).visibility), "visible", "heart stays");
-  assert.equal(await page.$eval("#__ih-empty", (e) => e.getBoundingClientRect().top), 56, "card right under the header");
+  assert.equal(await page.evaluate(() => document.documentElement.classList.contains("__ih-ready")), true, "the moon lifts on the empty feed");
+  assert.equal(await page.$("#__ih-empty"), null, "no card of Hush's");
   await ctx.close();
 });
 
@@ -121,21 +123,17 @@ test("real logged-in header: whole row and its 45px wrapper hidden, + and heart 
   });
   assert.deepEqual(clicked, ["clicked", "clicked", ["plus", "heart"]]);
   assert.equal(await h(page, "#tabs"), 0, "strip hidden");
-  assert.equal(await page.$eval("#__ih-empty", (e) => e.getBoundingClientRect().top), 0, "card at the top");
+  assert.equal(await page.$("#__ih-empty"), null, "no card of Hush's");
   assert.deepEqual(errors, []);
   await ctx.close();
 });
 
-test("the caught-up card never covers Instagram's 'Save your login info?' sheet", async () => {
+test("on an empty feed Instagram's 'Save your login info?' sheet can be tapped", async () => {
   const html = REAL.replace("</body>", '<div role="dialog" id="sheet" style="position:fixed;bottom:0;left:0;right:0;height:240px;z-index:5"><button id="notnow">Not now</button></div></body>');
   const { ctx, page } = await load(html, "https://www.instagram.com/");
   await page.waitForTimeout(3600);
-  assert.equal(await page.$("#__ih-empty"), null, "no card while the sheet is open");
   const hit = await page.evaluate(() => { const r = document.getElementById("notnow").getBoundingClientRect(); return document.elementFromPoint(r.x + 5, r.y + 5).id; });
   assert.equal(hit, "notnow", "Not now can be tapped");
-  await page.evaluate(() => document.getElementById("sheet").remove());
-  await page.waitForTimeout(3600);
-  assert.notEqual(await page.$("#__ih-empty"), null, "card comes back once the sheet is closed");
   await ctx.close();
 });
 
@@ -192,21 +190,21 @@ test("+ falls back to Instagram's bottom-bar + when the header has none", async 
   await ctx.close();
 });
 
-test("anything Instagram opens from + is drawn over the caught-up card and can be tapped", async () => {
+test("anything Instagram opens from + on an empty feed can be tapped", async () => {
   const { ctx, page } = await load(REAL, "https://www.instagram.com/");
   await page.waitForTimeout(3600);
-  assert.notEqual(await page.$("#__ih-empty"), null);
-  // A small menu (no dialog role) appended to the page: on top of the card, tappable.
+  // A small menu (no dialog role) appended to the page: on top, tappable.
   await page.evaluate(() => document.body.insertAdjacentHTML("beforeend",
     '<div id="menu" style="position:absolute;top:60px;right:8px;width:160px;height:90px;background:#222"><div id="addvideo" role="button">Add video</div></div>'));
   await page.waitForTimeout(300);
   const hit = await page.evaluate(() => { const r = document.getElementById("addvideo").getBoundingClientRect(); return document.elementFromPoint(r.x + 5, r.y + 5).id; });
   assert.equal(hit, "addvideo", "menu item can be tapped");
-  // A full-screen create flow with a photo preview: the card steps away.
+  // A full-screen create flow: its controls can be tapped too.
   await page.evaluate(() => { document.getElementById("menu").remove(); document.body.insertAdjacentHTML("beforeend",
-    '<div id="flow" style="position:fixed;inset:0;background:#000"><button>Next</button><canvas width="300" height="300" style="width:300px;height:300px"></canvas></div>'); });
+    '<div id="flow" style="position:fixed;inset:0;background:#000"><button id="next">Next</button><canvas width="300" height="300" style="width:300px;height:300px"></canvas></div>'); });
   await page.waitForTimeout(300);
-  assert.equal(await page.$("#__ih-empty"), null, "card gone while the + flow is open");
+  const next = await page.evaluate(() => { const r = document.getElementById("next").getBoundingClientRect(); return document.elementFromPoint(r.x + 5, r.y + 5).id; });
+  assert.equal(next, "next", "the + flow's Next can be tapped");
   await ctx.close();
 });
 
@@ -234,7 +232,7 @@ test("Instagram's 'Add Instagram to your home screen?' pop-up is dismissed", asy
   await ctx.close();
 });
 
-test("with suggestions switched on, the caught-up screen never covers them", async () => {
+test("with suggestions switched on, they stay visible", async () => {
   const ctx = await browser.newContext({ viewport: { width: 375, height: 667 }, colorScheme: "dark" });
   const page = await ctx.newPage();
   await page.route("https://www.instagram.com/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: REAL }));
@@ -242,7 +240,6 @@ test("with suggestions switched on, the caught-up screen never covers them", asy
   await page.addInitScript(SRC);
   await page.goto("https://www.instagram.com/");
   await page.waitForTimeout(3600);
-  assert.equal(await page.$("#__ih-empty"), null);
   assert.ok((await page.$$eval(".r", (rs) => rs.filter((r) => r.getBoundingClientRect().height > 0).length)) > 0, "suggestions visible");
   await ctx.close();
 });
@@ -255,7 +252,7 @@ test("in the app, Instagram's title text isn't rewritten (it upsets Instagram's 
   await ctx.close();
 });
 
-test("tony's phone (17 Dec 18:47): the + menu opens over the caught-up page, right under the Hush bar's +", async () => {
+test("tony's phone (17 Dec 18:47): on an empty feed the + menu opens right under the Hush bar's +", async () => {
   const html = REAL.replace("</body>", `<script>
     document.getElementById("plus").addEventListener("click", (e) => {
       e.preventDefault();
@@ -269,13 +266,11 @@ test("tony's phone (17 Dec 18:47): the + menu opens over the caught-up page, rig
   await page.waitForTimeout(3600);
   await page.evaluate(() => window.__instahushAction("create"));
   await page.waitForTimeout(300);
-  assert.notEqual(await page.$("#__ih-empty"), null, "caught-up page stays (no blank screen behind the menu)");
   await page.evaluate(() => {
     document.getElementById("layer").setAttribute("role", "dialog");
     document.body.appendChild(document.createElement("i"));
   });
   await page.waitForTimeout(200);
-  assert.ok(await page.$("#__ih-empty"), "a dialog backdrop with a compact menu keeps the card");
   const m = await page.$eval("#menu", (e) => { const r = e.getBoundingClientRect(); return { top: r.top, right: r.right }; });
   assert.ok(m.top <= 6, "menu right under the Hush bar, not 46px down: " + m.top);
   // The Hush bar's + is centred 116pt from the right; the menu ends near it.
@@ -362,13 +357,12 @@ test("with no + on the page, the action says so (the app then opens the feed and
   await ctx.close();
 });
 
-test("a Following feed of non-<article> posts is never covered", async () => {
+test("a Following feed of non-<article> posts stays visible", async () => {
   const html = BASE.replace(/<div role="tablist"[\s\S]*?<\/main>/, '<div id="feed">' +
     Array.from({ length: 3 }, (_, i) => `<div class="post"><a href="/pal/">pal</a><img style="display:block;width:100%;height:300px" alt=""><span>caption ${i}</span></div>`).join("") +
     "</div></div></main>");
   const { ctx, page } = await load(html, "https://www.instagram.com/");
   await page.waitForTimeout(3600);
-  assert.equal(await page.$("#__ih-empty"), null, "no caught-up card over real posts");
   assert.ok((await h(page, "#feed")) > 900, "posts visible");
   await ctx.close();
 });
@@ -445,53 +439,5 @@ test("Instagram's own aria-hidden on a header part is left alone", async () => {
   assert.ok(await page.$eval("#hdr", (e) => !!e.closest(".__ih-igheader")));
   await page.evaluate(() => { window.__instahushNative = false; window.__instahushApply({}); });
   assert.equal(await page.$eval("#hdr", (e) => e.getAttribute("aria-hidden")), "true");
-  await ctx.close();
-});
-
-function contrast(a, b) {
-  const lum = (c) => {
-    const [r, g, bl] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
-    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
-  };
-  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
-  return (x + 0.05) / (y + 0.05);
-}
-// Text colour (with the element's opacity) and the colour behind it, as RGB.
-const colours = (page, sel) => page.$eval(sel, (e) => {
-  const rgb = (s) => { const m = s.match(/[\d.]+/g).map(Number); return { c: m.slice(0, 3), a: m.length > 3 ? m[3] : 1 }; };
-  let bg = null;
-  for (let x = e; x && !bg; x = x.parentElement) { const b = rgb(getComputedStyle(x).backgroundColor); if (b.a > 0) bg = b.c; }
-  bg = bg || [255, 255, 255];
-  let op = 1;
-  for (let x = e; x; x = x.parentElement) op *= Number(getComputedStyle(x).opacity);
-  const fg = rgb(getComputedStyle(e).color);
-  const a = fg.a * op;
-  return { fg: fg.c.map((v, i) => Math.round(v * a + bg[i] * (1 - a))), bg };
-});
-
-for (const scheme of ["light", "dark"]) test(`caught-up text meets 4.5:1 contrast (${scheme})`, async () => {
-  const ctx = await browser.newContext({ viewport: { width: 375, height: 667 }, colorScheme: scheme });
-  const page = await ctx.newPage();
-  let body = BASE;
-  await page.route("https://www.instagram.com/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body }));
-  await page.addInitScript(`window.__instahush = {}; window.__instahushNative = false;`);
-  await page.addInitScript(SRC);
-  await page.goto("https://www.instagram.com/");
-  await page.waitForSelector("#__ih-empty", { timeout: 4000 });
-  for (const sel of ["#__ih-empty .__ih-link", "#__ih-empty span", "#__ih-empty b", "#__ih-empty .__ih-btn"]) {
-    const { fg, bg } = await colours(page, sel);
-    const r = contrast(fg, bg);
-    assert.ok(r >= 4.5, `${sel} ${fg} on ${bg}: ${r.toFixed(2)}`);
-  }
-  body = BASE.replace(/<div id="list">[\s\S]*?<\/div>\s*<\/div>\s*<\/main>/,
-    '<div id="list">' + [1, 2, 3].map((i) => `<article><img alt="" style="width:300px;height:300px"><span>post ${i}</span></article>`).join("") + "</div></div></main>");
-  await page.addInitScript(`window.__instahush = { limitFeed: true, feedLimit: 1 };`);
-  await page.goto("https://www.instagram.com/?feed");
-  await page.waitForSelector("#__ih-endcard", { timeout: 4000 });
-  for (const sel of ["#__ih-endcard", "#__ih-endcard b"]) {
-    const { fg, bg } = await colours(page, sel);
-    const r = contrast(fg, bg);
-    assert.ok(r >= 4.5, `${sel} ${fg} on ${bg}: ${r.toFixed(2)}`);
-  }
   await ctx.close();
 });

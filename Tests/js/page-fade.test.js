@@ -1,8 +1,8 @@
 // Opening a profile from search and going Back (tony's recording, 19 Dec):
 // the screen went blank, the profile drew in pieces, and Back sat blank for
-// most of a second before "You're all caught up" popped in. He picked
+// most of a second. He picked
 // "Soft fade": the page stays hidden until the next one is drawn (or a short
-// wait passes), then fades in; a feed that was caught up shows its card at once.
+// wait passes), then fades in.
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");
@@ -55,24 +55,6 @@ test("page fade: never hidden longer than the short wait", async () => {
   w.history.pushState(null, "", "/vopla.fr/");
   await wait(hush.PAGE_WAIT_MAX + 80);
   assert.ok(!has(w, "__ih-page-wait"));
-});
-
-test("page fade: Back to a caught-up Home shows the card at once, not after a blank second", async () => {
-  const w = await load("https://www.instagram.com/");
-  await wait(hush.EMPTY_FLOOR_MS + 400);
-  w.__instahushResume();
-  assert.ok(w.document.getElementById("__ih-empty"), "caught up first");
-  const feed = w.document.querySelector("main").innerHTML;
-  w.history.pushState(null, "", "/vopla.fr/");
-  drawProfile(w);
-  await wait(hush.PAGE_FADE_IN + 150);
-  assert.equal(w.document.getElementById("__ih-empty"), null, "no card over the profile");
-  w.history.back();
-  await wait(5); // popstate
-  w.document.querySelector("main").innerHTML = feed;
-  await wait(120);
-  assert.ok(w.document.getElementById("__ih-empty"), "card back within a frame or two");
-  assert.ok(!has(w, "__ih-page-wait"), "and Home is already fading in, well before the wait runs out");
 });
 
 test("page fade: stories, chats and sheets are left alone", async () => {
