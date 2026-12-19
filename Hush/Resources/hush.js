@@ -256,7 +256,7 @@
     // throws you to Home behind the Instagram logo. It becomes a plain
     // "Messages" title you can't tap, and the "Messages" label above the chat
     // list goes so it isn't said twice ("Requests" keeps its place).
-    css += ".__ih-accttitle { pointer-events: none !important; font-size: 0 !important; }\n" +
+    css += ".__ih-accttitle { font-size: 0 !important; cursor: default !important; }\n" +
       ".__ih-accttitle > * { display: none !important; }\n" +
       ".__ih-accttitle::before { content: \"Messages\"; font-size: 16px; font-weight: 700; line-height: 20px; }\n" +
       ".__ih-inboxlabel { visibility: hidden !important; }\n";
@@ -1397,23 +1397,52 @@
     (frame || box).classList.add("__ih-replypill");
   }
 
-  // The account button at the top of the Messages inbox: a short name with a
-  // chevron (or the name of your own profile), above the search box and not
-  // inside the chat list.
+  // The account button at the top of the Messages inbox: your name with a
+  // chevron, above the search box and outside the chat list. On tony's phone
+  // (build .36, 19 Dec) the first version missed it: Instagram's icons carry a
+  // <title> ("Down chevron icon"), so the button's text was never just the
+  // name. Text inside icons is ignored now, and the name can sit in any
+  // element, with or without a button role.
   var ACCOUNT_NAME = /^[A-Za-z0-9._]{1,30}$/;
+  var CHEVRON = "svg[aria-label*='hevron'], svg[aria-label*='Down'], svg[aria-label*='down']";
   function inboxPath(doc) { return /^\/direct\/inbox(\/|$)/.test((doc.location && doc.location.pathname) || ""); }
+  function textOutsideIcons(el) {
+    var out = "";
+    var w = el.ownerDocument.createTreeWalker(el, 4, null);
+    for (var n = w.nextNode(); n; n = w.nextNode()) {
+      if (!n.parentElement || !n.parentElement.closest("svg")) out += n.nodeValue;
+    }
+    return out.replace(/\s+/g, " ").trim();
+  }
   function findAccountTitle(doc) {
     var search = doc.querySelector("input");
     var mine = (pageState(doc).profile || "").replace(/^\/|\/$/g, "");
-    var cands = doc.querySelectorAll("[role='button'], button, a");
-    for (var i = 0; i < cands.length && i < 200; i++) {
-      var el = cands[i];
-      if (el.closest(CHAT_ITEM + ", .__ih-hidden, .__ih-tabbox, .__ih-tabbar, nav")) continue;
+    var skip = CHAT_ITEM + ", .__ih-hidden, .__ih-tabbox, .__ih-tabbar, nav";
+    var els = doc.querySelectorAll("span, div, h1, h2, a, button, [role='button']");
+    for (var i = 0; i < els.length && i < 400; i++) {
+      var el = els[i];
       if (search && (search.compareDocumentPosition(el) & 4)) break; // after the search box
-      var t = (el.textContent || "").trim();
+      // The innermost element holding the name: no child element but icons.
+      var kids = el.children, plain = true;
+      for (var k = 0; k < kids.length; k++) if (kids[k].tagName.toLowerCase() !== "svg") { plain = false; break; }
+      if (!plain || el.closest(skip)) continue;
+      var t = textOutsideIcons(el);
       if (!ACCOUNT_NAME.test(t)) continue;
-      var chev = el.querySelector("svg[aria-label*='hevron'], svg[aria-label*='Down']");
-      if (chev || (mine && t === mine)) return el;
+      // The block that holds the name and its chevron (a few levels up).
+      var box = null;
+      for (var up = el, n = 0; up && up !== doc.body && n < 4; up = up.parentElement, n++) {
+        if (up.querySelector("input, a[href='/'], a[href*='/direct/new']")) break;
+        // Another icon (Back, New message) means we reached the whole header row.
+        var icons = up.querySelectorAll("svg"), other = false;
+        for (var q = 0; q < icons.length; q++) if (!icons[q].matches(CHEVRON)) other = true;
+        if (other) break;
+        if (up.querySelector(CHEVRON)) { box = up; break; }
+      }
+      if (!box && mine && t === mine) box = el;
+      if (!box) continue;
+      var btn = box.closest("[role='button'], button, a");
+      if (btn && !btn.querySelector("input, a[href='/'], a[href*='/direct/new']") && !btn.closest(skip)) box = btn;
+      return box;
     }
     return null;
   }
@@ -3056,14 +3085,21 @@
       schedule();
     });
 
+    // The inbox's account title: no tap, press or touch reaches Instagram.
+    function onAccountTitle(e) {
+      if (!(e.target && e.target.closest && e.target.closest(".__ih-accttitle"))) return false;
+      if (e.type === "click") e.preventDefault();
+      e.stopPropagation();
+      if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+      return true;
+    }
+    ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend"].forEach(function (type) {
+      doc.addEventListener(type, onAccountTitle, { capture: true, passive: true });
+    });
     // Catch taps on blocked links before Instagram's router sees them.
     doc.addEventListener("click", function (e) {
       // The inbox's account button is a plain title now: a tap does nothing.
-      if (e.target && e.target.closest && e.target.closest(".__ih-accttitle")) {
-        e.preventDefault();
-        e.stopPropagation();
-        return;
-      }
+      if (onAccountTitle(e)) return;
       var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
       if (!a) return;
       fixSharedReelLinks(a.parentNode || doc, s); // in case it was tapped before the scan ran

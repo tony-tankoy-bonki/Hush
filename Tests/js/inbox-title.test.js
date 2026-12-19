@@ -18,9 +18,10 @@ const windows = [];
 test.after(() => windows.forEach((w) => w.close()));
 const tick = () => new Promise((r) => setTimeout(r, 50));
 
-const inbox = (chevron = '<svg aria-label="Down chevron icon"></svg>') => `<!doctype html><html><head></head><body><section><main>
-  <div id="hdr"><a id="back" href="/"><svg aria-label="Back"></svg></a>
-    <div id="acct" role="button" tabindex="0"><span id="acctname">yourname</span>${chevron}</div>
+const CHEV = '<svg aria-label="Down chevron icon" role="img"><title>Down chevron icon</title><path d="M1 1"></path></svg>';
+const inbox = (chevron = CHEV, acct = null) => `<!doctype html><html><head></head><body><section><main>
+  <div id="hdr"><a id="back" href="/"><svg aria-label="Back"><title>Back</title></svg></a>
+    ${acct || `<div id="acct" role="button" tabindex="0"><span id="acctname">yourname</span>${chevron}</div>`}
     <a id="compose" href="/direct/new/"><svg aria-label="New message"></svg></a></div>
   <input id="search" placeholder="Search">
   <div id="notes"><div role="button"><span>Your note</span></div></div>
@@ -49,7 +50,7 @@ test("inbox: the account button becomes a plain Messages title", async () => {
   const w = await load("https://www.instagram.com/direct/inbox/");
   assert.ok($(w, "acct").classList.contains("__ih-accttitle"));
   assert.equal($(w, "acct").getAttribute("aria-label"), "Messages");
-  assert.match(css(w), /\.__ih-accttitle \{ pointer-events: none !important;/);
+  assert.match(css(w), /\.__ih-accttitle \{ font-size: 0 !important;/);
   assert.match(css(w), /\.__ih-accttitle::before \{ content: "Messages";/);
 });
 
@@ -79,7 +80,7 @@ test("inbox: chats, notes, back and compose are untouched", async () => {
 });
 
 test("inbox: found by your own name when the chevron has no label", async () => {
-  const w = await load("https://www.instagram.com/direct/inbox/", inbox("<svg></svg>"));
+  const w = await load("https://www.instagram.com/direct/inbox/", inbox("<svg><path></path></svg>"));
   assert.ok($(w, "acct").classList.contains("__ih-accttitle"));
 });
 
@@ -88,4 +89,38 @@ test("a chat and other pages keep Instagram's header", async () => {
     const w = await load(url);
     assert.equal(w.document.querySelectorAll(".__ih-accttitle, .__ih-inboxlabel").length, 0, url);
   }
+});
+
+// tony's phone, build .36: Instagram's real button. Its chevron icon carries
+// a <title>, and the tap handler sits on a plain div with no button role.
+const REAL = `<div id="acct" style="cursor: pointer"><div><span dir="auto"><span id="acctname">yourname</span></span></div>
+  <div>${CHEV}</div></div>`;
+
+test("inbox: the real button (icon with a title, no role) becomes the title", async () => {
+  const w = await load("https://www.instagram.com/direct/inbox/", inbox(CHEV, REAL));
+  assert.ok($(w, "acct").classList.contains("__ih-accttitle"));
+  assert.equal(w.document.querySelectorAll(".__ih-accttitle").length, 1);
+  for (const id of ["back", "compose", "hdr"]) assert.ok(!$(w, id).classList.contains("__ih-accttitle"), id);
+});
+
+test("inbox: no press or tap on the real button reaches Instagram", async () => {
+  const w = await load("https://www.instagram.com/direct/inbox/", inbox(CHEV, REAL));
+  const seen = [];
+  for (const type of ["pointerdown", "mousedown", "touchstart", "click"]) {
+    $(w, "acct").addEventListener(type, () => seen.push(type));
+    w.document.body.addEventListener(type, () => seen.push("body " + type));
+  }
+  for (const type of ["pointerdown", "mousedown", "click"]) {
+    $(w, "acctname").dispatchEvent(new w.MouseEvent(type, { bubbles: true, cancelable: true }));
+  }
+  $(w, "acctname").dispatchEvent(new w.Event("touchstart", { bubbles: true }));
+  assert.deepEqual(seen, []);
+});
+
+test("inbox: a header row whose Back has no link still keeps Back and New message", async () => {
+  const html = inbox(CHEV, REAL).replace('<a id="back" href="/">', '<div id="back" role="button">').replace("</svg></a>\n", "</svg></div>\n")
+    .replace('<a id="compose" href="/direct/new/"><svg aria-label="New message"></svg></a>', '<div id="compose" role="button"><svg aria-label="New message"><title>New message</title></svg></div>');
+  const w = await load("https://www.instagram.com/direct/inbox/", html);
+  assert.ok($(w, "acct").classList.contains("__ih-accttitle"));
+  assert.ok(!$(w, "hdr").classList.contains("__ih-accttitle"));
 });
