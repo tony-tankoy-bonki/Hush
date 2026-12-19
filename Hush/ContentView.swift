@@ -25,6 +25,9 @@ struct ContentView: View {
     /// The keyboard is up (e.g. writing a comment): the tab bar steps aside so
     /// the page's comment box sits right on the keyboard.
     @State private var keyboardUp = false
+    /// Signed in, for the tab bar's fade (set a moment after showBar, so the
+    /// bar first appears see-through and then fades in; see body).
+    @State private var tabBarShown = false
     /// "New in Hush" after an update, once per version.
     @State private var whatsNew: [WhatsNew.Item]?
     /// When Hush last went to the background (see reviveWebViews).
@@ -96,8 +99,16 @@ struct ContentView: View {
                 // A story is open: its reply row takes the bar's place (no
                 // slide or fade, like every tab change).
                 HushTabBar(tabs: tabs, settings: store.settings)
+                    // Signing in, the bar fades in instead of popping (see
+                    // signInFade). Only its opacity eases; the page's height
+                    // still changes at once, and coming back after the
+                    // keyboard or a story stays instant (tabBarShown is
+                    // already true then).
+                    .signInFade(tabBarShown)
             }
         }
+        .onAppear { tabBarShown = tabs.showBar }
+        .onChange(of: tabs.showBar) { shown in tabBarShown = shown }
         .ignoresSafeArea(.container, edges: tabs.showBar ? [] : .bottom)
             .onAppear {
                 #if DEBUG

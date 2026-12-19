@@ -192,6 +192,10 @@ final class WebController: ObservableObject {
     var showsSignIn = false
     /// The loading moon covers this tab (see LoadTracker).
     @Published private(set) var isLoading = false
+    /// The moon came up over a page that was already on screen (a slow
+    /// load), so it fades in; over nothing (cold launch, refresh, crash) it
+    /// shows at once.
+    @Published private(set) var loadingOverPage = false
     /// The offline screen or capsule over this tab (see OfflinePolicy), or the
     /// "Couldn’t load" / "Something went wrong" screen; nil when all is well.
     @Published private(set) var offline: OfflineStyle? = nil {
@@ -223,7 +227,10 @@ final class WebController: ObservableObject {
     }
     private var tracker = LoadTracker() {
         didSet {
-            if isLoading != tracker.showing { isLoading = tracker.showing }
+            if isLoading != tracker.showing {
+                if tracker.showing { loadingOverPage = tracker.hasContent }
+                isLoading = tracker.showing
+            }
             if tracker.held && !oldValue.held { startHoldTimers() }
             else if !tracker.held && oldValue.held { holdGen += 1 }
         }
@@ -454,7 +461,11 @@ final class WebController: ObservableObject {
         guard gen == actionGen, Self.actions.contains(kind), let wv = webView else { return }
         wv.evaluateJavaScript("window.__instahushAction ? window.__instahushAction('\(kind)') : 'missing'") { [weak self] result, _ in
             guard let self, gen == self.actionGen, (result as? String) ?? "missing" == "missing", attempt < 15 else { return }
-            if attempt == 0, let root = self.rootURL { wv.load(URLRequest(url: root)) }
+            // Off the feed: open it in place (no logo screen or moon). Already
+            // on it with no +: load it again, as before.
+            if attempt == 0, let root = self.rootURL {
+                if wv.url?.path == root.path { wv.load(URLRequest(url: root)) } else { self.open(root) }
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.runAction(kind, attempt: attempt + 1, gen: gen) }
         }
     }
@@ -667,7 +678,12 @@ struct InstagramWebView: UIViewRepresentable {
                   let root = controller?.rootURL, wv.url?.path != root.path else { return }
             // Only a real swipe, not a touch at the edge.
             guard g.translation(in: wv).x > 60 || g.velocity(in: wv).x > 500 else { return }
-            wv.load(URLRequest(url: root))
+            // In place, like Instagram's own links: no logo screen or moon.
+            if let controller, controller.webView === wv {
+                controller.open(root)
+            } else {
+                wv.load(URLRequest(url: root))
+            }
         }
 
         // Only steps in when WebKit's own back swipe can't (no history).
