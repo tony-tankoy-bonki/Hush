@@ -562,6 +562,15 @@ struct InstagramWebView: UIViewRepresentable {
                 NotificationCenter.default.post(name: .hushOpenTab, object: tab)
                 return
             }
+            // Followers, Following or a post's Likes was tapped in a tab: the app
+            // shows it in its own sheet (ListSheet). Never from inside a sheet.
+            if let raw = body["openList"] as? String {
+                if sheet == nil, let url = URL(string: raw), ListPage.from(url) != nil {
+                    NotificationCenter.default.post(name: .hushOpenList, object: self.controller,
+                                                    userInfo: ["url": url])
+                }
+                return
+            }
             // A story or post was shared: the app's "Posted" moment, then the feed
             // (see TabsModel.posted). Never from the Activity sheet.
             if body["posted"] != nil {

@@ -5,6 +5,8 @@ struct ContentView: View {
     @EnvironmentObject var store: SettingsStore
     @State private var showSettings = false
     @State private var showActivity = false
+    /// Followers, Following or a post's Likes, in a sheet like Activity (ListSheet).
+    @State private var listPage: ListPage?
     /// Hush's calm people search (AccountSearchView).
     @State private var showSearch = false
     @State private var showAlertsPrompt = false
@@ -89,6 +91,7 @@ struct ContentView: View {
             // Activity sheet and the keyboard (e.g. after a caption).
             .onReceive(NotificationCenter.default.publisher(for: .hushPosted)) { _ in
                 showActivity = false
+                listPage = nil
                 showSearch = false
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             }
@@ -125,6 +128,18 @@ struct ContentView: View {
                     .environmentObject(store)
                     .tint(Color.hush)
             }
+            .sheet(item: $listPage) { page in
+                ListSheet(page: page, onOpen: { url in tabs.openInSelected(url) })
+                    .environmentObject(store)
+                    .tint(Color.hush)
+            }
+            // Only from the tab you're looking at, and never over another sheet.
+            .onReceive(NotificationCenter.default.publisher(for: .hushOpenList)) { note in
+                guard (note.object as AnyObject?) === tabs.controller(tabs.selected),
+                      let url = note.userInfo?["url"] as? URL, let page = ListPage.from(url),
+                      listPage == nil, !showActivity, !showSearch, !showSettings else { return }
+                listPage = page
+            }
             .fullScreenCover(isPresented: $showSearch) {
                 AccountSearchView(onOpen: { url in
                     showSearch = false
@@ -138,7 +153,7 @@ struct ContentView: View {
                     .tint(Color.hush)
             }
             .hushGoodToKnow()
-            .hushSupporterOffer(isClear: !showAlertsPrompt && !showActivity && !showSearch && !showSettings && whatsNew == nil)
+            .hushSupporterOffer(isClear: !showAlertsPrompt && !showActivity && listPage == nil && !showSearch && !showSettings && whatsNew == nil)
             .onReceive(NotificationCenter.default.publisher(for: .hushCaughtUp)) { note in
                 // Only the tab you're looking at.
                 guard (note.object as AnyObject?) === tabs.controller(tabs.selected) else { return }

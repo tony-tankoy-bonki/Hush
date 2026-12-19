@@ -33,17 +33,7 @@ struct ActivitySheet: View {
                 .ignoresSafeArea(.container, edges: .bottom)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .principal) {
-                        Image("AppIconPreview")
-                            .resizable()
-                            .frame(width: 28, height: 28)
-                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
-                            .accessibilityElement()
-                            .accessibilityLabel("Notifications")
-                            .accessibilityAddTraits(.isHeader)
-                    }
+                    ToolbarItem(placement: .principal) { SheetLogo(label: "Notifications") }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { dismiss() }
                     }
