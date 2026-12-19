@@ -11,13 +11,14 @@ extension Notification.Name {
 // MARK: Review prompt
 
 /// Asks for an App Store rating with Apple's own prompt, only:
-/// - when the app calls maybeAsk() at a calm moment (never while scrolling;
-///   nothing calls it since the caught-up screen was removed, 19 Dec),
-/// - after at least 5 days with Hush,
+/// - at a calm moment, never while scrolling: when Settings is closed, or once
+///   the "Posted" moment has played (tony, 19 Dec, after the caught-up screen
+///   that used to ask was removed),
+/// - after at least a week with Hush,
 /// - at most once per version and once every 120 days.
 /// iOS also limits the prompt to 3 times a year and may not show it at all.
 enum ReviewPrompt {
-    static let minDaysUsed = 5
+    static let minDaysUsed = 7
     static let minGap: TimeInterval = 120 * 24 * 3600
     static let lastAskedKey = "hush.review.lastAsked"
     static let lastVersionKey = "hush.review.lastVersion"
@@ -34,10 +35,11 @@ enum ReviewPrompt {
         defaults.set(version, forKey: lastVersionKey)
     }
 
-    static func maybeAsk() {
+    /// `after`: seconds to wait first, so whatever just closed or played has settled.
+    static func maybeAsk(after delay: TimeInterval = 1.5) {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         guard shouldAsk(daysUsed: UsageTracker.shared.daysUsed, version: version, now: Date()) else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             guard UIApplication.shared.applicationState == .active,
                   let scene = UIApplication.shared.connectedScenes
                     .first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene else { return }

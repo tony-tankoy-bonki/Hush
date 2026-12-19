@@ -128,6 +128,9 @@ struct ContentView: View {
                 listPage = nil
                 showSearch = false
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                // A calm moment for the rare rating ask: once the "Posted" moment
+                // has played and the feed is back (see ReviewPrompt).
+                ReviewPrompt.maybeAsk(after: 5)
             }
             .onReceive(NotificationCenter.default.publisher(for: .hushPageLoaded)) { _ in
                 maybeAskForAlerts()
@@ -198,7 +201,7 @@ struct ContentView: View {
                 }, onClose: { showSearch = false })
                     .tint(Color.hush)
             }
-            .fullScreenCover(isPresented: $showSettings) {
+            .fullScreenCover(isPresented: $showSettings, onDismiss: { ReviewPrompt.maybeAsk() }) {
                 SettingsView(onReload: { tabs.reloadSelected() })
                     .environmentObject(store)
                     .tint(Color.hush)
