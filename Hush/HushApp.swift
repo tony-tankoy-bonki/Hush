@@ -48,7 +48,9 @@ struct HushApp: App {
                     Task { await MessageAlerts.shared.scheduleRefreshIfAllowed(enabled: enabled) }
                     UsageTracker.shared.stop()
                 default:
-                    UsageTracker.shared.stop()
+                    // Inactive (Control Center, a call, the app switcher): stop
+                    // counting, but only redraw the widget once Hush really leaves.
+                    UsageTracker.shared.pause()
                 }
             }
             .backgroundTask(.appRefresh(MessageAlerts.refreshTaskID)) {

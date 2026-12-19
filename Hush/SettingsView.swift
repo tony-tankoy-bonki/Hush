@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 struct SettingsView: View {
     @EnvironmentObject var store: SettingsStore
@@ -6,6 +7,8 @@ struct SettingsView: View {
     @State private var currentIcon = UIApplication.shared.alternateIconName
     @ObservedObject private var supporter = SupporterStore.shared
     @State private var showSupporter = false
+    /// iOS has notifications off for Hush, so the alerts switch was turned off.
+    @State private var alertsBlocked = false
     var onReload: () -> Void
 
     var body: some View {
@@ -69,12 +72,32 @@ struct SettingsView: View {
                         Label("Tell me about new messages", systemImage: "bell.badge")
                     }
                     .onChange(of: store.settings.messageAlerts) { on in
-                        if on { Task { await MessageAlerts.shared.requestPermission() } }
+                        if on {
+                            Task {
+                                await MessageAlerts.shared.requestPermission()
+                                await syncAlertPermission()
+                            }
+                        }
+                    }
+                    .task { await syncAlertPermission() }
+                    .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                        Task { await syncAlertPermission() }
                     }
                 } header: {
                     Text("Message alerts")
                 } footer: {
-                    Text("Message alerts can be delayed. iOS decides when Hush can check your inbox in the background.")
+                    VStack(alignment: .leading, spacing: 6) {
+                        if alertsBlocked {
+                            Text("Notifications are off for Hush in iPhone Settings.")
+                            Button("Open iPhone Settings") {
+                                if let url = URL(string: UIApplication.openSettingsURLString) {
+                                    UIApplication.shared.open(url)
+                                }
+                            }
+                            .font(.footnote.weight(.semibold))
+                        }
+                        Text("Message alerts can be delayed. iOS decides when Hush can check your inbox in the background.")
+                    }
                 }
 
                 Section {
@@ -134,6 +157,10 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
+            // A refund set the app icon back to Classic (SupporterStore).
+            .onChange(of: supporter.iconResets) { _ in
+                currentIcon = UIApplication.shared.alternateIconName
+            }
             .navigationDestination(isPresented: $showSupporter) {
                 SupporterView()
                     .navigationTitle("")
@@ -142,6 +169,19 @@ struct SettingsView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
+        }
+    }
+
+    /// If iOS has notifications off for Hush, the alerts switch goes off and
+    /// a note says where to turn them on. Turned back on in iPhone Settings,
+    /// the note goes away.
+    @MainActor private func syncAlertPermission() async {
+        let status = await MessageAlerts.shared.permissionStatus()
+        if MessageAlerts.shouldSwitchOff(enabled: store.settings.messageAlerts, status: status) {
+            store.settings.messageAlerts = false
+            alertsBlocked = true
+        } else if status != .denied {
+            alertsBlocked = false
         }
     }
 

@@ -17,11 +17,22 @@ final class NativePhotoPicker: NSObject, PHPickerViewControllerDelegate {
     static let chunkBytes = 384 * 1024
     /// Instagram takes at most 10 items in one post.
     static let maxItems = 10
+    /// Videos are handed to the page whole, so a very large one could stop
+    /// the page. Bigger ones are left out, with a short note.
+    static let maxVideoBytes = 100 * 1024 * 1024
+
+    static func isTooLarge(videoBytes: Int) -> Bool { videoBytes > maxVideoBytes }
 
     struct PickedFile {
         let name: String
         let type: String
         let data: Data
+    }
+
+    private enum Loaded {
+        case file(PickedFile)
+        case tooLarge
+        case failed
     }
 
     private weak var webView: WKWebView?
@@ -60,37 +71,67 @@ final class NativePhotoPicker: NSObject, PHPickerViewControllerDelegate {
         guard !results.isEmpty else { finish([]); return }
         Task {
             var files: [PickedFile] = []
+            var skipped = false
             for (i, r) in results.enumerated() {
-                if let f = await Self.load(r, index: i) { files.append(f) }
+                switch await Self.load(r, index: i) {
+                case .file(let f): files.append(f)
+                case .tooLarge: skipped = true
+                case .failed: break
+                }
             }
-            await MainActor.run { self.finish(files) }
+            await MainActor.run {
+                self.finish(files)
+                if skipped { self.showTooLarge() }
+            }
         }
     }
 
-    private static func load(_ result: PHPickerResult, index: Int) async -> PickedFile? {
+    private static func load(_ result: PHPickerResult, index: Int) async -> Loaded {
         let p = result.itemProvider
         let movie = UTType.movie.identifier
         if p.hasItemConformingToTypeIdentifier(movie) {
-            return await withCheckedContinuation { (c: CheckedContinuation<PickedFile?, Never>) in
+            return await withCheckedContinuation { (c: CheckedContinuation<Loaded, Never>) in
                 p.loadFileRepresentation(forTypeIdentifier: movie) { url, _ in
+                    guard let url else { c.resume(returning: .failed); return }
+                    // Checked before reading, so a huge video never fills memory.
+                    if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                       Self.isTooLarge(videoBytes: size) {
+                        c.resume(returning: .tooLarge); return
+                    }
                     // The file is removed once this returns: read it now.
-                    guard let url, let data = try? Data(contentsOf: url) else { c.resume(returning: nil); return }
+                    guard let data = try? Data(contentsOf: url) else { c.resume(returning: .failed); return }
                     let ext = url.pathExtension.lowercased() == "mp4" ? "mp4" : "mov"
-                    c.resume(returning: PickedFile(name: "video\(index + 1).\(ext)",
-                                                   type: ext == "mp4" ? "video/mp4" : "video/quicktime", data: data))
+                    c.resume(returning: .file(PickedFile(name: "video\(index + 1).\(ext)",
+                                                         type: ext == "mp4" ? "video/mp4" : "video/quicktime", data: data)))
                 }
             }
         }
         if p.canLoadObject(ofClass: UIImage.self) {
-            return await withCheckedContinuation { (c: CheckedContinuation<PickedFile?, Never>) in
+            return await withCheckedContinuation { (c: CheckedContinuation<Loaded, Never>) in
                 p.loadObject(ofClass: UIImage.self) { object, _ in
                     guard let image = object as? UIImage,
-                          let data = image.jpegData(compressionQuality: 0.92) else { c.resume(returning: nil); return }
-                    c.resume(returning: PickedFile(name: "photo\(index + 1).jpg", type: "image/jpeg", data: data))
+                          let data = image.jpegData(compressionQuality: 0.92) else { c.resume(returning: .failed); return }
+                    c.resume(returning: .file(PickedFile(name: "photo\(index + 1).jpg", type: "image/jpeg", data: data)))
                 }
             }
         }
-        return nil
+        return .failed
+    }
+
+    /// A calm note after the picker closes: a video was too large to add.
+    private func showTooLarge(attempt: Int = 0) {
+        guard let wv = webView, let top = Self.topController(of: wv) else { return }
+        // The picker may still be closing: wait for it, then show the note.
+        if top.presentedViewController != nil {
+            guard attempt < 10 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.showTooLarge(attempt: attempt + 1) }
+            return
+        }
+        let alert = UIAlertController(title: "Video too large",
+                                      message: "Hush can add videos up to 100 MB. A shorter clip will work.",
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        top.present(alert, animated: true)
     }
 
     /// Sends the files to the page piece by piece, then hands them to the input.

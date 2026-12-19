@@ -126,6 +126,19 @@ enum AccountSearchClient {
 
     enum Failure: Error { case signedOut, unavailable }
 
+    /// One session for every search, so each keystroke reuses the same
+    /// connection. Cookies are sent by hand from the web view's store above,
+    /// so this session keeps none and caches nothing.
+    static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.httpCookieAcceptPolicy = .never
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: config)
+    }()
+
     static func search(_ query: String) async throws -> [SearchAccount] {
         do {
             return try await search(query, endpoint: endpoints[0])
@@ -150,8 +163,6 @@ enum AccountSearchClient {
         for (name, value) in HTTPCookie.requestHeaderFields(with: all) {
             req.setValue(value, forHTTPHeaderField: name)
         }
-        let session = URLSession(configuration: .ephemeral)
-        defer { session.finishTasksAndInvalidate() }
         let (data, response) = try await session.data(for: req, delegate: NoRedirectPolicy())
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401 || status == 403 || (300..<400).contains(status) ||
