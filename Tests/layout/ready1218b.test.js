@@ -78,7 +78,7 @@ test("splash, then the skeleton, then the feed: ready only with the first post, 
   await p.waitForTimeout(300);
   assert.equal(await readyCount(p), 0, "skeleton is not ready");
   assert.equal(await readyClass(p), false);
-  await p.evaluate(() => { document.querySelector("#sk").innerHTML = '<article id="p1" style="height:500px"><a href="/pal/"><span>pal</span></a><img alt="" style="width:100%;height:300px"></article>'; });
+  await p.evaluate(() => { document.querySelector("#sk").innerHTML = '<article id="p1" style="height:500px"><a href="/pal/"><span>pal</span></a><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="width:100%;height:300px"></article>'; });
   await p.waitForTimeout(300);
   assert.equal(await readyCount(p), 1);
   assert.equal(await readyClass(p), true);
@@ -147,8 +147,8 @@ test("Activity sheet: the list makes it ready; the heading row alone does not", 
 });
 
 test("a chat list or profile page with rows and links: ready", async () => {
-  const html = feedPage('<div role="list"><div role="listitem"><a href="/direct/t/1/"><img alt="" style="width:44px;height:44px"><span>pal</span></a></div>' +
-    '<div role="listitem"><a href="/direct/t/2/"><img alt="" style="width:44px;height:44px"><span>kit</span></a></div></div>');
+  const html = feedPage('<div role="list"><div role="listitem"><a href="/direct/t/1/"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="width:44px;height:44px"><span>pal</span></a></div>' +
+    '<div role="listitem"><a href="/direct/t/2/"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="width:44px;height:44px"><span>kit</span></a></div></div>');
   const { ctx, page: p } = await load(html, "https://www.instagram.com/direct/inbox/");
   assert.equal(await readyCount(p), 1);
   await ctx.close();

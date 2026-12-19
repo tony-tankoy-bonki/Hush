@@ -24,8 +24,8 @@ const REAL = BASE
 // Real logged-in shape (checked on tony's account): section > nav(45) > div(45)
 // > fixed header with the + and heart, then main, then the bottom tab bar.
 const post = (id, user) => `<article id="${id}" style="height:620px"><div class="hd" style="height:54px;display:flex;align-items:center">` +
-  `<a href="/${user}/"><img alt="" style="width:32px;height:32px;border-radius:50%;background:#555"></a><a href="/${user}/"><span>${user}</span></a></div>` +
-  `<img alt="" style="width:100%;height:400px;background:#333"><div><span>Liked by pal</span></div></article>`;
+  `<a href="/${user}/"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="width:32px;height:32px;border-radius:50%;background:#555"></a><a href="/${user}/"><span>${user}</span></a></div>` +
+  `<img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="width:100%;height:400px;background:#333"><div><span>Liked by pal</span></div></article>`;
 const feedPage = (feed) => `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
 <style>body{margin:0;font:14px -apple-system,system-ui,sans-serif;background:#000;color:#fff} svg{width:24px;height:24px}</style></head><body>
 <div id="root"><section>
@@ -36,7 +36,7 @@ const feedPage = (feed) => `<!doctype html><html><head><meta name="viewport" con
 </div></header></div></nav>
 <main role="main">${feed}</main>
 <div id="barbox" style="position:fixed;bottom:0;left:0;right:0;height:50px;display:flex">
-<a href="/"><svg aria-label="Home"></svg></a><a href="/direct/inbox/"><svg aria-label="Direct"></svg></a><a href="/tester/"><img alt="" style="width:26px;height:26px"></a></div>
+<a href="/"><svg aria-label="Home"></svg></a><a href="/direct/inbox/"><svg aria-label="Direct"></svg></a><a href="/tester/"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="width:26px;height:26px"></a></div>
 </section></div></body></html>`;
 
 const GAPS = {
