@@ -10,6 +10,8 @@ struct HushTopBar: View {
     var background: Color = Color(.systemBackground)
     /// +, heart and settings only show once you're signed in.
     var showActions: Bool = false
+    /// Something new in Activity: a small indigo dot on the heart.
+    var activityDot: Bool = false
     var onSearch: () -> Void = {}
     var onCreatePost: () -> Void = {}
     var onCreateStory: () -> Void = {}
@@ -34,7 +36,8 @@ struct HushTopBar: View {
                 if showActions {
                     barButton("magnifyingglass", label: "Search people", tint: .primary, action: onSearch)
                     createMenu(label: "New post")
-                    barButton("heart", label: "Activity", tint: .primary, action: onActivity)
+                    barButton("heart", label: "Activity", tint: .primary,
+                              value: activityDot ? "New" : nil, dot: activityDot, action: onActivity)
                     barButton("slider.horizontal.3", label: "Hush settings", tint: Color.hush, action: onSettings)
                 }
             }
@@ -78,24 +81,39 @@ struct HushTopBar: View {
         }
     }
 
-    private func barGlyph(_ symbol: String, tint: Color) -> some View {
+    private func barGlyph(_ symbol: String, tint: Color, dot: Bool = false) -> some View {
         Image(systemName: symbol)
             .font(.system(size: 22, weight: .medium))
             .foregroundStyle(tint)
             .frame(width: 44, height: 44) // full-size tap target
+            // The new-activity dot: 8pt, top right of the glyph, with a ring
+            // of the bar's own colour so it sits cleanly on the heart's edge.
+            .overlay(alignment: .center) {
+                if dot {
+                    Circle()
+                        .fill(Color.hush)
+                        .frame(width: 8, height: 8)
+                        .padding(2)
+                        .background(Circle().fill(background))
+                        .offset(x: 10, y: -9)
+                        .accessibilityHidden(true)
+                }
+            }
             .contentShape(Rectangle())
     }
 
     private func barButton(_ symbol: String, label: String, tint: Color,
+                           value: String? = nil, dot: Bool = false,
                            action: @escaping () -> Void) -> some View {
         Button {
             Haptics.tap()
             action()
         } label: {
-            barGlyph(symbol, tint: tint)
+            barGlyph(symbol, tint: tint, dot: dot)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+        .accessibilityValue(value ?? "")
         .accessibilityShowsLargeContentViewer {
             Image(systemName: symbol)
             Text(label)

@@ -587,6 +587,13 @@ struct InstagramWebView: UIViewRepresentable {
                 }
                 return
             }
+            // New activity (a follower, a like): the dot on the Hush bar's heart.
+            if body["activityNew"] != nil {
+                if sheet == nil {
+                    NotificationCenter.default.post(name: .hushActivityNew, object: self.controller)
+                }
+                return
+            }
             // A photo upload in the page: the iOS photo picker instead of WebKit's menu.
             if let pick = body["pick"] as? [String: Any] {
                 if let wv = message.webView {
