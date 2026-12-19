@@ -546,6 +546,24 @@ struct InstagramWebView: UIViewRepresentable {
     /// hides Instagram's own header row there (see prelude).
     var sheet: String? = nil
 
+    /// Turns off iOS's long-press "Save Image" / "Save Video" menu on every
+    /// photo and video, so Hush can't be used to download anyone's media
+    /// (App Review 5.2.3). Instagram's own buttons are unchanged.
+    static let noSaveScript = """
+    (function () {
+      var css = "img, video, picture, a img { -webkit-touch-callout: none !important; }";
+      function add() {
+        if (document.getElementById("__ih-nosave")) return;
+        var el = document.createElement("style");
+        el.id = "__ih-nosave";
+        el.textContent = css;
+        (document.head || document.documentElement).appendChild(el);
+      }
+      if (document.documentElement) add();
+      else document.addEventListener("DOMContentLoaded", add);
+    })();
+    """
+
     /// Mobile Safari's user agent for this iOS version (see HushUserAgent).
     static var userAgent: String { HushUserAgent.string }
 
@@ -580,6 +598,9 @@ struct InstagramWebView: UIViewRepresentable {
         // Follows iOS's Larger Text setting (Instagram's pages ignore it).
         TextScale.track(webView)
         webView.allowsBackForwardNavigationGestures = true
+        // Hush never saves anyone's photos or videos (App Review 5.2.3): no
+        // long-press preview or "Save to Photos" menu on images, videos or links.
+        webView.allowsLinkPreview = false
         webView.navigationDelegate = coordinator
         webView.uiDelegate = coordinator
         coordinator.observe(webView)
@@ -787,6 +808,9 @@ struct InstagramWebView: UIViewRepresentable {
             contentController.addUserScript(WKUserScript(source: prelude + "\n" + Self.hushSource,
                                                          injectionTime: .atDocumentStart,
                                                          forMainFrameOnly: true))
+            contentController.addUserScript(WKUserScript(source: InstagramWebView.noSaveScript,
+                                                         injectionTime: .atDocumentStart,
+                                                         forMainFrameOnly: false))
         }
 
         func apply(_ new: HushSettings, to webView: WKWebView) {
