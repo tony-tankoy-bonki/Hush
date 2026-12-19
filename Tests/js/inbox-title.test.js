@@ -51,7 +51,8 @@ test("inbox: the account button becomes a plain Messages title", async () => {
   assert.ok($(w, "acct").classList.contains("__ih-accttitle"));
   assert.equal($(w, "acct").getAttribute("aria-label"), "Messages");
   assert.match(css(w), /\.__ih-accttitle \{ font-size: 0 !important;/);
-  assert.match(css(w), /\.__ih-accttitle::before \{ content: "Messages";/);
+  assert.match(css(w), /\.__ih-accttitle::before \{ content: attr\(data-ih-title\);/);
+  assert.equal($(w, "acct").getAttribute("data-ih-title"), "Messages");
 });
 
 test("inbox: the Messages label above the chats hides, Requests stays", async () => {
