@@ -127,3 +127,21 @@ test("tony (18 Dec 23:57): 'Why I made Hush' row uses a lightbulb, not his photo
 test("tony's recording (19 Dec): the tab bar highlight changes at once, no colour fade", () => {
   assert.doesNotMatch(code("NativeTabs.swift"), /\.animation\(|withAnimation/, "tab highlight is instant");
 });
+
+test("tony's recording (19 Dec): pages opened from search, Activity, lists and the Home tab open in place, not by a full reload", () => {
+  const tabs = read("NativeTabs.swift");
+  const open = (name) => {
+    const m = tabs.match(new RegExp("func " + name + "\\([\\s\\S]*?\\n    \\}"));
+    assert.ok(m, name + " exists");
+    return m[0];
+  };
+  for (const f of ["openInHome", "openInSelected", "openInMessages"]) {
+    assert.match(open(f), /\.open\(url\)/, f + " opens in place");
+    assert.doesNotMatch(open(f), /\.load\(url\)/, f + " never reloads the whole site");
+  }
+  const web = read("InstagramWebView.swift");
+  const root = web.match(/func goToRoot\([\s\S]*?\n    \}/);
+  assert.ok(root, "goToRoot exists");
+  assert.match(root[0], /open\(root\)/, "tapping Home on another page opens the feed in place");
+  assert.doesNotMatch(root[0], /load\(URLRequest/, "…never a full reload");
+});
