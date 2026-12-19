@@ -53,9 +53,11 @@ const SCREENS = [
     gone: ["notif-dialog"] },
   { id: "dm-chat", url: "/direct/t/340282366841700001/", first: fx("chat-header"),
     visible: ["chat-header", "msg-text", "shared-reel", "shared-post", "shared-story", "shared-reel-single", "msg-mine", "composer"] },
-  { id: "profile-own", url: "/tester/", first: fx("top-bar"), bar: true,
+  // Your own profile (tony, 19 Dec, Profile v2): Instagram's top row (gear,
+  // name, +) goes; the profile starts right under the Hush bar.
+  { id: "profile-own", url: "/tester/", first: fx("profile-header"), bar: true,
     visible: ["profile-header", "counts", "highlights", "tab-posts", "tab-tagged", "grid"],
-    hidden: ["tab-profile-reels"] },
+    hidden: ["tab-profile-reels", "top-bar"] },
   { id: "profile-other", url: "/sam/", first: fx("top-bar"), bar: true,
     visible: ["profile-header", "profile-actions", "message-btn", "tab-posts", "tab-tagged", "grid"],
     hidden: ["tab-profile-reels", "profile-suggested", "use-app-banner"] },
