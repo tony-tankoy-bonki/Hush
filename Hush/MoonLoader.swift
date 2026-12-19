@@ -128,8 +128,10 @@ final class MoonLoaderView: UIView {
 }
 
 /// Covers one tab while it has nothing to show yet (see WebController.isLoading):
-/// the app's background with the moon in the middle. Appears at once and
-/// fades out (0.25s) once the page has real content (see LoadTracker).
+/// the app's background with the moon in the middle. Appears at once over
+/// nothing (cold launch, refresh), fades in (0.15s) over a page already on
+/// screen (a slow load), and fades out (0.25s) once the page has real
+/// content (see LoadTracker).
 struct MoonLoadingOverlay: View {
     @ObservedObject var controller: WebController
 
@@ -141,9 +143,10 @@ struct MoonLoadingOverlay: View {
                     MoonLoader()
                         .frame(width: 80, height: 80)
                 }
-                .transition(.asymmetric(insertion: .identity, removal: .opacity))
+                .transition(.asymmetric(insertion: controller.loadingOverPage ? .opacity : .identity,
+                                        removal: .opacity))
             }
         }
-        .animation(.easeOut(duration: LoadTracker.fade), value: controller.isLoading)
+        .animation(.easeOut(duration: controller.isLoading ? 0.15 : LoadTracker.fade), value: controller.isLoading)
     }
 }

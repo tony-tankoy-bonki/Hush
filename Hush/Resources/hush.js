@@ -224,6 +224,9 @@
   var PLUS_SHIFT = 48;
   // Story open and close fades (watchStoryFade), in ms.
   var STORY_FADE_IN = 260, STORY_FADE_BACK = 200, STORY_WAIT_MAX = 450;
+  // Page open and back fades (watchPageFade), in ms. tony picked "Soft fade"
+  // (19 Dec) for opening a profile from search and going back to Home.
+  var PAGE_FADE_IN = 220, PAGE_WAIT_MAX = 500, RETURN_CARD_MS = 1500;
   function buildCSS(s) {
     var rules = linkRules(s);
     if (s.hideStories) {
@@ -281,6 +284,17 @@
       "@keyframes __ihStoryIn { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }\n" +
       "@keyframes __ihFadeIn { from { opacity: 0; } to { opacity: 1; } }\n" +
       "@media (prefers-reduced-motion: reduce) { html.__ih-story-pop body { animation-name: __ihFadeIn; } }\n";
+    // Moving between pages (a profile opened from search, Back to Home): the
+    // page stays out of sight until the new one is drawn (no blank screen, no
+    // half-drawn profile, no caught-up card popping in), then fades in while
+    // easing up to full size. Scaling only from the top of the page: a scaled
+    // body would carry Instagram's fixed header with it. See watchPageFade.
+    if (s.nativeTabs) css += "html.__ih-page-wait body { opacity: 0 !important; }\n" +
+      "html.__ih-page-in body { animation: __ihFadeIn " + PAGE_FADE_IN + "ms ease-out both; }\n" +
+      "html.__ih-page-in.__ih-page-grow body { transform-origin: 50% 0; animation-name: __ihPageIn;" +
+      " animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }\n" +
+      "@keyframes __ihPageIn { from { opacity: 0; transform: scale(0.985); } to { opacity: 1; transform: none; } }\n" +
+      "@media (prefers-reduced-motion: reduce) { html.__ih-page-in.__ih-page-grow body { animation-name: __ihFadeIn; } }\n";
     // Option D: Instagram's + and heart live in the Hush bar, so its own header row goes.
     // Taken out of the page and made invisible, but not display:none: Instagram
     // only opens its + menu for a control that has a real box on screen. It
@@ -539,6 +553,11 @@
     var wait = (doc.__ihCaughtUpOnce ? EMPTY_AGAIN_MS : EMPTY_DELAY_MS) - (now - doc.__ihEmptySince);
     var perf = doc.defaultView && doc.defaultView.performance;
     if (perf && typeof perf.now === "function") wait = Math.max(wait, EMPTY_FLOOR_MS - perf.now());
+    // tony's recording (19 Dec, back from a profile opened from search): the
+    // screen sat blank, then the card popped in. Coming back to a feed that
+    // was already caught up, the card is there at once (behind the page
+    // fade); it goes again by itself if new posts turn up.
+    if (doc.__ihCaughtUpOnce && doc.__ihReturnAt && now - doc.__ihReturnAt < RETURN_CARD_MS) wait = 0;
     if (wait > 0) {
       var view = doc.defaultView;
       if (view && !doc.__ihEmptyTimer) {
@@ -3062,6 +3081,73 @@
       })();
     }
 
+    // Moving to another page in the same tab (tony picked "Soft fade", 19 Dec):
+    // a profile opened from search, Activity or a list, and Back to Home. The
+    // page is hidden right as the route changes, so the blank screen, a
+    // half-drawn profile or the old feed never show; once the new page is
+    // drawn (or PAGE_WAIT_MAX passes) it fades in. Stories have their own fade
+    // and chats their own swipe, so neither is touched. Not in sheets.
+    var lastPath = trimSlash(win.location.pathname || "/");
+    var pageFade = null;
+    function pageKind(p) { return /^\/stories\//.test(p + "/") ? "story" : /^\/direct(\/|$)/.test(p) ? "chat" : "page"; }
+    function pageClear() {
+      if (pageFade) while (pageFade.timers.length) win.clearTimeout(pageFade.timers.pop());
+      pageFade = null;
+      doc.documentElement.classList.remove("__ih-page-wait", "__ih-page-in", "__ih-page-grow");
+    }
+    function pageDrawn(st) {
+      if (trimSlash(win.location.pathname || "/") !== st.to) return true; // went elsewhere
+      if (isFeedPage(doc)) {
+        if (doc.getElementById("__ih-empty")) return true;
+        var arts = doc.querySelectorAll("article");
+        for (var i = 0; i < arts.length; i++) {
+          if (arts[i].classList.contains("__ih-hidden") || arts[i].closest(".__ih-hidden")) continue;
+          var r = arts[i].getBoundingClientRect();
+          if (r.height > 40) return true;
+        }
+        // No card and no post yet: drawn once the page itself has changed.
+      }
+      var now = mainParts(doc), was = st.parts;
+      if (!now) return false;
+      var moved = !was || now.main !== was.main || now.kids.length !== was.kids.length || now.text !== was.text;
+      for (var k = 0; !moved && k < was.kids.length; k++) if (!was.kids[k].isConnected || now.kids[k] !== was.kids[k]) moved = true;
+      if (!moved || now.text.trim().length < 20) return false;
+      if (feedStillLoading(doc) || greyBoxShown(doc)) return false;
+      return true;
+    }
+    function pageReveal(st) {
+      if (pageFade !== st) return;
+      var root = doc.documentElement;
+      root.classList.remove("__ih-page-wait");
+      if ((win.scrollY || 0) < 4) root.classList.add("__ih-page-grow");
+      root.classList.add("__ih-page-in");
+      st.timers.push(win.setTimeout(function () {
+        if (pageFade !== st) return;
+        root.classList.remove("__ih-page-in", "__ih-page-grow");
+        pageFade = null;
+      }, PAGE_FADE_IN + 60));
+    }
+    // `parts`: the page as it was just before the route changed.
+    function watchPageFade(parts) {
+      var to = trimSlash(win.location.pathname || "/");
+      var from = lastPath;
+      lastPath = to;
+      if (!s.nativeTabs || s.sheet || !doc.documentElement || !doc.body) return;
+      if (to === from || pageKind(from) !== "page" || pageKind(to) !== "page") return;
+      if (shouldBlockPath(to, s)) return;
+      pageClear();
+      if (to === "/" || to === "") doc.__ihReturnAt = Date.now();
+      var st = pageFade = { to: to, parts: parts, timers: [], started: Date.now() };
+      doc.documentElement.classList.add("__ih-page-wait");
+      (function check() {
+        if (pageFade !== st) return;
+        var drawn = false;
+        try { drawn = pageDrawn(st); } catch (e) { drawn = true; }
+        if (drawn || Date.now() - st.started >= PAGE_WAIT_MAX) pageReveal(st);
+        else st.timers.push(win.setTimeout(check, 30));
+      })();
+    }
+
     // Intercept in-app navigation (Instagram is a single-page app).
     ["pushState", "replaceState"].forEach(function (name) {
       var orig = win.history[name];
@@ -3076,13 +3162,23 @@
             return orig.call(win.history, state, title, "/");
           }
         }
+        var before = null;
+        try { before = mainParts(doc); } catch (e) {}
         var r = orig.apply(win.history, arguments);
         safe(watchStoryFade);
+        safe(function () { watchPageFade(before); });
         schedule();
         return r;
       };
     });
-    win.addEventListener("popstate", function () { if (!goHomeIfBlocked()) { safe(watchStoryFade); schedule(); } });
+    win.addEventListener("popstate", function () {
+      if (goHomeIfBlocked()) return;
+      var before = null;
+      try { before = mainParts(doc); } catch (e) {}
+      safe(watchStoryFade);
+      safe(function () { watchPageFade(before); });
+      schedule();
+    });
 
     // Catch taps on blocked links before Instagram's router sees them.
     doc.addEventListener("click", function (e) {
@@ -3251,7 +3347,7 @@
     return n;
   }
 
-  var api = { validateRules: validateRules, setRules: setRules, RULE_LIMITS: RULE_LIMITS, PROTECTED_PATHS: PROTECTED_PATHS, pageState: pageState, pauseMedia: pauseMedia, runAction: runAction, softGo: softGo, softGoCheck: softGoCheck, EMPTY_DELAY_MS: EMPTY_DELAY_MS, EMPTY_FLOOR_MS: EMPTY_FLOOR_MS, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
+  var api = { validateRules: validateRules, setRules: setRules, RULE_LIMITS: RULE_LIMITS, PROTECTED_PATHS: PROTECTED_PATHS, pageState: pageState, pauseMedia: pauseMedia, runAction: runAction, softGo: softGo, softGoCheck: softGoCheck, EMPTY_DELAY_MS: EMPTY_DELAY_MS, EMPTY_FLOOR_MS: EMPTY_FLOOR_MS, PAGE_FADE_IN: PAGE_FADE_IN, PAGE_WAIT_MAX: PAGE_WAIT_MAX, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else if (root && root.document) install(root);
 })(typeof window !== "undefined" ? window : this);
