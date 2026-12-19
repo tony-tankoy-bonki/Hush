@@ -145,3 +145,15 @@ test("tony's recording (19 Dec): pages opened from search, Activity, lists and t
   assert.match(root[0], /open\(root\)/, "tapping Home on another page opens the feed in place");
   assert.doesNotMatch(root[0], /load\(URLRequest/, "…never a full reload");
 });
+
+test("tony (19 Dec 17:33): 'What are you here for?' is mockup B, once a day, only on an ordinary open", () => {
+  const view = read("ContentView.swift");
+  assert.match(view, /HereFor\.shouldShow\(\)/, "asks the once-a-day rule");
+  assert.match(view, /HereFor\.markShown\(\)/, "records the day when shown");
+  assert.match(view, /tabs\.selected == \.home/, "not when Hush opened onto Messages (alert, shortcut, remembered chat)");
+  assert.match(view, /hereForPending = true/, "only after Hush comes back from the background");
+  const sheet = read("HereForSheet.swift");
+  assert.match(sheet, /"What are you here for\?"/);
+  assert.match(sheet, /choice\("Messages"[\s\S]*choice\("Feed"/, "two buttons, Messages first");
+  assert.match(sheet, /\.height\(260\)/, "a short sheet over the feed, not a full screen");
+});
