@@ -5,6 +5,9 @@ import UIKit
 extension Notification.Name {
     /// hush.js showed "You're all caught up" in a tab's feed.
     static let hushCaughtUp = Notification.Name("hushCaughtUp")
+    /// hush.js saw Instagram's "new follower / like" pill (which it hides): the
+    /// Hush bar's heart shows a quiet dot until Activity is opened.
+    static let hushActivityNew = Notification.Name("hushActivityNew")
 }
 
 // MARK: Caught up
