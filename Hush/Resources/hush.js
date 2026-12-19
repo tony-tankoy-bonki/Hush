@@ -3155,7 +3155,7 @@
     return n;
   }
 
-  var api = { validateRules: validateRules, setRules: setRules, RULE_LIMITS: RULE_LIMITS, PROTECTED_PATHS: PROTECTED_PATHS, pageState: pageState, pauseMedia: pauseMedia, runAction: runAction, softGo: softGo, softGoCheck: softGoCheck, FEED_SETTLE_MS: FEED_SETTLE_MS, FEED_FLOOR_MS: FEED_FLOOR_MS, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
+  var api = { validateRules: validateRules, setRules: setRules, RULE_LIMITS: RULE_LIMITS, PROTECTED_PATHS: PROTECTED_PATHS, pageState: pageState, pauseMedia: pauseMedia, runAction: runAction, softGo: softGo, softGoCheck: softGoCheck, FEED_SETTLE_MS: FEED_SETTLE_MS, FEED_FLOOR_MS: FEED_FLOOR_MS, PAGE_FADE_IN: PAGE_FADE_IN, PAGE_WAIT_MAX: PAGE_WAIT_MAX, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else if (root && root.document) install(root);
 })(typeof window !== "undefined" ? window : this);
