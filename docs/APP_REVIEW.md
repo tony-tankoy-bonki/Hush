@@ -55,7 +55,7 @@ WHAT HUSH ADDS ON TOP OF THE WEBSITE (native SwiftUI)
 - Navigation rules that stop the Reels feed and Explore from opening
 
 THIRD-PARTY CONTENT (5.2.2)
-Hush works like a focused browser for instagram.com. The user signs in on Instagram's own public website with their own account, and every page and request is the same one Instagram's mobile website makes in Safari. Hush makes no requests of its own beyond two the website itself makes, with the user's own sign-in: checking the user's inbox for message alerts (opt-in) and the website's people search. It does not download, store, copy or share anyone's content, does not remove or change ads, and has no servers. Links to other websites open in Safari. Hush is not affiliated with Instagram or Meta, and says so in the listing and in the app. Instagram's name appears only in plain text.
+Hush works like a focused browser for instagram.com. The user signs in on Instagram's own public website with their own account, and every page and request is the same one Instagram's mobile website makes in Safari. Hush makes no requests of its own beyond two the website itself makes, with the user's own sign-in: checking the user's inbox for message alerts (opt-in) and the website's people search. It does not download, save, cache, convert, store or re-host anyone's photos, videos or audio: it has no download or save feature and does not ask for permission to save to Photos, and the long-press save menu is turned off. All video is played by Instagram's own website player, from Instagram's servers. It does not remove or change ads, and has no servers. Links to other websites open in Safari. Hush is not affiliated with Instagram or Meta, and says so in the listing and in the app. Instagram's name appears only in plain text.
 
 PRIVACY
 No account, no analytics, no tracking, no third-party SDKs. Usage time is counted on the device and never leaves it. Bug reports are only sent when the user chooses to, and contain device model and app version only.
@@ -68,9 +68,29 @@ Photos, camera and microphone are only requested when the user chooses to post o
 
 **4.2 Minimum functionality ("this is just a website").** Point to the native feature list above and the screen recording. Hush changes how Instagram is used (no endless feeds, an end to the feed, usage awareness, calm alerts), which a bookmark cannot do. If rejected with a generic 4.2 message, reply in Resolution Center listing each native screen with a screenshot, then appeal at https://developer.apple.com/contact/app-store/?topic=appeal if needed.
 
-**5.2.2 Third-party services ("show you are permitted to use Instagram").** Reply: Hush displays instagram.com in a WKWebView exactly as Safari would, with the user's own sign-in on Instagram's own page. It doesn't access Instagram through any API, doesn't scrape or store content, and doesn't remove ads or bypass any Instagram limit. Users agree to Instagram's terms when they sign in on Instagram's page. Similar apps approved on the App Store work the same way. Hush will add any attribution Apple asks for.
+**5.2.2 Third-party services ("show you are permitted to use Instagram").** Reply: Hush displays instagram.com in a WKWebView exactly as Safari would, with the user's own sign-in on Instagram's own page. It uses no developer API from Instagram or Meta; the only requests it makes itself are the two the website already makes (inbox check for alerts, people search; see the caveat below). It doesn't scrape or store content, and doesn't remove ads or bypass any Instagram limit. Users agree to Instagram's terms when they sign in on Instagram's page. Similar apps approved on the App Store work the same way. Hush will add any attribution Apple asks for.
 
 Honest caveat: message alerts read the user's own inbox, and people search asks the website's search, through the same web requests Instagram's website makes when you open Messages or type in its search box. Neither is a public, documented API. If Apple asks specifically about this, say so plainly, and offer to remove alerts or switch search back to Instagram's own search page (instagram.com/explore/search/, shown in the web view with the grid hidden) rather than lose the app.
+
+**5.2.3 Audio/Video downloading ("show you have rights to the streaming service").** The beta build 1.0.0 (20261219.20) was rejected for this on 19 Dec 2026. Hush has no rights from Meta, so the reply has to show that 5.2.3 doesn't apply: the rule is about apps that save, convert or download media, and Hush does none of that. Since that rejection: the "save to Photos" permission (NSPhotoLibraryAddUsageDescription) was removed, the long-press save menu on photos and videos is off, and the TestFlight notes no longer describe Hush as "Instagram without Reels". Reply in App Store Connect (TestFlight > the build > reply to Apple's message):
+
+```
+Hello, and thank you for the review.
+
+Hush does not download, save, convert, cache or re-host any audio, video or photos, and it does not provide its own access to any streaming service or catalogue.
+
+Hush is a focus tool. It opens the public website instagram.com in a standard WebKit browser view, exactly as Safari would. Each person signs in with their own Instagram account on Instagram's own login page, and every photo and video is played by Instagram's own website player, streamed from Instagram's servers, under the terms the person accepted with Instagram. Hush has no servers and stores no content.
+
+What Hush adds is a set of limits: it hides Reels, Explore and suggested posts, and shows a "You're all caught up" screen, so people spend less time scrolling. It cannot do anything the website does not already allow in Safari.
+
+In the new build we have also removed the Photos "add" permission and turned off the long-press save menu on photos and videos, so there is no way to save anyone's media from Hush.
+
+Because Hush adds no access to content beyond the website itself, we believe guideline 5.2.3 does not apply. We would be glad to explain further on a call, and a short screen recording is attached in App Review Information.
+
+Thank you.
+```
+
+If Apple repeats the rejection: request a phone call from the same message, then appeal to the App Review Board (https://developer.apple.com/contact/app-store/?topic=appeal). The fallback that avoids this rule entirely is a Safari extension that hides the same parts of instagram.com in Safari (approved precedent: SocialFocus, Nope).
 
 **2.5.1 "only public APIs".** This rule is about Apple's frameworks; Hush uses only public Apple APIs (SwiftUI, WebKit, URLSession, StoreKit, WidgetKit, App Intents). The Instagram web requests above are ordinary HTTPS requests, not Apple private APIs.
 

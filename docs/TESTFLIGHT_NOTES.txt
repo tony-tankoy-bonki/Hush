@@ -1,6 +1,6 @@
 Hush 1.0 beta. Thank you for testing!
 
-Hush is Instagram without Reels, Explore and suggested posts. Sign in with your own Instagram account. Nothing to set up.
+Hush is a calm way to keep up with friends: it opens the Instagram website you sign in to with your own account, and hides Reels, Explore and suggested posts. Hush never downloads, saves or re-hosts anyone's photos or videos. Nothing to set up.
 
 Please try:
 1. Sign in, then use Home, Messages and Profile from the bar at the bottom.
