@@ -256,6 +256,18 @@ final class RulesStoreTests: XCTestCase {
         XCTAssertEqual(RulesStore.refreshInterval, 12 * 60 * 60)
     }
 
+    /// A failed check (offline at first launch) is tried again after an hour,
+    /// not after 12 hours.
+    func testFailedCheckRetriesAfterAnHour() {
+        let store = RulesStore(defaults: defaults, cacheURL: cacheURL, bundledURL: nil)
+        let now = Date()
+        store.checkFailed(at: now)
+        XCTAssertFalse(store.isStale(now: now))
+        XCTAssertFalse(store.isStale(now: now.addingTimeInterval(RulesStore.retryInterval - 60)))
+        XCTAssertTrue(store.isStale(now: now.addingTimeInterval(RulesStore.retryInterval)))
+        XCTAssertEqual(RulesStore.retryInterval, 60 * 60)
+    }
+
     func testRemoteURLIsHushsOwnHTTPSPage() {
         XCTAssertEqual(RulesStore.remoteURL.scheme, "https")
         XCTAssertEqual(RulesStore.remoteURL.host, "tony-tankoy-bonki.github.io")

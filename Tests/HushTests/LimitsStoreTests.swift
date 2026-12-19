@@ -156,6 +156,14 @@ final class LimitsStoreTests: XCTestCase {
         XCTAssertTrue(s.isStale(now: now.addingTimeInterval(-60)))
     }
 
+    func testFailedCheckRetriesAfterAnHour() {
+        let s = store(nil)
+        let now = Date()
+        s.checkFailed(at: now)
+        XCTAssertFalse(s.isStale(now: now.addingTimeInterval(LimitsStore.retryInterval - 60)))
+        XCTAssertTrue(s.isStale(now: now.addingTimeInterval(LimitsStore.retryInterval)))
+    }
+
     // MARK: The real bundled file
 
     func testBundledFileDecodesAndEveryGroupIsKnown() throws {

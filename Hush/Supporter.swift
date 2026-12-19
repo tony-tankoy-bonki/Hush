@@ -20,6 +20,9 @@ final class SupporterStore: ObservableObject {
     @Published private(set) var isSupporter: Bool
     @Published private(set) var product: Product?
     @Published private(set) var state: State = .idle
+    /// Bumped after a Supporter-only app icon was set back to Classic (a
+    /// refund), so Settings can show the icon iOS now uses.
+    @Published private(set) var iconResets = 0
 
     private let defaults: UserDefaults
     private var updates: Task<Void, Never>?
@@ -31,6 +34,8 @@ final class SupporterStore: ObservableObject {
 
     /// Called once at launch: picks up purchases made elsewhere (Family Sharing,
     /// Ask to Buy approved later, refunds) and checks what this Apple ID owns.
+    /// The product itself (its price) is only loaded when the Supporter page
+    /// opens or a purchase starts, so launch never waits on the App Store.
     func start() {
         guard updates == nil else { return }
         updates = Task { [weak self] in
@@ -48,8 +53,10 @@ final class SupporterStore: ObservableObject {
                 owned = true
             }
         }
+        let wasSupporter = isSupporter
         setSupporter(owned)
-        if product == nil { await loadProduct() }
+        // No longer owned (refunded while Hush was closed): back to Classic.
+        if wasSupporter && !owned { resetSupporterIcon() }
     }
 
     func loadProduct() async {
@@ -72,8 +79,11 @@ final class SupporterStore: ObservableObject {
         do {
             switch try await product.purchase() {
             case .success(let result):
-                await handle(result)
-                state = .idle
+                if await handle(result) {
+                    state = .idle
+                } else {
+                    state = .failed("The App Store couldn’t confirm this purchase. Please try Restore Purchases later.")
+                }
             case .pending:
                 // Ask to Buy: StoreKit.Transaction.updates delivers it once approved.
                 state = .idle
@@ -99,10 +109,33 @@ final class SupporterStore: ObservableObject {
         }
     }
 
-    private func handle(_ result: VerificationResult<StoreKit.Transaction>) async {
-        guard case .verified(let t) = result, t.productID == Self.productID else { return }
-        setSupporter(t.revocationDate == nil)
-        await t.finish()
+    /// Returns false for a transaction the App Store couldn't verify. Those are
+    /// finished too (so StoreKit doesn't hand them over again) but unlock nothing.
+    @discardableResult
+    private func handle(_ result: VerificationResult<StoreKit.Transaction>) async -> Bool {
+        switch result {
+        case .unverified(let t, _):
+            await t.finish()
+            return false
+        case .verified(let t):
+            if t.productID == Self.productID {
+                let revoked = t.revocationDate != nil
+                setSupporter(!revoked)
+                if revoked { resetSupporterIcon() }
+            }
+            await t.finish()
+            return true
+        }
+    }
+
+    /// Indigo and Night are Supporter extras: after a refund, Hush goes back
+    /// to the Classic icon.
+    private func resetSupporterIcon() {
+        guard UIApplication.shared.supportsAlternateIcons,
+              UIApplication.shared.alternateIconName != nil else { return }
+        UIApplication.shared.setAlternateIconName(nil) { [weak self] _ in
+            Task { @MainActor in self?.iconResets += 1 }
+        }
     }
 
     private func setSupporter(_ value: Bool) {

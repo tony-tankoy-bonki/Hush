@@ -29,6 +29,12 @@ final class MessageAlerts: NSObject, UNUserNotificationCenterDelegate {
         await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
     }
 
+    /// The message alerts switch can't stay on while iOS has notifications off
+    /// for Hush (it would look on but never alert).
+    static func shouldSwitchOff(enabled: Bool, status: UNAuthorizationStatus) -> Bool {
+        enabled && status == .denied
+    }
+
     /// True once the user has logged in to Instagram in the web view.
     func isLoggedIn() async -> Bool {
         await cookies().contains { $0.name == "sessionid" && Self.appliesToInbox($0) }

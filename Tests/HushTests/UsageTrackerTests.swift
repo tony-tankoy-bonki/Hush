@@ -40,6 +40,22 @@ final class UsageTrackerTests: XCTestCase {
         XCTAssertEqual(t.weekSeconds, 18 * 60, accuracy: 0.5)
     }
 
+    /// Inactive (Control Center, a call) only pauses counting; the widget
+    /// redraws once, when Hush goes to the background.
+    func testPauseStopsCountingAndWidgetRedrawsOnlyOnStop() {
+        let t = makeTracker()
+        t.start(); advance(60); t.pause()
+        XCTAssertFalse(t.isRunning)
+        XCTAssertTrue(t.widgetNeedsReload)
+        advance(600)                       // inactive time isn't counted
+        t.start(); advance(60); t.pause()
+        t.stop()                           // background after inactive
+        XCTAssertFalse(t.widgetNeedsReload)
+        XCTAssertEqual(t.todaySeconds, 120, accuracy: 0.5)
+        t.stop()                           // nothing new: no redraw asked
+        XCTAssertFalse(t.widgetNeedsReload)
+    }
+
     func testTimeOutsideForegroundIsNotCounted() {
         let t = makeTracker()
         t.start(); advance(60); t.stop()

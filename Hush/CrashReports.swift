@@ -76,10 +76,14 @@ final class CrashReports: NSObject, MXMetricManagerSubscriber {
     }
 
     /// Subscribes to MetricKit and takes in any diagnostics delivered earlier.
+    /// Subscribing is quick; reading and summarising the earlier payloads
+    /// happens off the main thread so it never slows Hush's launch.
     func start() {
         let manager = MXMetricManager.shared
         manager.add(self)
-        didReceive(manager.pastDiagnosticPayloads)
+        DispatchQueue.global(qos: .utility).async { [self] in
+            didReceive(manager.pastDiagnosticPayloads)
+        }
     }
 
     // MARK: MXMetricManagerSubscriber
@@ -144,19 +148,24 @@ final class CrashReports: NSObject, MXMetricManagerSubscriber {
     // MARK: Storage
 
     /// Takes in new crashes from MetricKit, skipping any already seen before.
+    /// MetricKit may deliver on its own queue while launch's past payloads are
+    /// read, so the check and the add happen under one lock.
     func ingest(_ summaries: [CrashSummary]) {
-        lock.lock()
+        lock.lock(); defer { lock.unlock() }
         let seen = defaults.object(forKey: Self.seenKey) as? Date ?? .distantPast
         let fresh = summaries.filter { $0.date > seen }
         if let newest = fresh.map(\.date).max() { defaults.set(newest, forKey: Self.seenKey) }
-        lock.unlock()
-        if !fresh.isEmpty { add(fresh) }
+        addLocked(fresh)
     }
 
     /// Adds summaries, keeping only the newest `maxKept`.
     func add(_ summaries: [CrashSummary]) {
-        guard !summaries.isEmpty else { return }
         lock.lock(); defer { lock.unlock() }
+        addLocked(summaries)
+    }
+
+    private func addLocked(_ summaries: [CrashSummary]) {
+        guard !summaries.isEmpty else { return }
         var all = load()
         for s in summaries where !all.contains(s) { all.append(s) }
         all.sort { $0.date > $1.date }

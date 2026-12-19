@@ -79,13 +79,25 @@ final class UsageTracker: ObservableObject {
         save()
     }
 
-    /// Hush left the foreground (inactive or background).
-    func stop() {
+    /// Time was counted since the widget last redrew.
+    private(set) var widgetNeedsReload = false
+
+    /// Hush is inactive (Control Center, a call, the app switcher): stop
+    /// counting, without asking the widget to redraw yet.
+    func pause() {
         guard lastMark != nil else { return }
         tick()
         lastMark = nil
         timer?.invalidate()
         timer = nil
+        widgetNeedsReload = true
+    }
+
+    /// Hush went to the background: stop counting and redraw the widget once.
+    func stop() {
+        pause()
+        guard widgetNeedsReload else { return }
+        widgetNeedsReload = false
         refreshWidget()
     }
 
