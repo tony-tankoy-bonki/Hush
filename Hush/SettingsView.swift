@@ -13,14 +13,7 @@ struct SettingsView: View {
             Form {
                 Section {
                     VStack(spacing: 10) {
-                        Image((currentIcon ?? "AppIcon") + "Preview")
-                            .resizable()
-                            .frame(width: 96, height: 96)
-                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
-                            )
+                        HushIcon(name: (currentIcon ?? "AppIcon") + "Preview", size: 96, borderWidth: 1)
                             .shadow(color: .black.opacity(0.08), radius: 6, y: 2)
                             .accessibilityHidden(true)
                         VStack(spacing: 2) {
@@ -198,9 +191,9 @@ struct IconPicker: View {
                         Image(icon.preview)
                             .resizable()
                             .frame(width: 60, height: 60)
-                            .clipShape(RoundedRectangle(cornerRadius: 13.5, style: .continuous))
+                            .clipShape(HushIcon.shape(size: 60))
                             .overlay(
-                                RoundedRectangle(cornerRadius: 13.5, style: .continuous)
+                                HushIcon.shape(size: 60)
                                     .strokeBorder(current == icon.name ? Color.hush : Color.primary.opacity(0.1),
                                                   lineWidth: current == icon.name ? 3 : 1)
                             )
@@ -221,7 +214,7 @@ struct IconPicker: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(HushPressable())
                 .accessibilityLabel(locked ? "\(icon.label) icon, Supporter extra" : "\(icon.label) icon")
                 .accessibilityAddTraits(current == icon.name ? .isSelected : [])
             }

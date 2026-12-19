@@ -35,18 +35,18 @@ final class ShortcutsTests: XCTestCase {
 
     func testSentenceNoTime() {
         XCTAssertEqual(WeekInHushIntent.sentence(week: 0, today: 0),
-                       "You haven't spent any time in Hush this week.")
+                       "You haven’t spent any time in Hush this week.")
         XCTAssertEqual(WeekInHushIntent.sentence(week: 30, today: 30),
-                       "You haven't spent any time in Hush this week.")
+                       "You haven’t spent any time in Hush this week.")
     }
 
     func testSentenceMinutes() {
         XCTAssertEqual(WeekInHushIntent.sentence(week: 18 * 60, today: 30),
-                       "You've spent 18 min in Hush this week, less than a minute today.")
+                       "You’ve spent 18 min in Hush this week, less than a minute today.")
     }
 
     func testSentenceHours() {
         XCTAssertEqual(WeekInHushIntent.sentence(week: 2 * 3600 + 10 * 60, today: 18 * 60),
-                       "You've spent 2h 10m in Hush this week, 18 min today.")
+                       "You’ve spent 2h 10m in Hush this week, 18 min today.")
     }
 }

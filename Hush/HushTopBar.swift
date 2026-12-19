@@ -20,12 +20,7 @@ struct HushTopBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image("AppIconPreview")
-                .resizable()
-                .frame(width: 36, height: 36)
-                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+            HushIcon(name: "AppIconPreview", size: 36)
                 .accessibilityHidden(true)
             Text("Hush")
                 .font(.system(size: 28, weight: .bold, design: .rounded))

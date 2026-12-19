@@ -57,7 +57,7 @@ final class NoticeTests: XCTestCase {
     }
 
     func testNoticeTextIsCalmAndSaysHush() {
-        XCTAssertEqual(NoticeKind.signedOut.title, "You're signed out")
+        XCTAssertEqual(NoticeKind.signedOut.title, "You’re signed out")
         XCTAssertEqual(NoticeKind.signedOut.message, "Sign in to Instagram below to pick up where you left off.")
         XCTAssertTrue(NoticeKind.layoutChanged.message.contains("Hush"))
         for kind in [NoticeKind.signedOut, .layoutChanged] {
