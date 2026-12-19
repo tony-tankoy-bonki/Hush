@@ -127,3 +127,15 @@ test("tony (18 Dec 23:57): 'Why I made Hush' row uses a lightbulb, not his photo
 test("tony's recording (19 Dec): the tab bar highlight changes at once, no colour fade", () => {
   assert.doesNotMatch(code("NativeTabs.swift"), /\.animation\(|withAnimation/, "tab highlight is instant");
 });
+
+test("tony (19 Dec 17:33): 'What are you here for?' is mockup B, once a day, only on an ordinary open", () => {
+  const view = read("ContentView.swift");
+  assert.match(view, /HereFor\.shouldShow\(\)/, "asks the once-a-day rule");
+  assert.match(view, /HereFor\.markShown\(\)/, "records the day when shown");
+  assert.match(view, /tabs\.selected == \.home/, "not when Hush opened onto Messages (alert, shortcut, remembered chat)");
+  assert.match(view, /hereForPending = true/, "only after Hush comes back from the background");
+  const sheet = read("HereForSheet.swift");
+  assert.match(sheet, /"What are you here for\?"/);
+  assert.match(sheet, /choice\("Messages"[\s\S]*choice\("Feed"/, "two buttons, Messages first");
+  assert.match(sheet, /\.height\(260\)/, "a short sheet over the feed, not a full screen");
+});
