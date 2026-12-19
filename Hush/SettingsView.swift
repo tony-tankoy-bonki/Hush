@@ -9,7 +9,15 @@ struct SettingsView: View {
     @State private var showSupporter = false
     /// iOS has notifications off for Hush, so the alerts switch was turned off.
     @State private var alertsBlocked = false
+    @State private var showInstagramSettings = false
+    @State private var confirmSignOut = false
+    /// Your Instagram username, for the Instagram section's footer ("" when unknown).
+    var username: String = ""
     var onReload: () -> Void
+    /// Signs out of Instagram (TabsModel.signOutOfInstagram).
+    var onSignOut: () -> Void = {}
+    /// A page opened from Instagram's settings sheet: shown in the tab you were on.
+    var onOpenPage: (URL) -> Void = { _ in }
 
     var body: some View {
         NavigationStack {
@@ -32,6 +40,32 @@ struct SettingsView: View {
                     // you" follows at the usual section spacing (tony, 18 Dec).
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 0, trailing: 0))
                     .listRowBackground(Color.clear)
+                }
+
+                // Instagram's own account settings and signing out, right
+                // under the header (tony, 19 Dec, Profile v2 option A).
+                Section {
+                    Button {
+                        showInstagramSettings = true
+                    } label: {
+                        // Text like the rows that open a page; the icon in Hush's colour.
+                        Label {
+                            Text("Instagram settings")
+                                .foregroundStyle(Color.primary)
+                        } icon: {
+                            Image(systemName: "gearshape")
+                        }
+                    }
+                    Button(role: .destructive) {
+                        confirmSignOut = true
+                    } label: {
+                        Label("Sign out of Instagram", systemImage: "rectangle.portrait.and.arrow.right")
+                            .foregroundStyle(Color.red)
+                    }
+                } header: {
+                    Text("Instagram")
+                } footer: {
+                    Text(Self.instagramFooter(username: username))
                 }
 
                 Section {
@@ -162,7 +196,37 @@ struct SettingsView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
+            // The usual iOS sheet slide-up; the page itself shows the moon,
+            // then fades in, like the Followers / Likes sheet.
+            .sheet(isPresented: $showInstagramSettings) {
+                InstagramSettingsSheet(onOpen: { url in
+                    // Close the sheet first, then Settings once it has gone,
+                    // so the two never dismiss on top of each other.
+                    showInstagramSettings = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        dismiss()
+                        onOpenPage(url)
+                    }
+                })
+                    .environmentObject(store)
+                    .tint(Color.hush)
+            }
+            .confirmationDialog("Sign out of Instagram?", isPresented: $confirmSignOut,
+                                titleVisibility: .visible) {
+                Button("Sign Out", role: .destructive) {
+                    onSignOut()
+                    dismiss()
+                }
+                Button("Cancel", role: .cancel) {}
+            }
         }
+    }
+
+    /// The Instagram section's footer. Without a known username, only what
+    /// the settings row does.
+    static func instagramFooter(username: String) -> String {
+        let about = "Instagram settings opens Instagram’s own page for your account, privacy and password."
+        return username.isEmpty ? about : "Signed in as \(username). " + about
     }
 
     /// If iOS has notifications off for Hush, the alerts switch goes off and
