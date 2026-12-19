@@ -263,6 +263,7 @@
       // stays, and the Threads icon (a door to another app) goes, keeping its
       // room so the title stays centred.
       ".__ih-threads { visibility: hidden !important; pointer-events: none !important; }\n" +
+      ".__ih-profrow { display: none !important; }\n" +
       ".__ih-inboxlabel { visibility: hidden !important; }\n";
     if (s.nativeTabs) css += "html.__ih-viewing-story .__ih-replypill { border: none !important; outline: none !important;" +
       " background: rgba(118, 118, 128, 0.24) !important; border-radius: 22px !important; }\n" +
@@ -1409,6 +1410,19 @@
   // element, with or without a button role.
   var ACCOUNT_NAME = /^[A-Za-z0-9._]{1,30}$/;
   var CHEVRON = "svg[aria-label*='hevron'], svg[aria-label*='Down'], svg[aria-label*='down']";
+  // An icon's name: its aria-label, or else its <title> (tony's build .36:
+  // some of Instagram's icons carry only the <title>).
+  function iconName(svgEl) {
+    var t = svgEl.getAttribute("aria-label") || "";
+    if (!t) { var tt = svgEl.querySelector("title"); t = tt ? tt.textContent || "" : ""; }
+    return t;
+  }
+  function isChevron(svgEl) { return svgEl.matches(CHEVRON) || /chevron|^down\b/i.test(iconName(svgEl)); }
+  function hasChevron(el) {
+    var icons = el.querySelectorAll("svg");
+    for (var i = 0; i < icons.length; i++) if (isChevron(icons[i])) return true;
+    return false;
+  }
   function inboxPath(doc) { return /^\/direct\/inbox(\/|$)/.test((doc.location && doc.location.pathname) || ""); }
   function textOutsideIcons(el) {
     var out = "";
@@ -1419,7 +1433,9 @@
     return out.replace(/\s+/g, " ").trim();
   }
   function findAccountTitle(doc, needChevron) {
-    var search = doc.querySelector("input");
+    // The inbox's search box: the title sits above it. Only a box you type in
+    // counts (a profile's hidden photo picker is an <input> too).
+    var search = inboxPath(doc) ? doc.querySelector("input:not([type='file']):not([type='hidden'])") : null;
     var mine = (pageState(doc).profile || "").replace(/^\/|\/$/g, "");
     var skip = CHAT_ITEM + ", .__ih-hidden, .__ih-tabbox, .__ih-tabbar, nav";
     var els = doc.querySelectorAll("span, div, h1, h2, a, button, [role='button']");
@@ -1435,17 +1451,17 @@
       // The block that holds the name and its chevron (a few levels up).
       var box = null;
       for (var up = el, n = 0; up && up !== doc.body && n < 4; up = up.parentElement, n++) {
-        if (up.querySelector("input, a[href='/'], a[href*='/direct/new']")) break;
+        if (up.querySelector("input:not([type='file']):not([type='hidden']), a[href='/'], a[href*='/direct/new']")) break;
         // Another icon (Back, New message) means we reached the whole header row.
         var icons = up.querySelectorAll("svg"), other = false;
-        for (var q = 0; q < icons.length; q++) if (!icons[q].matches(CHEVRON)) other = true;
+        for (var q = 0; q < icons.length; q++) if (!isChevron(icons[q])) other = true;
         if (other) break;
-        if (up.querySelector(CHEVRON)) { box = up; break; }
+        if (hasChevron(up)) { box = up; break; }
       }
       if (!box && !needChevron && mine && t === mine) box = el;
       if (!box) continue;
       var btn = box.closest("[role='button'], button, a");
-      if (btn && !btn.querySelector("input, a[href='/'], a[href*='/direct/new']") && !btn.closest(skip)) box = btn;
+      if (btn && !btn.querySelector("input:not([type='file']):not([type='hidden']), a[href='/'], a[href*='/direct/new']") && !btn.closest(skip)) box = btn;
       return box;
     }
     return null;
@@ -1492,6 +1508,44 @@
     }
     return out;
   }
+  // Your own profile (tony, 19 Dec, Profile v2 mockup A): the whole top row
+  // (Instagram's gear, "yourname ⌄" and the Threads icon) goes. Your name now
+  // sits in Hush's tab bar and Instagram's settings live in Hush's settings.
+  // The row is the block around the name button (or the gear) that holds
+  // another icon or link but none of the profile itself (photo, counts).
+  var PROFILE_BODY = "img, a[href*='/followers'], a[href*='/following'], ul, article";
+  var GEAR_NAME = /^(options|settings|settings and activity|menu)$/i;
+  function findProfileRow(doc) {
+    var mine = (pageState(doc).profile || "").replace(/^\/|\/$/g, "").toLowerCase();
+    var start = findAccountTitle(doc, true);
+    if (!start) {
+      // No chevron found: start from the gear, if the name sits beside it.
+      var icons = doc.querySelectorAll("svg");
+      for (var i = 0; i < icons.length && i < 60 && !start; i++) {
+        if (!GEAR_NAME.test(iconName(icons[i]).trim()) || icons[i].closest(".__ih-tabbox, .__ih-tabbar, nav, article")) continue;
+        for (var g = icons[i].parentElement, n = 0; g && g !== doc.body && n < 5; g = g.parentElement, n++) {
+          if (g.querySelector(PROFILE_BODY)) break;
+          if (mine && textOutsideIcons(g).toLowerCase() === mine) { start = g; break; }
+        }
+      }
+      if (!start) return null;
+    }
+    var row = null;
+    for (var up = start, k = 0; up && up !== doc.body && k < 5; up = up.parentElement, k++) {
+      if (up.querySelector(PROFILE_BODY) || up.matches("main, [role='main'], section")) break;
+      var others = false, ic = up.querySelectorAll("svg");
+      for (var q = 0; q < ic.length; q++) if (!isChevron(ic[q])) others = true;
+      if (others || up.querySelector("a[href]")) row = up; // the row with the gear
+      if (row) {
+        // Text in the row must be just your name: never a block with more.
+        var txt = textOutsideIcons(row).toLowerCase();
+        if (mine && txt !== mine && txt !== "") { row = null; break; }
+        break;
+      }
+    }
+    return row;
+  }
+
   function markInboxTitle(doc) {
     var onInbox = inboxPath(doc);
     var onMine = !onInbox && ownProfilePath(doc);
@@ -1514,6 +1568,10 @@
       title.setAttribute("aria-disabled", "true");
       title.setAttribute("tabindex", "-1");
     }
+    var row = onMine ? (doc.querySelector(".__ih-profrow") || findProfileRow(doc)) : null;
+    var oldR = doc.querySelectorAll(".__ih-profrow");
+    for (var r = 0; r < oldR.length; r++) if (oldR[r] !== row) oldR[r].classList.remove("__ih-profrow");
+    if (row && !row.classList.contains("__ih-profrow")) row.classList.add("__ih-profrow");
     var threads = findThreadsIcons(doc);
     var oldT = doc.querySelectorAll(".__ih-threads");
     for (var t = 0; t < oldT.length; t++) if (threads.indexOf(oldT[t]) < 0) oldT[t].classList.remove("__ih-threads");

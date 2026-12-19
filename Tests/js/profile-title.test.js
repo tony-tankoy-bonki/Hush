@@ -84,7 +84,7 @@ test("own profile tabs get the same title", async () => {
   assert.equal($(w, "acct").getAttribute("data-ih-title"), "Profile");
 });
 
-test("own profile without a chevron: nothing is renamed", async () => {
+test("own profile without a chevron: the name is not renamed (the row still goes)", async () => {
   const w = await load("https://www.instagram.com/yourname/", profile("<span></span>"));
   assert.equal(w.document.querySelectorAll(".__ih-accttitle").length, 0);
 });
@@ -93,4 +93,31 @@ test("someone else's profile keeps its name", async () => {
   const html = profile().replace(/yourname/g, "otheraccount").replace('<a href="/otheraccount/"><img', '<a href="/yourname/"><img');
   const w = await load("https://www.instagram.com/otheraccount/", html);
   assert.equal(w.document.querySelectorAll(".__ih-accttitle").length, 0);
+});
+
+// Profile v2 (tony, 19 Dec 21:30, mockup A): the whole top row goes; the
+// name moves to Hush's tab bar and Instagram's settings to Hush's settings.
+test("own profile: the whole top row (gear, name, Threads) is hidden", async () => {
+  const w = await load("https://www.instagram.com/yourname/");
+  assert.ok($(w, "hdr").classList.contains("__ih-profrow"));
+  assert.match(css(w), /\.__ih-profrow \{ display: none !important; \}/);
+  for (const id of ["top", "bio", "pic"]) assert.ok(!$(w, id).closest(".__ih-profrow"), id);
+});
+
+test("own profile: found when the chevron has only a <title> and a photo picker input comes first", async () => {
+  const html = profile('<svg><title>Down chevron icon</title><path d="M1 1"></path></svg>')
+    .replace("<main>", '<main><form><input type="file" accept="image/jpeg,image/png" style="display:none"></form>');
+  const w = await load("https://www.instagram.com/yourname/", html);
+  assert.ok($(w, "hdr").classList.contains("__ih-profrow"));
+});
+
+test("own profile: found from the gear when the name has no chevron", async () => {
+  const w = await load("https://www.instagram.com/yourname/", profile("<span></span>"));
+  assert.ok($(w, "hdr").classList.contains("__ih-profrow"));
+});
+
+test("someone else's profile keeps its top row", async () => {
+  const html = profile().replace(/yourname/g, "otheraccount").replace('<a href="/otheraccount/"><img', '<a href="/yourname/"><img');
+  const w = await load("https://www.instagram.com/otheraccount/", html);
+  assert.equal(w.document.querySelectorAll(".__ih-profrow").length, 0);
 });
