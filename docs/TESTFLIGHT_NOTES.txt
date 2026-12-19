@@ -9,9 +9,10 @@ Please try:
 4. Tap the magnifier in the Hush bar, search for a person by name and tap them to open their profile.
 5. On your profile, tap your followers or following count (or the likes under a post). The list opens in a sheet like the heart: tap someone to open their profile, or swipe down to close.
 6. Open a profile or a chat, leave Hush for a few minutes, then come back. You should still be there.
-7. Ask Siri "Open Messages in Hush", or find Hush in the Shortcuts app.
-8. Add the Hush widget to your Home Screen to see your time this week.
-9. Settings: "Why I made Hush", "Become a Hush Supporter" (TestFlight purchases are free) and "Report a bug".
+7. From your second day with Hush, the first time you open it each day a small "What are you here for?" sheet asks: Messages or Feed. Messages should open your chats; Feed or a swipe down leaves you on the feed. It should not come back again that day.
+8. Ask Siri "Open Messages in Hush", or find Hush in the Shortcuts app.
+9. Add the Hush widget to your Home Screen to see your time this week.
+10. Settings: "Why I made Hush", "Become a Hush Supporter" (TestFlight purchases are free) and "Report a bug".
 
 Something wrong? Use Settings > Report a bug, or send feedback from TestFlight with a screenshot.
 

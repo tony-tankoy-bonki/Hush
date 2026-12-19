@@ -32,6 +32,11 @@ struct ContentView: View {
     /// The preloaded Notifications page was dropped to free memory: it loads
     /// again only when the heart is tapped.
     @State private var activityDropped = false
+    /// "What are you here for?" (HereForSheet), at most once a day.
+    @State private var showHereFor = false
+    /// Hush was just opened: ask "What are you here for?" once signed in.
+    /// Only at an open, never mid-session (e.g. scrolling past midnight).
+    @State private var hereForPending = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -113,6 +118,7 @@ struct ContentView: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: .hushPageLoaded)) { _ in
                 maybeAskForAlerts()
+                maybeAskHereFor()
                 preloadActivity()
             }
             // Will (not Did) show and hide, so the bar goes before the keyboard
@@ -128,11 +134,13 @@ struct ContentView: View {
                 if p == .background {
                     tabs.savePlace(settings: store.settings)
                     leftAt = Date()
+                    hereForPending = true
                 }
                 guard p == .active else { return }
                 if let leftAt, Date().timeIntervalSince(leftAt) > 15 * 60 { reviveWebViews() }
                 leftAt = nil
                 maybeAskForAlerts()
+                maybeAskHereFor()
                 // Hide rules: checked at most every 12 hours.
                 RulesStore.shared.refreshIfStale()
                 LimitsStore.shared.refreshIfStale()
@@ -143,6 +151,15 @@ struct ContentView: View {
                     .environmentObject(store)
                     .tint(Color.hush)
                     .presentationDetents([.large])
+            }
+            .sheet(isPresented: $showHereFor) {
+                HereForSheet(onMessages: {
+                    showHereFor = false
+                    // Same route as a shortcut: no extra haptic, opens the tab.
+                    NotificationCenter.default.post(name: .hushOpenTab, object: HushTab.messages.rawValue)
+                }, onFeed: { showHereFor = false })
+                    .presentationDragIndicator(.visible)
+                    .tint(Color.hush)
             }
             .sheet(isPresented: $showActivity) {
                 ActivitySheet(preloader: activity, onOpen: { url in tabs.openInHome(url) })
@@ -174,7 +191,7 @@ struct ContentView: View {
                     .tint(Color.hush)
             }
             .hushGoodToKnow()
-            .hushSupporterOffer(isClear: !showAlertsPrompt && !showActivity && listPage == nil && !showSearch && !showSettings && whatsNew == nil)
+            .hushSupporterOffer(isClear: !showAlertsPrompt && !showActivity && listPage == nil && !showSearch && !showSettings && whatsNew == nil && !showHereFor)
             .onReceive(NotificationCenter.default.publisher(for: .hushActivityNew)) { _ in
                 guard !showActivity, Date().timeIntervalSince(activityClosedAt) > 8 else { return }
                 activityDot = true
@@ -250,6 +267,24 @@ struct ContentView: View {
             webView.evaluateJavaScript("1") { _, error in
                 if error != nil { controller.reload() }
             }
+        }
+    }
+
+    /// "What are you here for?" on the first ordinary open of the day (HereFor).
+    /// A moment after opening, so a message alert or shortcut can switch tab
+    /// first (then it isn't asked), and never over another sheet.
+    private func maybeAskHereFor() {
+        guard hereForPending, tabs.showBar else { return }
+        hereForPending = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            guard UIApplication.shared.applicationState == .active,
+                  tabs.showBar, tabs.selected == .home,
+                  UserDefaults.standard.bool(forKey: WelcomeView.shownKey),
+                  !showSettings, !showAlertsPrompt, !showActivity, listPage == nil,
+                  !showSearch, whatsNew == nil, !showHereFor,
+                  HereFor.shouldShow() else { return }
+            HereFor.markShown()
+            showHereFor = true
         }
     }
 

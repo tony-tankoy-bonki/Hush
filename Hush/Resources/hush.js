@@ -1668,6 +1668,108 @@
     return "missing";
   }
 
+  // Opening a page from the app (search, Activity, a list, the Home tab) the
+  // way Instagram's own links do, without reloading the whole site (tony,
+  // 19 Dec: every tap from search showed Instagram's logo screen, twice).
+  // A link Instagram drew for that page (e.g. its own hidden Home tab) is
+  // tapped. Otherwise the address changes in place and Instagram's router is
+  // told (as Back does); softGoCheck then makes sure the page really changed
+  // and does the full load if not. Returns "same", "clicked", "routed", or
+  // "missing" (the app then loads the page as before).
+  function softTarget(win, path) {
+    if (typeof path !== "string" || path.charAt(0) !== "/" || path.charAt(1) === "/") return null;
+    try {
+      var u = new win.URL(path, win.location.href);
+      return u.origin === win.location.origin ? u : null;
+    } catch (e) { return null; }
+  }
+  function trimSlash(p) { return String(p || "").replace(/\/+$/, "") || "/"; }
+  function samePlace(a, b) { return trimSlash(a.pathname) === trimSlash(b.pathname) && a.search === b.search; }
+  function mainParts(doc) {
+    var main = doc.querySelector("main, [role='main']");
+    if (!main) return null;
+    var kids = [];
+    var text = "";
+    for (var c = main.firstElementChild; c; c = c.nextElementSibling) {
+      if (/^__ih/.test(c.id || "")) continue;
+      kids.push(c);
+      text += c.textContent || "";
+    }
+    return { main: main, kids: kids, text: text };
+  }
+  // "(2) Inbox • Direct" and "Inbox • Direct" are the same page.
+  function pageTitle(doc) { return String(doc.title || "").replace(/^\(\d+\)\s*/, ""); }
+  function softGo(doc, path) {
+    var win = doc.defaultView;
+    if (!win || !win.location || !win.history || !doc.body) return "missing";
+    var target = softTarget(win, path);
+    if (!target) return "missing";
+    if (shouldBlockPath(target.pathname, win.__instahush || {})) return "missing";
+    if (samePlace(target, win.location)) return "same";
+    var go = { path: target.pathname + target.search, place: target, title: pageTitle(doc), parts: mainParts(doc) };
+    var links = doc.querySelectorAll("a[href]");
+    for (var i = 0; i < links.length; i++) {
+      var href = links[i].getAttribute("href");
+      if (!href || href.charAt(0) !== "/" || links[i].closest("article, [role='dialog'], #__ih-empty")) continue;
+      var u = softTarget(win, href);
+      if (u && samePlace(u, target)) {
+        go.from = new win.URL(win.location.href);
+        doc.__ihGo = go;
+        tap(doc, links[i]);
+        return "clicked";
+      }
+    }
+    doc.__ihGo = go;
+    try {
+      win.history.pushState(null, "", go.path);
+      win.dispatchEvent(new win.PopStateEvent("popstate", { state: null }));
+    } catch (e) {
+      doc.__ihGo = null;
+      return "missing";
+    }
+    return "routed";
+  }
+  // After softGo: "ok" (the page changed, or you went elsewhere), "waiting",
+  // or, on the last look (`final`) with nothing changed, "reloaded": the page
+  // loads in full, in place of the address softGo added. Instagram may keep
+  // the old page up while the new one's data arrives, so only the last look
+  // ever reloads.
+  function softGoCheck(doc, final) {
+    var win = doc.defaultView;
+    var go = doc.__ihGo;
+    if (!go || !win || !win.location) return "ok";
+    if (!samePlace(go.place, win.location)) {
+      // A tapped link that never left the page: load it, on the last look.
+      if (go.from && samePlace(go.from, win.location)) {
+        if (!final) return "waiting";
+        doc.__ihGo = null;
+        win.location.assign(go.path);
+        return "reloaded";
+      }
+      doc.__ihGo = null;
+      return "ok";
+    }
+    var now = mainParts(doc);
+    var was = go.parts;
+    var moved;
+    if (!was && !now) moved = false; // no main on either: can't tell, so the title decides
+    else if (!was || !now) moved = true;
+    else {
+      moved = now.main !== was.main || now.kids.length !== was.kids.length || now.text !== was.text;
+      for (var i = 0; !moved && i < was.kids.length; i++) {
+        if (!was.kids[i].isConnected || now.kids[i] !== was.kids[i]) moved = true;
+      }
+    }
+    var renamed = pageTitle(doc) !== go.title;
+    if ((moved || (!was && !now)) && renamed) { doc.__ihGo = null; return "ok"; }
+    if (!final) return "waiting";
+    // Some pages keep the title (Home's two feeds): drawn content is enough.
+    if (moved && now && (now.main.textContent || "").trim().length > 20) { doc.__ihGo = null; return "ok"; }
+    doc.__ihGo = null;
+    win.location.replace(go.path);
+    return "reloaded";
+  }
+
   // The app's own Post / Story menu (from the Hush bar's +): tap Instagram's
   // +, then its "Post" or "Story" item, with Instagram's own little menu kept
   // invisible the whole time (html.__ih-creating, then .__ih-ghost on the
@@ -3005,6 +3107,9 @@
       if (!goHomeIfBlocked()) run();
     };
     win.__instahushAction = function (kind) { return runAction(doc, kind); };
+    // The app opens a page here (see WebController.open).
+    win.__instahushGo = function (path) { return softGo(doc, path); };
+    win.__instahushGoCheck = function (final) { return softGoCheck(doc, !!final); };
     // The app calls this when you switch away from this tab: nothing keeps
     // playing (or using battery) out of sight.
     // Out of sight, changes are scanned at most once a frame or a second (see
@@ -3049,7 +3154,7 @@
     return n;
   }
 
-  var api = { validateRules: validateRules, setRules: setRules, RULE_LIMITS: RULE_LIMITS, PROTECTED_PATHS: PROTECTED_PATHS, pageState: pageState, pauseMedia: pauseMedia, runAction: runAction, EMPTY_DELAY_MS: EMPTY_DELAY_MS, EMPTY_FLOOR_MS: EMPTY_FLOOR_MS, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
+  var api = { validateRules: validateRules, setRules: setRules, RULE_LIMITS: RULE_LIMITS, PROTECTED_PATHS: PROTECTED_PATHS, pageState: pageState, pauseMedia: pauseMedia, runAction: runAction, softGo: softGo, softGoCheck: softGoCheck, EMPTY_DELAY_MS: EMPTY_DELAY_MS, EMPTY_FLOOR_MS: EMPTY_FLOOR_MS, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else if (root && root.document) install(root);
 })(typeof window !== "undefined" ? window : this);

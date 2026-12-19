@@ -366,6 +366,76 @@ final class WebController: ObservableObject {
 
     func load(_ url: URL) { webView?.load(URLRequest(url: url)) }
 
+    /// Opens an Instagram page in this tab the way Instagram's own links do,
+    /// without reloading the site (no Instagram logo screen, and Back is
+    /// instant). Falls back to a full load when the page can't (see softGo in
+    /// hush.js). Used for search results, Activity, lists and the Home tab.
+    private var openGen = 0
+    func open(_ url: URL) {
+        openGen += 1
+        let gen = openGen
+        guard let wv = webView, let path = Self.softPath(url, from: wv.url), !tracker.inFlight,
+              let data = try? JSONEncoder().encode(path), let arg = String(data: data, encoding: .utf8) else {
+            load(url)
+            return
+        }
+        if let here = wv.url, let herePath = Self.softPath(here, from: here), Self.samePlace(herePath, path) { return }
+        // The page just before this one (e.g. Home's feed after a profile):
+        // Back, exactly as Instagram's own back arrow would.
+        if let back = wv.backForwardList.backItem?.url,
+           let backPath = Self.softPath(back, from: wv.url), Self.samePlace(backPath, path) {
+            wv.goBack()
+            return
+        }
+        wv.evaluateJavaScript("window.__instahushGo ? window.__instahushGo(\(arg)) : 'missing'") { [weak self] result, _ in
+            guard let self, gen == self.openGen else { return }
+            switch result as? String {
+            case "same": break
+            case "clicked", "routed": self.checkOpen(gen: gen, step: 0)
+            default: self.load(url)
+            }
+        }
+    }
+
+    /// When to look again after a "clicked" or "routed" open; only the last
+    /// look may load the page in full.
+    static let openChecks: [TimeInterval] = [1.0, 1.6, 2.2, 3.2]
+    private func checkOpen(gen: Int, step: Int) {
+        guard step < Self.openChecks.count else { return }
+        let wait = Self.openChecks[step] - (step == 0 ? 0 : Self.openChecks[step - 1])
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+            guard let self, gen == self.openGen, let wv = self.webView else { return }
+            let isLast = step == Self.openChecks.count - 1
+            wv.evaluateJavaScript("window.__instahushGoCheck ? window.__instahushGoCheck(\(isLast)) : 'ok'") { [weak self] result, _ in
+                guard let self, gen == self.openGen, (result as? String) == "waiting" else { return }
+                self.checkOpen(gen: gen, step: step + 1)
+            }
+        }
+    }
+
+    /// "/neymarjr" and "/neymarjr/" are the same page.
+    static func samePlace(_ a: String, _ b: String) -> Bool {
+        func trimmed(_ p: String) -> String {
+            let parts = p.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+            var path = String(parts.first ?? "")
+            while path.count > 1 && path.hasSuffix("/") { path.removeLast() }
+            return parts.count > 1 ? path + "?" + parts[1] : path
+        }
+        return trimmed(a) == trimmed(b)
+    }
+
+    /// The path (and query) to open in place, or nil when only a full load
+    /// will do: another site, or nothing of Instagram's on screen yet.
+    static func softPath(_ url: URL, from current: URL?) -> String? {
+        guard let current, current.host == url.host, url.scheme == "https", current.scheme == "https",
+              let host = url.host, host == "www.instagram.com",
+              let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        let path = parts.percentEncodedPath.isEmpty ? "/" : parts.percentEncodedPath
+        guard path.hasPrefix("/"), !path.hasPrefix("//") else { return nil }
+        if let q = parts.percentEncodedQuery, !q.isEmpty { return path + "?" + q }
+        return path
+    }
+
     /// What runAction may ask hush.js to do (see runAction in hush.js):
     /// "create" opens Instagram's + menu, "createPost" / "createStory" pick
     /// that item from it without showing it, "activity" opens the heart.
@@ -390,27 +460,14 @@ final class WebController: ObservableObject {
     }
 
     /// Tapping the tab you're already on: back to its first page, or to the
-    /// top if you're already there (like any iPhone app). Going back taps
-    /// Instagram's own link for that page, so it changes in place without a
-    /// full reload (and the moon); a full load only when there is no such link.
-    private var rootGen = 0
+    /// top if you're already there (like any iPhone app). Going back opens the
+    /// page in place (open(_:)), so there's no full reload or moon.
     func goToRoot(_ root: URL) {
         guard let wv = webView else { return }
         if wv.url?.path == root.path {
             wv.evaluateJavaScript("window.scrollTo({ top: 0, behavior: 'smooth' })")
-            return
-        }
-        rootGen += 1
-        let gen = rootGen
-        // A query (e.g. the Following feed) isn't in Instagram's own link.
-        guard root.query == nil, offline == nil, Self.isInstagram(wv.url) else {
-            wv.load(URLRequest(url: root))
-            return
-        }
-        wv.evaluateJavaScript(Self.clickLinkScript(path: root.path)) { [weak self, weak wv] result, error in
-            guard let self, let wv, gen == self.rootGen else { return }
-            if error == nil, result as? Bool == true { return }
-            wv.load(URLRequest(url: root))
+        } else {
+            open(root)
         }
     }
 
