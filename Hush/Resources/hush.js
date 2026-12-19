@@ -2316,6 +2316,10 @@
   // (waitingForPictures), and the app lifts it after its own hold anyway.
   var FEED_SETTLE_MS = 1200;
   var FEED_FLOOR_MS = 2500;
+  // Never wait longer than this (the app lifts the moon at 6 s anyway): a
+  // spinner that never goes away, or a page that keeps changing, must not
+  // keep a timer going for as long as the feed is open.
+  var FEED_MAX_MS = 6000;
   var LOADING = "[role='progressbar'], [aria-busy='true'], svg[aria-label^='Loading' i], [data-visualcompletion='loading-state']";
   function feedStillLoading(doc) {
     if (doc.readyState !== "complete") return true;
@@ -2339,10 +2343,14 @@
     var wait = FEED_SETTLE_MS - (now - doc.__ihFeedSince);
     var view = doc.defaultView;
     var perf = view && view.performance;
-    if (perf && typeof perf.now === "function") wait = Math.max(wait, FEED_FLOOR_MS - perf.now());
+    if (perf && typeof perf.now === "function") {
+      if (perf.now() >= FEED_MAX_MS) return true;
+      wait = Math.max(wait, FEED_FLOOR_MS - perf.now());
+    }
     if (wait <= 0) return true;
     // Look again when the time is up (a change to the page also looks again).
-    if (view && !doc.__ihFeedTimer) {
+    // Once the page is ready there is nothing to wait for.
+    if (view && !doc.__ihFeedTimer && !doc.__ihReady) {
       doc.__ihFeedTimer = view.setTimeout(function () {
         doc.__ihFeedTimer = 0;
         safe(function () { reportReady(doc); });
@@ -3155,7 +3163,7 @@
     return n;
   }
 
-  var api = { validateRules: validateRules, setRules: setRules, RULE_LIMITS: RULE_LIMITS, PROTECTED_PATHS: PROTECTED_PATHS, pageState: pageState, pauseMedia: pauseMedia, runAction: runAction, softGo: softGo, softGoCheck: softGoCheck, FEED_SETTLE_MS: FEED_SETTLE_MS, FEED_FLOOR_MS: FEED_FLOOR_MS, PAGE_FADE_IN: PAGE_FADE_IN, PAGE_WAIT_MAX: PAGE_WAIT_MAX, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
+  var api = { validateRules: validateRules, setRules: setRules, RULE_LIMITS: RULE_LIMITS, PROTECTED_PATHS: PROTECTED_PATHS, pageState: pageState, pauseMedia: pauseMedia, runAction: runAction, softGo: softGo, softGoCheck: softGoCheck, FEED_SETTLE_MS: FEED_SETTLE_MS, FEED_FLOOR_MS: FEED_FLOOR_MS, FEED_MAX_MS: FEED_MAX_MS, PAGE_FADE_IN: PAGE_FADE_IN, PAGE_WAIT_MAX: PAGE_WAIT_MAX, DEFAULTS: DEFAULTS, merge: merge, shouldBlockPath: shouldBlockPath, buildCSS: buildCSS, scan: scan, install: install };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else if (root && root.document) install(root);
 })(typeof window !== "undefined" ? window : this);

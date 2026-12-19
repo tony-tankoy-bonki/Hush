@@ -155,6 +155,18 @@ test("an empty feed keeps the moon while a spinner shows; the post that arrives 
   assert.equal(w.document.getElementById("__ih-empty"), null);
 });
 
+// Review (19 Dec): a spinner that never goes away must not keep a timer
+// running for as long as the empty feed is open (battery).
+test("an empty feed with a spinner that never goes away: ready by FEED_MAX_MS, then no more timers", async () => {
+  const w = page(`<main><div id="feed"></div><svg id="spin" aria-label="Loading..." style="width:20px;height:20px"></svg></main>`, {});
+  w.document.getElementById("spin").getClientRects = () => [{ width: 20, height: 20 }];
+  await tick();
+  await new Promise((r) => setTimeout(r, hush.FEED_MAX_MS + 600));
+  assert.ok(isReady(w), "the moon lifts, never stuck");
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.ok(!w.document.__ihFeedTimer, "no timer left waiting on the feed");
+});
+
 test("empty space left above the first post is collapsed, real content stays", async () => {
   const w = page(`<main><div id="wrap">
       <div id="spacer" style="height:3000px"></div>
