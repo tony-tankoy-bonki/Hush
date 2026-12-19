@@ -4,18 +4,11 @@ import SwiftUI
 /// Presented over ContentView by HushApp.
 struct WelcomeView: View {
     static let shownKey = "welcomeShown"
-    /// Brand indigo #5856D6 in light and dark mode, so white text on the button
-    /// keeps a 5.6:1 contrast (as in AlertsPromptView).
-    private static let indigo = Color(red: 0x58 / 255, green: 0x56 / 255, blue: 0xD6 / 255)
-    /// The moon symbol gradient, #6C6AE6 to #504ACC.
-    private static let moonGradient = LinearGradient(
-        colors: [Color(red: 0x6C / 255, green: 0x6A / 255, blue: 0xE6 / 255),
-                 Color(red: 0x50 / 255, green: 0x4A / 255, blue: 0xCC / 255)],
-        startPoint: .top, endPoint: .bottom)
 
     var onGetStarted: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
     @ScaledMetric(relativeTo: .largeTitle) private var moonSize: CGFloat = 72
     @State private var moonShown = false
 
@@ -57,7 +50,7 @@ struct WelcomeView: View {
 
             Image(systemName: "moon.fill")
                 .font(.system(size: min(moonSize, 120), weight: .regular))
-                .foregroundStyle(Self.moonGradient)
+                .foregroundStyle(HushStyle.moonGradient(dark: scheme == .dark))
                 .opacity(moonShown ? 1 : 0)
                 .scaleEffect(moonShown || reduceMotion ? 1 : 0.92)
                 .accessibilityHidden(true)
@@ -112,7 +105,7 @@ struct WelcomeView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.roundedRectangle(radius: 14))
-                .tint(Self.indigo)
+                .tint(Color.hushButton)
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 16)

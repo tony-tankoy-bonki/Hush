@@ -73,7 +73,7 @@ struct OpenHushProfileIntent: AppIntent {
 
 struct WeekInHushIntent: AppIntent {
     static var title: LocalizedStringResource = "Time in Hush this week"
-    static var description = IntentDescription("Tells you how long you've spent in Hush this week and today.")
+    static var description = IntentDescription("Tells you how long you’ve spent in Hush this week and today.")
     static var openAppWhenRun: Bool = false
 
     init() {}
@@ -87,9 +87,9 @@ struct WeekInHushIntent: AppIntent {
 
     /// "You've spent 2h 10m in Hush this week, 18 min today."
     static func sentence(week: TimeInterval, today: TimeInterval) -> String {
-        guard week.isFinite, week >= 60 else { return "You haven't spent any time in Hush this week." }
+        guard week.isFinite, week >= 60 else { return "You haven’t spent any time in Hush this week." }
         func lower(_ s: String) -> String { s == "Less than a minute" ? "less than a minute" : s }
-        return "You've spent \(lower(UsageTracker.format(week))) in Hush this week, \(lower(UsageTracker.format(today))) today."
+        return "You’ve spent \(lower(UsageTracker.format(week))) in Hush this week, \(lower(UsageTracker.format(today))) today."
     }
 }
 
