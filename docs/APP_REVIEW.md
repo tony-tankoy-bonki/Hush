@@ -58,7 +58,7 @@ THIRD-PARTY CONTENT (5.2.2)
 Hush works like a focused browser for instagram.com. The user signs in on Instagram's own public website with their own account, and every page and request is the same one Instagram's mobile website makes in Safari. Hush makes no requests of its own beyond two the website itself makes, with the user's own sign-in: checking the user's inbox for message alerts (opt-in) and the website's people search. It does not download, save, cache, convert, store or re-host anyone's photos, videos or audio: it has no download or save feature and does not ask for permission to save to Photos, and the long-press save menu is turned off. All video is played by Instagram's own website player, from Instagram's servers. It does not remove or change ads, and has no servers. Links to other websites open in Safari. Hush is not affiliated with Instagram or Meta, and says so in the listing and in the app. Instagram's name appears only in plain text.
 
 PRIVACY
-No account, no analytics, no tracking, no third-party SDKs. Usage time is counted on the device and never leaves it. Bug reports are only sent when the user chooses to, and contain device model and app version only.
+No account, no analytics, no tracking, no third-party SDKs. Usage time is counted on the device and never leaves it. Bug reports are only sent when the user chooses to, and contain the device model, app version and, if the user leaves it on, a short MetricKit crash summary.
 
 PERMISSIONS
 Photos, camera and microphone are only requested when the user chooses to post or send something. Notifications are requested once, with an explanation, after sign-in. Background fetch is used only for message alerts.

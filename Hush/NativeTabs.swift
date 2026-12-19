@@ -118,7 +118,7 @@ final class TabsModel: ObservableObject {
 
     func tap(_ tab: HushTab, settings: HushSettings) {
         guard isEnabled(tab) else { return }
-        UISelectionFeedbackGenerator().selectionChanged()
+        // The bar's button plays the haptic (HushTabBar), so one tap is one tick.
         if tab == selected {
             controller(tab).goToRoot(root(tab, settings: settings))
             return
@@ -129,8 +129,14 @@ final class TabsModel: ObservableObject {
 
     // A link can change sections inside one WKWebView. Keep the web view
     // and its back history in place, but reflect the visible section in the bar.
-    @Published private var routes: [HushTab: HushTab] = [:]
-    var highlighted: HushTab { routes[selected] ?? selected }
+    // Kept in its own small model (TabRoutes) that only the tab bar watches,
+    // so moving between pages doesn't redraw the whole screen.
+    let routeState = TabRoutes()
+    private var routes: [HushTab: HushTab] {
+        get { routeState.byTab }
+        set { routeState.byTab = newValue }
+    }
+    var highlighted: HushTab { routeState.highlighted(selected: selected) }
 
     func recordRoute(_ url: URL, in owner: HushTab) {
         let first = url.path.split(separator: "/").first?.lowercased() ?? ""
@@ -142,8 +148,18 @@ final class TabsModel: ObservableObject {
             let profile = state.profilePath.split(separator: "/").first?.lowercased()
             section = first == profile ? .profile : owner
         }
-        if routes[owner] != section { routes[owner] = section }
+        if routes[owner] != section { routeState.byTab[owner] = section }
+        let story = first == "stories"
+        if storyTabs.contains(owner) != story {
+            if story { storyTabs.insert(owner) } else { storyTabs.remove(owner) }
+        }
     }
+
+    // A story is open in these tabs. While the visible tab shows one, the tab
+    // bar steps aside and Instagram's reply row (styled by hush.js) takes its
+    // place: one bottom bar, not two (tony, 19 Dec, mockup A).
+    @Published private var storyTabs: Set<HushTab> = []
+    var viewingStory: Bool { storyTabs.contains(selected) }
 
     private static func validProfile(_ path: String) -> String {
         path.range(of: #"^/[a-zA-Z0-9._]{1,30}/?$"#, options: .regularExpression) != nil ? path : ""
@@ -160,7 +176,7 @@ final class TabsModel: ObservableObject {
                 // on Home's login form, never stuck on a signed-out page.
                 if !self.state.loggedOut { self.resetForSignOut() }
                 self.state = PageState(loggedOut: true)
-                self.routes = [:]
+                if !self.routes.isEmpty { self.routes = [:] }
                 UserDefaults.standard.removeObject(forKey: Self.profileKey)
                 return
             }
@@ -198,7 +214,7 @@ final class TabsModel: ObservableObject {
     func resetForSignOut() {
         awaitingSignIn = true
         selected = .home
-        routes = [:]
+        if !routes.isEmpty { routes = [:] }
         for tab in opened where tab != .home {
             controllers[tab]?.clearOffline()
             controllers.removeValue(forKey: tab)
@@ -328,14 +344,33 @@ final class TabsModel: ObservableObject {
     }
 }
 
+/// Which section each tab's page is showing (see TabsModel.recordRoute).
+/// Only the tab bar observes this, so in-page navigation redraws just the bar.
+final class TabRoutes: ObservableObject {
+    @Published var byTab: [HushTab: HushTab] = [:]
+
+    func highlighted(selected: HushTab) -> HushTab { byTab[selected] ?? selected }
+}
+
 struct HushTabBar: View {
     @ObservedObject var tabs: TabsModel
     let settings: HushSettings
 
     var body: some View {
+        HushTabBarButtons(tabs: tabs, routes: tabs.routeState, settings: settings)
+    }
+}
+
+/// The bar itself, also watching TabRoutes for the highlighted tab.
+private struct HushTabBarButtons: View {
+    @ObservedObject var tabs: TabsModel
+    @ObservedObject var routes: TabRoutes
+    let settings: HushSettings
+
+    var body: some View {
         HStack(spacing: 0) {
             ForEach(HushTab.allCases) { tab in
-                let on = tabs.highlighted == tab
+                let on = routes.highlighted(selected: tabs.selected) == tab
                 Button {
                     if tabs.selected != tab { Haptics.select() } else { Haptics.tap() }
                     tabs.tap(tab, settings: settings)

@@ -7,9 +7,6 @@ struct AlertsPromptView: View {
     @EnvironmentObject var store: SettingsStore
     @Environment(\.dismiss) private var dismiss
     static let shownKey = "alertsPromptShown"
-    /// Brand indigo #5856D6 in light and dark mode, so white text on it keeps a
-    /// 5.6:1 contrast (the lighter dark-mode accent is too pale for white text).
-    private static let indigo = Color(red: 0x58 / 255, green: 0x56 / 255, blue: 0xD6 / 255)
 
     var body: some View {
         // Scrolls at the largest text sizes; fills the screen otherwise.
@@ -27,18 +24,13 @@ struct AlertsPromptView: View {
         VStack(spacing: 0) {
             Spacer(minLength: 24)
             ZStack(alignment: .topTrailing) {
-                Image("AppIconPreview")
-                    .resizable()
-                    .frame(width: 88, height: 88)
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1))
+                HushIcon(name: "AppIconPreview", size: 88, borderWidth: 1)
                     .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
                 Image(systemName: "bell.fill")
                     .foregroundStyle(Color.white)
                     .font(.system(size: 16, weight: .semibold))
                     .frame(width: 34, height: 34)
-                    .background(Self.indigo, in: Circle())
+                    .background(Color.hushButton, in: Circle())
                     .overlay(Circle().strokeBorder(Color(.systemBackground), lineWidth: 3))
                     .offset(x: 12, y: -12)
             }
@@ -75,7 +67,7 @@ struct AlertsPromptView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.roundedRectangle(radius: 14))
-                .tint(Self.indigo)
+                .tint(Color.hushButton)
 
                 Button("Not now") {
                     // Declining here turns message alerts off, so no background checks run.

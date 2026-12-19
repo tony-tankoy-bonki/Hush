@@ -86,9 +86,9 @@ enum WhatsNew {
             Item(icon: "square.grid.2x2", title: "This week, on your Home Screen",
                  text: "Add the Hush widget to see your time this week at a glance."),
             Item(icon: "textformat.size", title: "Bigger text, everywhere",
-                 text: "If you use Larger Text, Instagram's pages in Hush now grow with it."),
+                 text: "If you use Larger Text, Instagram’s pages in Hush now grow with it."),
             Item(icon: "heart", title: "Hush Supporter",
-                 text: "Hush stays free. If you'd like to support it, there's now a one-time option in Settings."),
+                 text: "Hush stays free. If you’d like to support it, there’s now a one-time option in Settings."),
         ],
     ]
 
@@ -158,7 +158,7 @@ struct WhatsNewView: View {
             }
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.roundedRectangle(radius: 14))
-            .tint(Color(red: 0x58 / 255, green: 0x56 / 255, blue: 0xD6 / 255))
+            .tint(Color.hushButton)
             .padding(.horizontal, 24)
             .padding(.bottom, 16)
         }

@@ -123,12 +123,7 @@ struct SheetLogo: View {
     let label: String
 
     var body: some View {
-        Image("AppIconPreview")
-            .resizable()
-            .frame(width: 28, height: 28)
-            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+        HushIcon(name: "AppIconPreview", size: 28)
             .accessibilityElement()
             .accessibilityLabel(label)
             .accessibilityAddTraits(.isHeader)

@@ -10,6 +10,10 @@ struct AccountSearchView: View {
     @State private var keyboardShown = false
     var onOpen: (URL) -> Void
     var onClose: () -> Void
+    /// Grow with Larger Text; the default size is unchanged.
+    @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 64
+    @ScaledMetric(relativeTo: .body) private var fieldHeight: CGFloat = 38
+    @ScaledMetric(relativeTo: .subheadline) private var removeGlyph: CGFloat = 14
 
     var body: some View {
         VStack(spacing: 0) {
@@ -49,7 +53,7 @@ struct AccountSearchView: View {
         HStack(spacing: 12) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 16, weight: .medium))
+                    .font(.callout.weight(.medium))
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 TextField("Search people", text: $model.query)
@@ -58,7 +62,7 @@ struct AccountSearchView: View {
                     .autocorrectionDisabled()
                     .submitLabel(.search)
                     .onSubmit { model.searchNow() }
-                    .font(.system(size: 17))
+                    .font(.body)
                     .accessibilityLabel("Search people")
                 if !model.query.isEmpty {
                     Button {
@@ -66,7 +70,7 @@ struct AccountSearchView: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(.tertiary)
-                            .frame(width: 44, height: 38)
+                            .frame(width: 44, height: fieldHeight)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -75,7 +79,7 @@ struct AccountSearchView: View {
             }
             .padding(.leading, 10)
             .padding(.trailing, model.query.isEmpty ? 10 : 0)
-            .frame(height: 38)
+            .frame(height: fieldHeight)
             .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
 
             Button("Cancel") {
@@ -83,11 +87,11 @@ struct AccountSearchView: View {
                 focused = false
                 onClose()
             }
-            .font(.system(size: 17))
+            .font(.body)
             .foregroundStyle(Color.hush)
         }
         .padding(.horizontal, 16)
-        .frame(height: 54)
+        .frame(height: fieldHeight + 16)
         .padding(.top, 4)
         .padding(.bottom, 10)
         .overlay(alignment: .bottom) {
@@ -126,9 +130,9 @@ struct AccountSearchView: View {
             quietNote("Log in to Instagram in Home, then search again.")
         case .unavailable:
             VStack(spacing: 12) {
-                quietNote("Search isn't answering right now.")
+                quietNote("Search isn’t answering right now.")
                 Button("Try again") { model.retry() }
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.callout.weight(.semibold))
                     .foregroundStyle(Color.hush)
             }
         }
@@ -144,13 +148,13 @@ struct AccountSearchView: View {
     private func sectionHeader(_ title: String, action: (String, () -> Void)?) -> some View {
         HStack {
             Text(title)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             if let action {
                 Button(action.0, action: action.1)
-                    .font(.system(size: 15))
+                    .font(.subheadline)
                     .foregroundStyle(Color.hush)
             }
         }
@@ -171,18 +175,18 @@ struct AccountSearchView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 4) {
                             Text(account.username)
-                                .font(.system(size: 16, weight: .semibold))
+                                .font(.callout.weight(.semibold))
                                 .lineLimit(1)
                             if account.isVerified {
                                 Image(systemName: "checkmark.seal.fill")
-                                    .font(.system(size: 12))
+                                    .font(.caption)
                                     .foregroundStyle(Color.hush)
                                     .accessibilityLabel("Verified")
                             }
                         }
                         if !account.fullName.isEmpty {
                             Text(account.fullName)
-                                .font(.system(size: 15))
+                                .font(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
@@ -197,7 +201,7 @@ struct AccountSearchView: View {
                     model.removeRecent(account)
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: removeGlyph, weight: .medium))
                         .foregroundStyle(.tertiary)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
@@ -208,17 +212,17 @@ struct AccountSearchView: View {
             }
         }
         .padding(.horizontal, 16)
-        .frame(height: 64)
+        .frame(minHeight: rowHeight)
     }
 
     private func quietNote(_ text: String) -> some View {
         VStack(spacing: 8) {
             Image(systemName: "moon.fill")
-                .font(.system(size: 20))
+                .font(.title3)
                 .foregroundStyle(Color.hush)
                 .accessibilityHidden(true)
             Text(text)
-                .font(.system(size: 15))
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
@@ -229,27 +233,70 @@ struct AccountSearchView: View {
 }
 
 /// A round profile picture, with the first letter while it loads or if it can't.
+/// Pictures come from AvatarImages, so they show at once when seen before.
 private struct Avatar: View {
     let url: URL?
     let name: String
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 48
+    @State private var image: UIImage?
+
+    init(url: URL?, name: String) {
+        self.url = url
+        self.name = name
+        _image = State(initialValue: url.flatMap(AvatarImages.cached))
+    }
 
     var body: some View {
         ZStack {
             Circle().fill(Color.hush.opacity(0.14))
             Text(name.prefix(1).uppercased())
-                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                .font(.system(size: size * 0.375, weight: .semibold, design: .rounded))
                 .foregroundStyle(Color.hush)
-            if let url {
-                AsyncImage(url: url) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
-                    Color.clear
-                }
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
             }
         }
-        .frame(width: 48, height: 48)
+        .frame(width: size, height: size)
         .clipShape(Circle())
         .overlay(Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
         .accessibilityHidden(true)
+        .task(id: url) {
+            guard let url else { image = nil; return }
+            if let hit = AvatarImages.cached(url) { image = hit; return }
+            image = nil
+            if let loaded = await AvatarImages.load(url), !Task.isCancelled { image = loaded }
+        }
+    }
+}
+
+/// Search's profile pictures, kept in memory while Hush runs, so scrolling
+/// back or searching again never downloads or redraws them twice.
+enum AvatarImages {
+    private static let cache: NSCache<NSURL, UIImage> = {
+        let c = NSCache<NSURL, UIImage>()
+        c.countLimit = 200
+        return c
+    }()
+
+    /// Public picture servers: no cookies sent or kept.
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.timeoutIntervalForRequest = 10
+        return URLSession(configuration: config)
+    }()
+
+    static func cached(_ url: URL) -> UIImage? { cache.object(forKey: url as NSURL) }
+
+    /// Downloads the picture and decodes it off the main thread.
+    static func load(_ url: URL) async -> UIImage? {
+        guard AccountSearchParser.isInstagramPicture(url),
+              let result = try? await session.data(from: url),
+              (result.1 as? HTTPURLResponse)?.statusCode == 200,
+              let full = UIImage(data: result.0) else { return nil }
+        let image = await full.byPreparingForDisplay() ?? full
+        cache.setObject(image, forKey: url as NSURL)
+        return image
     }
 }

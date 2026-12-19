@@ -85,8 +85,7 @@ struct GoodToKnowCard: View {
         }
         .buttonStyle(.borderedProminent)
         .buttonBorderShape(.roundedRectangle(radius: 14))
-        // Brand indigo #5856D6 in both modes keeps white text readable (as in WelcomeView).
-        .tint(Color(red: 0x58 / 255, green: 0x56 / 255, blue: 0xD6 / 255))
+        .tint(Color.hushButton)
     }
 }
 

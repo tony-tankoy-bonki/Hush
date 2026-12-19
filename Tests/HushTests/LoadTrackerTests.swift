@@ -298,4 +298,19 @@ final class LoadTrackerTests: XCTestCase {
         XCTAssertEqual(NativePhotoPicker.filter(accept: "video/mp4,video/quicktime"), .videos)
     }
 
+    func testClickLinkScriptQuotesThePath() {
+        let js = WebController.clickLinkScript(path: "/direct/inbox/")
+        XCTAssertTrue(js.contains("(\"\\/direct\\/inbox\\/\")") || js.contains("(\"/direct/inbox/\")"))
+        XCTAssertFalse(js.contains("scrollTo"))
+        XCTAssertTrue(WebController.clickLinkScript(path: "/", scrollToTop: true).contains("window.scrollTo(0, 0);"))
+        // A quote in the path can't end the string early.
+        XCTAssertTrue(WebController.clickLinkScript(path: "/a\"b/").contains("\\\""))
+    }
+
+    func testIsInstagram() {
+        XCTAssertTrue(WebController.isInstagram(URL(string: "https://www.instagram.com/")))
+        XCTAssertFalse(WebController.isInstagram(URL(string: "https://example.com/")))
+        XCTAssertFalse(WebController.isInstagram(URL(string: "http://www.instagram.com/")))
+        XCTAssertFalse(WebController.isInstagram(nil))
+    }
 }

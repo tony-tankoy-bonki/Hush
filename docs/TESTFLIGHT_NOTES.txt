@@ -12,7 +12,10 @@ Please try:
 7. From your second day with Hush, the first time you open it each day a small "What are you here for?" sheet asks: Messages or Feed. Messages should open your chats; Feed or a swipe down leaves you on the feed. It should not come back again that day.
 8. Ask Siri "Open Messages in Hush", or find Hush in the Shortcuts app.
 9. Add the Hush widget to your Home Screen to see your time this week.
-10. Settings: "Why I made Hush", "Become a Hush Supporter" (TestFlight purchases are free) and "Report a bug".
+10. Tap the tab you're already on while deeper in it: it should go back without the moon. Scrolling should feel smoother and the phone cooler.
+11. Open a story: the bottom bar steps aside for the reply row.
+12. Tap Email or Call on a business profile: it should open Mail or Phone.
+13. Settings: "Why I made Hush", "Become a Hush Supporter" (TestFlight purchases are free) and "Report a bug".
 
 Something wrong? Use Settings > Report a bug, or send feedback from TestFlight with a screenshot.
 

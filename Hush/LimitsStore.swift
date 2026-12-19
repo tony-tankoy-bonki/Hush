@@ -101,6 +101,8 @@ final class LimitsStore: ObservableObject {
 
     static let remoteURL = URL(string: "https://tony-tankoy-bonki.github.io/Hush/limits.json")!
     static let refreshInterval: TimeInterval = 12 * 60 * 60
+    /// After a failed check (offline, a broken file), try again this soon.
+    static let retryInterval: TimeInterval = 60 * 60
     static let lastCheckKey = "limitsLastCheck"
 
     @Published private(set) var all: [HushLimit]
@@ -138,6 +140,12 @@ final class LimitsStore: ObservableObject {
         }
     }
 
+    /// A check that failed is stale again `retryInterval` after it started,
+    /// not a whole `refreshInterval` later.
+    func checkFailed(at start: Date) {
+        defaults.set(start.addingTimeInterval(Self.retryInterval - Self.refreshInterval), forKey: Self.lastCheckKey)
+    }
+
     func isStale(now: Date = Date()) -> Bool {
         guard let last = defaults.object(forKey: Self.lastCheckKey) as? Date else { return true }
         return now.timeIntervalSince(last) >= Self.refreshInterval || now < last
@@ -152,6 +160,8 @@ final class LimitsStore: ObservableObject {
             ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return }
         #endif
         fetching = true
+        // Counts as a check at once, so it isn't asked twice; a failure is
+        // tried again after `retryInterval` (see checkFailed).
         defaults.set(now, forKey: Self.lastCheckKey)
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil
@@ -168,7 +178,7 @@ final class LimitsStore: ObservableObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.fetching = false
-                if let fresh, let data { self.adopt(fresh, raw: data) }
+                if let fresh, let data { self.adopt(fresh, raw: data) } else { self.checkFailed(at: now) }
             }
         }.resume()
         session.finishTasksAndInvalidate()

@@ -264,6 +264,11 @@
     // Hide the whole fixed bar (its background and top line too), not just the
     // row of icons, or an empty strip is left above the app's bar.
     if (s.nativeTabs) css += "html.__ih-in .__ih-tabbar, html.__ih-in .__ih-tabbox { display: none !important; }\n";
+    // A story's reply box (markStoryReply): Hush's filled pill, not an outline.
+    if (s.nativeTabs) css += "html.__ih-viewing-story .__ih-replypill { border: none !important; outline: none !important;" +
+      " background: rgba(118, 118, 128, 0.24) !important; border-radius: 22px !important; }\n" +
+      "html.__ih-viewing-story .__ih-replypill::placeholder, html.__ih-viewing-story .__ih-replypill ::placeholder" +
+      " { color: #8E8E93 !important; opacity: 1 !important; }\n";
     // Option D: Instagram's + and heart live in the Hush bar, so its own header row goes.
     // Taken out of the page and made invisible, but not display:none: Instagram
     // only opens its + menu for a control that has a real box on screen. It
@@ -283,7 +288,9 @@
       // Pinned to the bottom above Instagram's (hidden) bar: down to the bottom.
       "html.__ih-in .__ih-bottom0 { bottom: 0 !important; }\n" +
       // Instagram keeps room (margin) under the page for its bottom bar, which the app hides.
-      "html.__ih-in .__ih-tabbox + *, html.__ih-in *:has(+ .__ih-tabbox) { margin-bottom: 0 !important; }\n";
+      // (.__ih-tabprev: the box just before it, marked by markActiveTab; a
+      // universal :has() here made every change to the page costlier to style.)
+      "html.__ih-in .__ih-tabbox + *, html.__ih-in .__ih-tabprev { margin-bottom: 0 !important; }\n";
     // Instagram's red "new follower / like" pill that floats under its heart
     // (tony's phone, 19 Dec): hidden; the Hush bar's heart shows an indigo dot
     // instead (see markActivityNews). visibility, so it is still found next scan.
@@ -347,17 +354,35 @@
   // GUESS: matches Instagram's current English web labels.
   var AD_LABELS = ["sponsored", "ad", "paid partnership"];
   function isSponsored(article) {
-    return someText(article, function (t) { return AD_LABELS.indexOf(t) !== -1; });
+    var v = articleVerdict(article);
+    if (v.ad === undefined) v.ad = someText(article, function (t) { return AD_LABELS.indexOf(t) !== -1; });
+    return v.ad;
+  }
+  // Each article's text is walked once, not on every scan: its verdicts (ad,
+  // Follow button) are kept until its text changes (a label added, "Follow"
+  // turned "Following", a button swapped in), told by the length of its text
+  // and how many elements it has (both counted natively, cheaply).
+  var verdicts = typeof WeakMap === "function" ? new WeakMap() : null;
+  function articleVerdict(article) {
+    var len = (article.textContent || "").length + ":" + article.getElementsByTagName("*").length;
+    var v = verdicts && verdicts.get(article);
+    if (!v || v.len !== len) {
+      v = { len: len, ad: undefined, follow: undefined };
+      if (verdicts) verdicts.set(article, v);
+    }
+    return v;
   }
 
   // A Follow button by the account name: any control (button, role=button or
   // role=link, or something focusable) whose whole text is "Follow".
   function hasFollowButton(article) {
-    return someText(article, function (t, n) {
+    var v = articleVerdict(article);
+    if (v.follow === undefined) v.follow = someText(article, function (t, n) {
       if (t !== "follow") return false;
       var c = n.parentElement && n.parentElement.closest(FOLLOW_SEL + ", [role='link']");
       return !!(c && article.contains(c) && (c.textContent || "").trim().toLowerCase() === "follow");
     });
+    return v.follow;
   }
 
   // The feed header says "For you"; with suggestions hidden it really is your
@@ -878,6 +903,12 @@
     // Recompute from scratch so turning a setting off un-hides what it hid.
     // Synchronous, so the page never paints in between.
     scanId++;
+    scanning = true;
+    try { scanSteps(doc, s); } finally { scanning = false; }
+  }
+  // True while a scan runs: the page state it works out holds for the scan.
+  var scanning = false;
+  function scanSteps(doc, s) {
     lateHides = false;
     curSettings = s;
     if (s.sheet && doc.documentElement && !sheetMode(doc)) doc.documentElement.classList.add("__ih-sheet");
@@ -1004,6 +1035,7 @@
     safe(function () { markIgHeader(doc, s); });
     safe(function () { markActivityNews(doc, s); });
     safe(function () { markSheetHeader(doc, s); });
+    safe(function () { markStoryReply(doc, s); });
     safe(function () { handlePrompts(doc, s); });
     safe(function () { dropBarOffsets(doc, s); });
     safe(function () { reportState(doc); });
@@ -1492,6 +1524,35 @@
     }
     return null;
   }
+  // A story you opened (tony, 19 Dec, mockup A): the app's tab bar steps
+  // aside and Instagram's reply row takes its place, in Hush's style: a
+  // filled grey pill with no outline that says "Reply to name…". Only the
+  // box's frame and placeholder change; typing, the heart and send are
+  // Instagram's own.
+  function storyReplyLabel(path) {
+    var m = /^\/stories\/([a-zA-Z0-9._]{1,30})\//.exec(path || "");
+    return m && m[1] !== "highlights" ? "Reply to " + m[1] + "\u2026" : "";
+  }
+  function markStoryReply(doc, s) {
+    if (!s.nativeTabs || !doc.documentElement.classList.contains("__ih-viewing-story")) return;
+    var view = doc.defaultView;
+    var box = doc.querySelector('textarea, [role="textbox"][contenteditable="true"]');
+    if (!box || !view) return;
+    var label = storyReplyLabel(view.location.pathname);
+    if (label && box.tagName === "TEXTAREA" && box.getAttribute("placeholder") !== label) {
+      box.setAttribute("placeholder", label);
+    }
+    if (box.closest(".__ih-replypill")) return;
+    // The outlined frame is one of the few blocks around the box, or else the
+    // box itself (its own default border doesn't count while a frame exists).
+    var frame = null;
+    for (var el = box.parentElement, i = 0; el && el !== doc.body && i < 5; el = el.parentElement, i++) {
+      var cs = view.getComputedStyle(el);
+      if (parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== "none") { frame = el; break; }
+    }
+    (frame || box).classList.add("__ih-replypill");
+  }
+
   function markSheetHeader(doc, s) {
     var old = doc.querySelectorAll(".__ih-sheetback");
     var keep = null;
@@ -2161,9 +2222,14 @@
       doc.__ihBox = box;
     }
     for (var ob = 0; ob < oldBox.length; ob++) if (oldBox[ob] !== box) oldBox[ob].classList.remove("__ih-tabbox");
+    if (box && !box.classList.contains("__ih-tabbox")) box.classList.add("__ih-tabbox");
+    // The element just before the box (Instagram's room for its own bar).
+    var prev = box ? box.previousElementSibling : null;
+    var oldPrev = doc.querySelectorAll(".__ih-tabprev");
+    for (var op = 0; op < oldPrev.length; op++) if (oldPrev[op] !== prev) oldPrev[op].classList.remove("__ih-tabprev");
+    if (prev && !prev.classList.contains("__ih-tabprev")) prev.classList.add("__ih-tabprev");
     if (!bar) return;
     bar.classList.add("__ih-tabbar");
-    if (box && !box.classList.contains("__ih-tabbox")) box.classList.add("__ih-tabbox");
     var here = firstSegment(doc.location ? doc.location.pathname : "");
     var links = bar.querySelectorAll("a[href]");
     for (var i = 0; i < links.length; i++) {
@@ -2262,8 +2328,17 @@
     rememberedIn = on;
     try { win.sessionStorage.setItem(IN_KEY, on ? "1" : "0"); } catch (e) {}
   }
-  function reportState(doc) {
+  // pageState once per scan (several steps ask). Outside a scan (a timer),
+  // worked out afresh.
+  function scanPageState(doc) {
+    var c = doc.__ihPageState;
+    if (scanning && c && c.id === scanId) return c.st;
     var st = pageState(doc);
+    doc.__ihPageState = scanning ? { id: scanId, st: st } : null;
+    return st;
+  }
+  function reportState(doc) {
+    var st = scanPageState(doc);
     var view0 = doc.defaultView;
     if (view0 && st.loggedIn) rememberIn(view0, true);
     else if (view0 && st.loggedOut) rememberIn(view0, false);
@@ -2307,7 +2382,7 @@
     var root = doc.documentElement;
     // Signed in (our tab state) never: a bio or caption saying "log in" is no sign.
     if (root.classList.contains("__ih-in")) return;
-    var st = pageState(doc);
+    var st = scanPageState(doc);
     if (!st.loggedOut) return;
     var sheetEl = appSheetText(doc);
     if (sheetEl) {
@@ -2549,20 +2624,21 @@
   }
 
   // Marks (and so hides) the splash if it is showing; true then.
+  // real: a function (worked out only if needed).
   function markSplash(doc, real, signedOut) {
     var old = doc.querySelectorAll(".__ih-splash");
     var boxes = [];
     // (The signed-out pages end with a "from Meta" footer: not a splash.)
     if (!signedOut && !doc.querySelector("article") && !doc.getElementById("__ih-empty")) {
       // Hidden, the logo measures 0: keep hiding it while nothing real is there.
-      if (!real) for (var k = 0; k < old.length; k++) if (old[k].isConnected) boxes.push(old[k]);
+      if (!real()) for (var k = 0; k < old.length; k++) if (old[k].isConnected) boxes.push(old[k]);
       var from = fromMetaEl(doc);
       var logo = bigLogoEl(doc);
       // A lone big logo alone is the splash only while nothing real is there
       // (the signed-out page has a big logo too).
       var fb = from && splashBox(doc, from);
       if (fb && boxes.indexOf(fb) === -1) boxes.push(fb);
-      var lb = logo && (from || !real) && splashBox(doc, logo);
+      var lb = logo && (from || !real()) && splashBox(doc, logo);
       if (lb && boxes.indexOf(lb) === -1) boxes.push(lb);
     }
     for (var o = 0; o < old.length; o++) if (boxes.indexOf(old[o]) === -1) old[o].classList.remove("__ih-splash");
@@ -2570,10 +2646,20 @@
     return boxes.length > 0;
   }
   function reportReady(doc) {
-    var state = pageState(doc);
-    var real = state.loggedOut || realContent(doc);
+    var ready = !!doc.__ihReady;
+    // Ready already, no splash marked and a post (or the card) up: nothing
+    // left to look for (markSplash would find nothing either).
+    if (ready && !doc.querySelector(".__ih-splash") &&
+        (doc.querySelector("article") || doc.getElementById("__ih-empty"))) return;
+    var state = scanPageState(doc);
+    var isReal;
+    var real = function () {
+      if (isReal === undefined) isReal = state.loggedOut || realContent(doc);
+      return isReal;
+    };
+    if (!ready) real();
     var splash = markSplash(doc, real, state.loggedOut);
-    if (doc.__ihReady || splash || !real) return;
+    if (ready || splash || !real()) return;
     if (!state.loggedOut && waitingForPictures(doc)) return;
     doc.__ihReady = true;
     doc.documentElement.classList.add("__ih-ready");
@@ -2644,30 +2730,39 @@
   // hidden placeholder rows don't count. Only ever delays the moon (by at
   // most READY_PICTURES_MS), never hides anything.
   var GREY_MIN = 24;
+  // The box found last time is looked at first: while the moon waits, every
+  // scan would otherwise style and measure hundreds of boxes to find it again.
   function greyBoxShown(doc) {
     var view = doc.defaultView;
     if (!view || !view.getComputedStyle) return false;
     var page = "";
     try { page = view.getComputedStyle(doc.body).backgroundColor; } catch (e) {}
+    var last = doc.__ihGreyBox;
+    if (last && last.isConnected && isGreyBox(view, page, last)) return true;
+    doc.__ihGreyBox = null;
     var els = doc.querySelectorAll("div, span");
     var looked = 0;
     for (var i = 0; i < els.length && i < 3000 && looked < 300; i++) {
       var el = els[i];
       if (el.firstElementChild || (el.textContent || "").trim()) continue;
       looked++;
-      var r = el.getBoundingClientRect();
-      if (r.width < GREY_MIN || r.height < GREY_MIN) continue;
-      if (!onFirstScreen(view, r)) continue;
-      var cs = view.getComputedStyle(el);
-      var bg = cs.backgroundColor || "";
-      var img = cs.backgroundImage || "";
-      var filled = (bg && bg !== page && !/^(transparent|rgba\([^)]*,\s*0\))$/.test(bg)) || /gradient/.test(img);
-      if (!filled || /url\(/.test(img)) continue;
-      if (cs.visibility === "hidden" || cs.opacity === "0") continue;
-      if (el.closest(OWN) || el.closest(".__ih-skel, .__ih-hidden, .__ih-splash")) continue;
-      return true;
+      if (isGreyBox(view, page, el)) { doc.__ihGreyBox = el; return true; }
     }
     return false;
+  }
+  function isGreyBox(view, page, el) {
+    if (el.firstElementChild || (el.textContent || "").trim()) return false;
+    var r = el.getBoundingClientRect();
+    if (r.width < GREY_MIN || r.height < GREY_MIN) return false;
+    if (!onFirstScreen(view, r)) return false;
+    var cs = view.getComputedStyle(el);
+    var bg = cs.backgroundColor || "";
+    var img = cs.backgroundImage || "";
+    var filled = (bg && bg !== page && !/^(transparent|rgba\([^)]*,\s*0\))$/.test(bg)) || /gradient/.test(img);
+    if (!filled || /url\(/.test(img)) return false;
+    if (cs.visibility === "hidden" || cs.opacity === "0") return false;
+    if (el.closest(OWN) || el.closest(".__ih-skel, .__ih-hidden, .__ih-splash")) return false;
+    return true;
   }
   // A grey placeholder row (hidden, see markSkeletons) on the first screen of
   // the inbox or a profile: the real rows are still on their way.
@@ -2977,13 +3072,60 @@
       for (var i = 0; i < nodes.length; i++) if (nodes[i] !== styleEl) return false;
       return nodes.length > 0;
     }
+    // At most one full scan a frame once the page is ready (scrolling the feed
+    // can change the page many times a frame). rAF runs right before the
+    // paint, so a change made in an ordinary task waits for our frame callback
+    // and is still scanned before it is drawn. A change made while the frame
+    // itself is being drawn (another rAF callback, a ResizeObserver) can't
+    // wait: a rAF asked for then runs only after the paint. So:
+    //  - not in the loop (idle, or the page still loading): scan right away,
+    //    as always, and book a frame;
+    //  - in the loop (our next frame callback was booked from inside our last
+    //    one, so it runs before the coming paint): note the change; the frame
+    //    scans once;
+    //  - after our frame callback, until that frame is painted: right away.
+    // While the tab is out of sight (__instahushPause) nothing scans right
+    // away: the booked frame (or a slow timer, as hidden pages may get no
+    // frames) scans, so the page is still in order before it is shown again.
+    var raf = win.requestAnimationFrame && win.cancelAnimationFrame ? win : null;
+    var booked = 0, loop = false, dirty = false, busy = false, afterFrame = false;
+    var fallback = 0, paused = false;
+    var PAUSED_SCAN_MS = 1000, LOOP_SCAN_MS = 100;
+    function scanNow() {
+      dirty = false;
+      if (fallback) { win.clearTimeout(fallback); fallback = 0; }
+      observer.disconnect();
+      if (!win.location || !doc.documentElement) return;
+      try { run(); } finally { observer.observe(doc.documentElement, OBSERVE); }
+    }
+    function book() {
+      if (booked || !raf) return;
+      booked = raf.requestAnimationFrame(onFrame);
+    }
+    function onFrame() {
+      booked = 0;
+      afterFrame = true;
+      win.setTimeout(function () { afterFrame = false; }, 0); // runs after this paint
+      if (dirty) scanNow();
+      // Keep the loop going while the page keeps changing (and is ready).
+      loop = busy && !!doc.__ihReady;
+      busy = false;
+      if (loop) book();
+    }
+    function later(ms) {
+      dirty = true;
+      if (!fallback) fallback = win.setTimeout(function () { fallback = 0; if (dirty) scanNow(); }, ms);
+    }
     var observer = new win.MutationObserver(function (records) {
       var typing = records.length > 0;
       for (var r = 0; r < records.length && typing; r++) typing = inEditable(records[r].target) || ours(records[r]);
       if (typing) return;
-      observer.disconnect();
-      if (!win.location || !doc.documentElement) return;
-      try { run(); } finally { observer.observe(doc.documentElement, OBSERVE); }
+      busy = true;
+      if (afterFrame) { scanNow(); return; }
+      if (booked && (loop || paused)) { later(paused ? PAUSED_SCAN_MS : LOOP_SCAN_MS); return; }
+      if (paused && raf) { later(PAUSED_SCAN_MS); book(); return; }
+      scanNow();
+      book();
     });
     observer.observe(doc.documentElement, OBSERVE);
     // Installed late (the engine had no <html> at document start), part of the
@@ -3005,13 +3147,18 @@
     win.__instahushGoCheck = function (final) { return softGoCheck(doc, !!final); };
     // The app calls this when you switch away from this tab: nothing keeps
     // playing (or using battery) out of sight.
-    win.__instahushPause = function () { return pauseMedia(doc); };
+    // Out of sight, changes are scanned at most once a frame or a second (see
+    // the observer above), never right away. The observer stays on: a page
+    // changed while hidden must still be in order before its first frame back
+    // on screen, which can come before the app's __instahushResume.
+    win.__instahushPause = function () { paused = true; return pauseMedia(doc); };
     // ...and this when you come back to it. A kept-alive tab may have changed
     // while hidden (rAF doesn't run out of sight), so check the page once:
     // off a blocked page, then one scan. Media stays paused until you play it.
     win.__instahushResume = function () {
+      paused = false;
       if (goHomeIfBlocked()) return "redirected";
-      run();
+      scanNow();
       return "scanned";
     };
     // Remote rules can also arrive after the page has loaded.

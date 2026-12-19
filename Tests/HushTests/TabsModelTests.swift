@@ -1,4 +1,5 @@
 import XCTest
+import Combine
 @testable import Hush
 
 final class TabsModelTests: XCTestCase {
@@ -94,6 +95,36 @@ final class TabsModelTests: XCTestCase {
         XCTAssertEqual(t.highlighted, .profile)
         t.recordRoute(settings.homeURL, in: .home)
         XCTAssertEqual(t.highlighted, .home)
+    }
+
+    /// In-page navigation only redraws the tab bar (TabRoutes), never the
+    /// whole screen that watches TabsModel.
+    func testRouteChangesDoNotRedrawTheWholeScreen() {
+        let t = TabsModel()
+        var screenChanges = 0, barChanges = 0
+        let a = t.objectWillChange.sink { _ in screenChanges += 1 }
+        let b = t.routeState.objectWillChange.sink { _ in barChanges += 1 }
+        t.recordRoute(TabsModel.inbox, in: .home)
+        t.recordRoute(TabsModel.inbox, in: .home) // same section: nothing changes
+        XCTAssertEqual(screenChanges, 0)
+        XCTAssertEqual(barChanges, 1)
+        XCTAssertEqual(t.highlighted, .messages)
+        a.cancel(); b.cancel()
+    }
+
+    func testOpenStoryHidesTheTabBarOnlyInItsOwnTab() {
+        let t = TabsModel()
+        t.update(PageState(loggedIn: true, profilePath: "/someone/"))
+        settle()
+        XCTAssertFalse(t.viewingStory)
+        t.recordRoute(URL(string: "https://www.instagram.com/stories/pal/3141592653/")!, in: .home)
+        XCTAssertTrue(t.viewingStory)
+        XCTAssertEqual(t.highlighted, .home)
+        t.selected = .messages
+        XCTAssertFalse(t.viewingStory, "another tab keeps its bar")
+        t.selected = .home
+        t.recordRoute(settings.homeURL, in: .home)
+        XCTAssertFalse(t.viewingStory, "closing the story brings the tabs back")
     }
 
     func testInvalidProfileCannotChangeHost() {

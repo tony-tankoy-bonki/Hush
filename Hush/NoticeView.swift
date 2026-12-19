@@ -13,7 +13,7 @@ enum NoticeKind: String, Equatable, Identifiable {
 
     var title: String {
         switch self {
-        case .signedOut: return "You're signed out"
+        case .signedOut: return "You’re signed out"
         case .layoutChanged: return "Something changed"
         }
     }
@@ -21,7 +21,7 @@ enum NoticeKind: String, Equatable, Identifiable {
     var message: String {
         switch self {
         case .signedOut: return "Sign in to Instagram below to pick up where you left off."
-        case .layoutChanged: return "Instagram changed something. Hush may miss a spot until it's updated."
+        case .layoutChanged: return "Instagram changed something. Hush may miss a spot until it’s updated."
         }
     }
 }
@@ -53,16 +53,13 @@ struct NoticeCard: View {
     let kind: NoticeKind
     let onClose: () -> Void
 
-    private static let gradient = LinearGradient(
-        colors: [Color(red: 0x6C / 255, green: 0x6A / 255, blue: 0xE6 / 255),
-                 Color(red: 0x50 / 255, green: 0x4A / 255, blue: 0xCC / 255)],
-        startPoint: .top, endPoint: .bottom)
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "moon.fill")
                 .font(.system(size: 18, weight: .regular))
-                .foregroundStyle(Self.gradient)
+                .foregroundStyle(HushStyle.moonGradient(dark: scheme == .dark))
                 .frame(width: 24, height: 24)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {

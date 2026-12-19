@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import WebKit
 
 struct ContentView: View {
     @EnvironmentObject var store: SettingsStore
@@ -26,6 +27,11 @@ struct ContentView: View {
     @State private var keyboardUp = false
     /// "New in Hush" after an update, once per version.
     @State private var whatsNew: [WhatsNew.Item]?
+    /// When Hush last went to the background (see reviveWebViews).
+    @State private var leftAt: Date?
+    /// The preloaded Notifications page was dropped to free memory: it loads
+    /// again only when the heart is tapped.
+    @State private var activityDropped = false
     /// "What are you here for?" (HereForSheet), at most once a day.
     @State private var showHereFor = false
     /// Hush was just opened: ask "What are you here for?" once signed in.
@@ -86,7 +92,9 @@ struct ContentView: View {
                 tabs.syncRoots(settings: new)
                 activity.apply(new)
             }
-            if tabs.showBar && !keyboardUp {
+            if tabs.showBar && !keyboardUp && !tabs.viewingStory {
+                // A story is open: its reply row takes the bar's place (no
+                // slide or fade, like every tab change).
                 HushTabBar(tabs: tabs, settings: store.settings)
             }
         }
@@ -127,9 +135,12 @@ struct ContentView: View {
                 // If iOS closes Hush in the background, each tab can come back here.
                 if p == .background {
                     tabs.savePlace(settings: store.settings)
+                    leftAt = Date()
                     hereForPending = true
                 }
                 guard p == .active else { return }
+                if let leftAt, Date().timeIntervalSince(leftAt) > 15 * 60 { reviveWebViews() }
+                leftAt = nil
                 maybeAskForAlerts()
                 maybeAskHereFor()
                 // Hide rules: checked at most every 12 hours.
@@ -188,7 +199,19 @@ struct ContentView: View {
                 activityDot = true
             }
             .onChange(of: showActivity) { open in
-                if open { activityDot = false } else { activityClosedAt = Date() }
+                if open {
+                    activityDot = false
+                    activityDropped = false
+                } else {
+                    activityClosedAt = Date()
+                }
+            }
+            // Low on memory: let go of the hidden Notifications page (it loads
+            // again when the heart is tapped).
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+                guard activity.isStarted, !showActivity else { return }
+                activity.stop()
+                activityDropped = true
             }
             .onReceive(NotificationCenter.default.publisher(for: .hushCaughtUp)) { note in
                 // Only the tab you're looking at.
@@ -224,11 +247,28 @@ struct ContentView: View {
             if activity.isStarted { activity.stop() }
             return
         }
-        guard !activity.isStarted, tabs.controller(.home).hasContent else { return }
+        guard !activity.isStarted, !activityDropped, tabs.controller(.home).hasContent else { return }
         // A moment later, so Home's own pictures come first.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            guard tabs.showBar else { return }
+            guard tabs.showBar, !activityDropped else { return }
             activity.start(settings: store.settings)
+        }
+    }
+
+    /// Back after a long time away: iOS may have ended a page's web process,
+    /// which leaves a white page. A page that no longer answers is reloaded.
+    private func reviveWebViews() {
+        var controllers = tabs.opened.map { tabs.controller($0) }
+        if activity.isStarted { controllers.append(activity.controller) }
+        for controller in controllers {
+            guard let webView = controller.webView else { continue }
+            if webView.url == nil {
+                controller.reload()
+                continue
+            }
+            webView.evaluateJavaScript("1") { _, error in
+                if error != nil { controller.reload() }
+            }
         }
     }
 

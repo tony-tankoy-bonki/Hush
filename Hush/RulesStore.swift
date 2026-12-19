@@ -129,6 +129,8 @@ final class RulesStore {
 
     static let remoteURL = URL(string: "https://tony-tankoy-bonki.github.io/Hush/rules.json")!
     static let refreshInterval: TimeInterval = 12 * 60 * 60
+    /// After a failed check (offline, a broken file), try again this soon.
+    static let retryInterval: TimeInterval = 60 * 60
     static let lastCheckKey = "rulesLastCheck"
 
     private(set) var rules: HushRules
@@ -156,6 +158,12 @@ final class RulesStore {
         json = initial.json
     }
 
+    /// A check that failed is stale again `retryInterval` after it started,
+    /// not a whole `refreshInterval` later.
+    func checkFailed(at start: Date) {
+        defaults.set(start.addingTimeInterval(Self.retryInterval - Self.refreshInterval), forKey: Self.lastCheckKey)
+    }
+
     func isStale(now: Date = Date()) -> Bool {
         guard let last = defaults.object(forKey: Self.lastCheckKey) as? Date else { return true }
         // A clock set back also counts as stale.
@@ -172,8 +180,8 @@ final class RulesStore {
             ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return }
         #endif
         fetching = true
-        // Counts as a check even if it fails, so a bad network or a broken
-        // file is never retried more than twice a day.
+        // Counts as a check at once, so it isn't asked twice; a failure is
+        // tried again after `retryInterval` (see checkFailed).
         defaults.set(now, forKey: Self.lastCheckKey)
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil
@@ -190,7 +198,7 @@ final class RulesStore {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.fetching = false
-                if let fresh { self.adopt(fresh) }
+                if let fresh { self.adopt(fresh) } else { self.checkFailed(at: now) }
             }
         }.resume()
         session.finishTasksAndInvalidate()
