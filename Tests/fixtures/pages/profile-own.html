@@ -30,11 +30,18 @@
 <body>
 <div id="mount_0_0_Pr"><div><div class="x9f619 x1n2onr6 x1ja2u2z">
 <section class="x78zum5 xdt5ytf x1iyjqo2">
-  <div data-fixture="top-bar" style="position:sticky;top:0;z-index:1;height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;background:#000;border-bottom:1px solid #262626">
-    <a href="/accounts/edit/" role="link"><svg aria-label="Options" role="img" viewBox="0 0 24 24"><title>Options</title><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/></svg></a>
-    <h2 style="font-weight:700">tester</h2>
-    <a href="#" role="link" data-fixture="profile-plus"><svg aria-label="New post" role="img" viewBox="0 0 24 24"><title>New post</title><path fill="currentColor" d="M11 4h2v16h-2zM4 11h16v2H4z"/></svg></a>
-  </div>
+  <!-- Modelled on tony's phone (build .39, 19 Dec): Instagram's top bar sits in a
+       <nav> of fixed height around a fixed header, like the feed's: gear,
+       "tester ⌄" (icons named only by <title>), Threads. -->
+  <nav data-fixture="top-bar" style="height:44px">
+    <div style="height:44px">
+      <div style="position:fixed;top:0;left:0;right:0;z-index:1;height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;background:#000;border-bottom:1px solid #262626">
+        <a href="/accounts/edit/" role="link"><svg role="img" viewBox="0 0 24 24" width="24" height="24"><title>Options</title><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/></svg></a>
+        <div role="button" tabindex="0" style="display:flex;align-items:center;gap:4px"><span dir="auto"><span style="font-weight:700">tester</span></span><svg role="img" viewBox="0 0 24 24" width="12" height="12"><title>Down chevron icon</title><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2"/></svg></div>
+        <a href="https://www.threads.com/@tester" role="link"><svg role="img" viewBox="0 0 24 24" width="24" height="24"><title>Threads</title><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/></svg></a>
+      </div>
+    </div>
+  </nav>
   <main role="main" class="xvbhtw8">
     <div style="max-width:935px;margin:0 auto">
       <header data-fixture="profile-header" style="display:flex;flex-direction:column;gap:12px;padding:16px">

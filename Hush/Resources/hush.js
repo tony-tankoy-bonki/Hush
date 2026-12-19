@@ -1437,7 +1437,9 @@
     // counts (a profile's hidden photo picker is an <input> too).
     var search = inboxPath(doc) ? doc.querySelector("input:not([type='file']):not([type='hidden'])") : null;
     var mine = (pageState(doc).profile || "").replace(/^\/|\/$/g, "");
-    var skip = CHAT_ITEM + ", .__ih-hidden, .__ih-tabbox, .__ih-tabbar, nav";
+    // Not "nav": Instagram's own top bar sits in a <nav> (tony's build .39,
+    // 19 Dec: the profile row was skipped for that). The tab bar is marked.
+    var skip = CHAT_ITEM + ", .__ih-hidden, .__ih-tabbox, .__ih-tabbar";
     var els = doc.querySelectorAll("span, div, h1, h2, a, button, [role='button']");
     for (var i = 0; i < els.length && i < 400; i++) {
       var el = els[i];
@@ -1522,7 +1524,7 @@
       // No chevron found: start from the gear, if the name sits beside it.
       var icons = doc.querySelectorAll("svg");
       for (var i = 0; i < icons.length && i < 60 && !start; i++) {
-        if (!GEAR_NAME.test(iconName(icons[i]).trim()) || icons[i].closest(".__ih-tabbox, .__ih-tabbar, nav, article")) continue;
+        if (!GEAR_NAME.test(iconName(icons[i]).trim()) || icons[i].closest(".__ih-tabbox, .__ih-tabbar, article")) continue;
         for (var g = icons[i].parentElement, n = 0; g && g !== doc.body && n < 5; g = g.parentElement, n++) {
           if (g.querySelector(PROFILE_BODY)) break;
           if (mine && textOutsideIcons(g).toLowerCase() === mine) { start = g; break; }
@@ -1544,6 +1546,30 @@
       }
     }
     return row;
+  }
+
+  // The row and the wrappers that hold its height (Instagram keeps its top
+  // bar in a <nav> of fixed height around a fixed header, like the feed's),
+  // plus any empty spacer beside it: all of it goes, or a gap stays.
+  function profileRowBoxes(doc, row) {
+    if (!row) return [];
+    var box = row;
+    for (var cur = row.parentElement, i = 0; i < 8 && cur && cur !== doc.body; i++, cur = cur.parentElement) {
+      if (cur.matches("main, [role='main'], section, body") || cur.querySelector(PROFILE_BODY + ", .__ih-tabbox, .__ih-tabbar")) break;
+      if (cur.querySelectorAll("a[href]").length > 6) break;
+      if (cur.getBoundingClientRect().height > 120) break;
+      box = cur;
+    }
+    var out = [box];
+    var sibs = box.parentElement ? box.parentElement.children : [];
+    for (var j = 0; j < sibs.length; j++) {
+      var sb = sibs[j];
+      if (sb === box || /^(SCRIPT|STYLE)$/.test(sb.tagName)) continue;
+      if ((sb.textContent || "").trim() || sb.querySelector("a, img, svg, video, button, input, [role]")) continue;
+      var hh = sb.getBoundingClientRect().height;
+      if (hh > 0 && hh <= 120) out.push(sb);
+    }
+    return out;
   }
 
   function markInboxTitle(doc) {
@@ -1568,10 +1594,15 @@
       title.setAttribute("aria-disabled", "true");
       title.setAttribute("tabindex", "-1");
     }
-    var row = onMine ? (doc.querySelector(".__ih-profrow") || findProfileRow(doc)) : null;
+    var rows = [];
+    if (onMine) {
+      var had = doc.querySelectorAll(".__ih-profrow");
+      for (var h = 0; h < had.length; h++) if (had[h].isConnected) rows.push(had[h]);
+      if (!rows.length) rows = profileRowBoxes(doc, findProfileRow(doc));
+    }
     var oldR = doc.querySelectorAll(".__ih-profrow");
-    for (var r = 0; r < oldR.length; r++) if (oldR[r] !== row) oldR[r].classList.remove("__ih-profrow");
-    if (row && !row.classList.contains("__ih-profrow")) row.classList.add("__ih-profrow");
+    for (var r = 0; r < oldR.length; r++) if (rows.indexOf(oldR[r]) < 0) oldR[r].classList.remove("__ih-profrow");
+    for (var rr = 0; rr < rows.length; rr++) if (!rows[rr].classList.contains("__ih-profrow")) rows[rr].classList.add("__ih-profrow");
     var threads = findThreadsIcons(doc);
     var oldT = doc.querySelectorAll(".__ih-threads");
     for (var t = 0; t < oldT.length; t++) if (threads.indexOf(oldT[t]) < 0) oldT[t].classList.remove("__ih-threads");
