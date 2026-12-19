@@ -36,4 +36,4 @@ Hush is not directed at children under 13. Instagram requires users to be at lea
 
 ## Contact
 
-Questions: open an issue at https://github.com/tony-tankoy-bonki/Hush/issues
+Questions: open an issue at https://github.com/tony-tankoy-bonki/tony-tankoy-bonki.github.io/issues
