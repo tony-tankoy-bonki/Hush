@@ -104,6 +104,9 @@
       var texts = leafTexts(a);
       for (var j = 0; j < texts.length; j++) {
         if (texts[j].toLowerCase() === key) continue;
+        // Badge and status words, never a name (tony's phone, 18 Dec: every
+        // result read "Verified").
+        if (/^(verified|following|follows you|requested)$/i.test(texts[j].trim())) continue;
         var n = cleanName(texts[j]);
         if (n && n.toLowerCase() !== key) { fullName = n; break; }
       }
@@ -150,7 +153,9 @@
       if (!input) { resolve({ status: "noinput", users: [] }); return; }
       var before = sig(collect());
       var noResultsBefore = noResultsShown();
-      try { input.focus(); } catch (e) { /* ignore */ }
+      // Never focus Instagram's box: the hidden page would take the keyboard
+      // from Hush's own search field (tony's phone, 18 Dec 23:56). React reads
+      // the input event without focus.
       typeInto(input, "");
       typeInto(input, String(query == null ? "" : query));
 

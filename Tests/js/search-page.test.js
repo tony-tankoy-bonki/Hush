@@ -196,3 +196,24 @@ test("a newer search cancels the older one still waiting", async () => {
   assert.equal(b.status, "ok");
   assert.equal(w.document.querySelector("input").value, "sam");
 });
+
+test("tony's phone (18 Dec 23:56): searching never focuses Instagram's box, so Hush's field keeps the keyboard", async () => {
+  const w = load();
+  simulate(w);
+  const before = w.document.activeElement;
+  const res = await w.__hushSearch("sam", FAST);
+  assert.equal(res.status, "ok");
+  assert.equal(w.document.activeElement, before, "focus never moves into the page");
+});
+
+test("tony's phone (18 Dec 23:56): a Verified or Following label is never taken as the name", async () => {
+  const w = load();
+  simulate(w, {
+    render: () =>
+      '<a href="/tomhardy/"><img src="https://scontent.cdninstagram.com/t.jpg"><span>tomhardy</span><span>Verified</span><span>Tom Hardy</span></a>' +
+      '<a href="/kit/"><img src="https://scontent.cdninstagram.com/k.jpg"><span>kit</span><span>Following</span></a>',
+  });
+  const res = await w.__hushSearch("tom", FAST);
+  assert.equal(res.users[0].fullName, "Tom Hardy");
+  assert.equal(res.users[1].fullName, "");
+});

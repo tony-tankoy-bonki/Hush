@@ -107,3 +107,19 @@ test("tony's phone (18 Dec 22:17): search said \"isn't answering\" for Messi; pe
   assert.match(view, /AccountSearchModel\.live\(\)/, "the screen uses the live model");
   assert.match(view, /WebSearchPageHost/, "the search page is in the window, so WebKit keeps running it");
 });
+
+test("tony's phone (18 Dec 23:56): the hidden search page can't take the keyboard from Hush's search field", () => {
+  const js = fs.readFileSync(path.join(__dirname, "../../Hush/Resources/search-page.js"), "utf8").replace(/\/\/.*$/gm, "");
+  assert.doesNotMatch(js, /\.focus\(/, "search-page.js never focuses Instagram's box");
+  const page = read("WebSearchPage.swift");
+  assert.match(page, /class KeyboardlessWebView: WKWebView/);
+  assert.match(page, /KeyboardlessWebView\(frame:/, "the search page uses it");
+  assert.match(page, /canBecomeFirstResponder: Bool \{ false \}/);
+  const view = read("AccountSearchView.swift");
+  assert.match(view, /if keyboardShown && !focused \{ focused = true \}/, "typing comes back to the field if anything takes it");
+});
+
+test("tony (18 Dec 23:57): 'Why I made Hush' row uses a lightbulb, not his photo", () => {
+  const src = read("SettingsView.swift");
+  assert.match(src, /Label\("Why I made Hush", systemImage: "lightbulb"\)/);
+});
