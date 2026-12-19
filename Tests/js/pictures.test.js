@@ -1,6 +1,6 @@
 // tony's recording (19 Dec): the moon went, then the post's photo, the
 // avatars and the inbox's people popped in one by one. hush.js now says
-// `ready` only once the first screen's pictures have loaded (at most 1.2s
+// `ready` only once the first screen's pictures have loaded (at most 2s
 // after the content came in), and a picture that comes in after that fades in
 // (__ih-imgwait, then __ih-imgin) instead of popping in.
 //
@@ -105,9 +105,9 @@ test("ready waits for a small avatar too (16px or more), but not a tiny icon", a
   assert.equal(q.ready(), 1, "a 12px picture doesn't hold the moon");
 });
 
-test("a photo that never loads holds the moon at most about 1.2s", async () => {
+test("a photo that never loads holds the moon at most about 2s", async () => {
   const p = page(feed(post("a0", img("pic"))));
-  await tick(1000);
+  await tick(1800);
   assert.equal(p.ready(), 0);
   await tick(350);
   assert.equal(p.ready(), 1, "ready at the cap");
@@ -190,5 +190,35 @@ test("Messages inbox: ready waits for the people's avatars", async () => {
   assert.equal(p.ready(), 0, "one avatar still loading");
   p.load("av1");
   await tick(10);
+  assert.equal(p.ready(), 1);
+});
+
+test("build .27: an empty picture slot (no source yet) holds the moon until its photo comes", async () => {
+  const p = page(feed(post("a0", `<img id="slot" alt="" style="width:402px;height:402px">`)));
+  await tick();
+  assert.equal(p.ready(), 0, "Instagram lays out the <img> before giving it a source");
+  p.$("slot").setAttribute("src", PIC);
+  p.$("slot").dispatchEvent(new p.w.Event("load"));
+  await tick(10);
+  assert.equal(p.ready(), 1);
+});
+
+test("build .27: Instagram's grey photo box (no <img> yet) holds the moon until the photo replaces it", async () => {
+  const p = page(feed(post("a0", `<div id="box" style="width:402px;height:402px;background-color:rgb(38, 38, 38)"></div>`)));
+  await tick();
+  assert.equal(p.ready(), 0, "a grey box on the first screen");
+  p.$("box").replaceWith(Object.assign(p.w.document.createElement("img"), { id: "pic", src: PIC }));
+  p.$("pic").style.width = "402px"; p.$("pic").style.height = "402px";
+  p.$("pic").dispatchEvent(new p.w.Event("load"));
+  await tick(10);
+  assert.equal(p.ready(), 1);
+});
+
+test("build .27: a grey box below the first screen, a thin divider or a transparent box never holds the moon", async () => {
+  const p = page(feed(post("a0", img("ok", { loading: false }) +
+    `<div style="width:402px;height:1px;background-color:rgb(38, 38, 38)"></div>` +
+    `<div style="width:60px;height:60px;background-color:transparent"></div>`) +
+    `<div data-top="5000"><div style="width:402px;height:402px;background-color:rgb(38, 38, 38)"></div></div>`));
+  await tick();
   assert.equal(p.ready(), 1);
 });
