@@ -504,3 +504,42 @@ test("tony (19 Dec): once caught up, an emptied feed gets the card back quickly"
   w.__instahushResume();
   assert.ok(w.document.getElementById("__ih-empty"), "back within a moment, not ~2s of blank");
 });
+
+test("tony (19 Dec): Followers, Following and Likes open in the app's sheet, like Activity", async () => {
+  const links = `<a id="fr" href="/tonybxy/followers/">248 followers</a><a id="fg" href="/tonybxy/following/">193 following</a>
+    <a id="mu" href="/maya/followers/mutualOnly">Followed by</a><a id="lk" href="/p/ABC123/liked_by/">12 likes</a>
+    <a id="lk2" href="/maya/p/ABC123/liked_by/">12 likes</a><a id="pr" href="/maya/">maya</a><a id="po" href="/p/ABC123/">post</a>
+    <a id="ex" href="/explore/following/">x</a>`;
+  const { w, sent } = nativePage(links, "https://www.instagram.com/tonybxy/");
+  await tick();
+  sent.length = 0;
+  const click = (id) => {
+    const e = new w.MouseEvent("click", { bubbles: true, cancelable: true });
+    w.document.getElementById(id).dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  for (const [id, href] of [["fr", "/tonybxy/followers/"], ["fg", "/tonybxy/following/"], ["mu", "/maya/followers/mutualOnly"],
+    ["lk", "/p/ABC123/liked_by/"], ["lk2", "/maya/p/ABC123/liked_by/"]]) {
+    assert.equal(click(id), true, id + " stays put");
+    assert.equal(sent.pop().openList, "https://www.instagram.com" + href);
+  }
+  for (const id of ["pr", "po", "ex"]) {
+    click(id);
+    assert.ok(!sent.some((m) => m.openList), id + " is not a list");
+  }
+});
+
+test("tony (19 Dec): inside a sheet, list links stay in the page", async () => {
+  const dom = new JSDOM(`<!doctype html><html><head></head><body><a id="fg" href="/tonybxy/following/">Following</a></body></html>`,
+    { url: "https://www.instagram.com/tonybxy/followers/", runScripts: "outside-only", pretendToBeVisual: true });
+  const w = dom.window, sent = [];
+  w.__instahush = {}; w.__instahushNative = true; w.__instahushSheet = "list";
+  w.webkit = { messageHandlers: { hush: { postMessage: (m) => sent.push(m) } } };
+  w.eval(SRC.replace("typeof module !== \"undefined\" && module.exports", "false"));
+  windows.push(w);
+  await tick();
+  assert.ok(w.document.documentElement.classList.contains("__ih-sheet"));
+  const e = new w.MouseEvent("click", { bubbles: true, cancelable: true });
+  w.document.getElementById("fg").dispatchEvent(e);
+  assert.ok(!sent.some((m) => m.openList));
+});

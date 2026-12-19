@@ -845,6 +845,18 @@
   // Pages that list accounts (Activity, a profile's Followers / Following),
   // where suggestions come after a "Suggested for you" heading in the same list.
   var FOLLOW_LISTS = /^\/(notifications|[^\/]+\/(followers|following))(\/|$)/;
+  // Account lists the app shows in its own sheet (ListPage in ListSheet.swift):
+  // /NAME/followers/, /NAME/following/ (and mutualOnly), /p/CODE/liked_by/.
+  var LIST_RESERVED = /^(p|reel|reels|explore|direct|accounts|stories|notifications|challenge|tv)$/i;
+  function isListPath(path) {
+    var parts = String(path || "").split("/").filter(Boolean);
+    if ((parts.length === 2 || parts.length === 3) && !LIST_RESERVED.test(parts[0]) &&
+        /^(followers|following)$/i.test(parts[1])) {
+      return parts.length === 2 || /^mutualonly$/i.test(parts[2]);
+    }
+    if (parts.length === 4 && !LIST_RESERVED.test(parts[0])) parts = parts.slice(1);
+    return parts.length === 3 && /^p$/i.test(parts[0]) && /^liked_by$/i.test(parts[2]);
+  }
   function isFeedPage(doc) {
     if (sheetMode(doc)) return false;
     var p = (doc.location && doc.location.pathname) || "/";
@@ -2395,6 +2407,16 @@
       var path;
       try { path = new win.URL(a.getAttribute("href"), win.location.href).pathname; } catch (err) { return; }
       if (shouldBlockPath(path, s)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      // Followers, Following and a post's Likes open in the app's own sheet,
+      // like Activity (tony, 19 Dec). Never from inside a sheet.
+      if (s.nativeTabs && !s.sheet && isListPath(path)) {
+        var h = win.webkit && win.webkit.messageHandlers && win.webkit.messageHandlers.hush;
+        if (!h) return;
+        try { h.postMessage({ openList: new win.URL(path, win.location.href).href }); } catch (err) { return; }
         e.preventDefault();
         e.stopPropagation();
       }

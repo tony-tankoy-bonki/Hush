@@ -303,6 +303,18 @@ final class TabsModel: ObservableObject {
         }
     }
 
+    /// A page opened from a Followers / Following / Likes sheet: show it in
+    /// the tab you were on, keeping its back history.
+    func openInSelected(_ url: URL) {
+        DispatchQueue.main.async {
+            if self.controllers[self.selected]?.webView != nil {
+                self.controller(self.selected).load(url)
+            } else {
+                self.openInHome(url)
+            }
+        }
+    }
+
     private func openInMessages(_ url: URL) {
         DispatchQueue.main.async {
             if self.opened.contains(.messages) {
