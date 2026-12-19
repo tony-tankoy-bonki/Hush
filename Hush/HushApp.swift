@@ -31,7 +31,9 @@ struct HushApp: App {
                     .allowsHitTesting(!showWelcome)
                 if showWelcome {
                     WelcomeView { showWelcome = false }
-                        .transition(.move(edge: .bottom))
+                        // Reduce Motion: a fade, never a slide. (Read from
+                        // UIAccessibility: an App's @Environment isn't a view's.)
+                        .transition(UIAccessibility.isReduceMotionEnabled ? .opacity : .move(edge: .bottom))
                         .zIndex(1)
                 }
             }

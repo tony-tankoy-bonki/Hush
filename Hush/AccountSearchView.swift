@@ -19,7 +19,21 @@ struct AccountSearchView: View {
         VStack(spacing: 0) {
             header
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) { content }
+                // Each screen (recents, moon, people, a note) fades into the next.
+                // Opacity only, so it's calm with Reduce Motion too.
+                ZStack(alignment: .top) {
+                    LazyVStack(alignment: .leading, spacing: 0) { content }
+                        // Typing more of the same name: keep the list, gently dimmed.
+                        .overlay {
+                            Color(.systemBackground)
+                                .opacity(dimmed ? 0.5 : 0)
+                                .allowsHitTesting(false)
+                                .animation(.easeOut(duration: 0.2), value: dimmed)
+                        }
+                        .id(contentKey)
+                        .transition(.opacity)
+                }
+                .animation(.easeOut(duration: 0.2), value: contentKey)
             }
             .scrollDismissesKeyboard(.interactively)
         }
@@ -99,8 +113,16 @@ struct AccountSearchView: View {
         }
     }
 
+    /// Which screen the list shows. Typing more of the same name keeps the
+    /// people list (only dimmed), so it doesn't fade into itself.
+    private var contentKey: AccountSearchModel.Phase {
+        model.phase == .searching && !model.results.isEmpty ? .results : model.phase
+    }
+
+    private var dimmed: Bool { model.phase == .searching && !model.results.isEmpty }
+
     @ViewBuilder private var content: some View {
-        switch model.phase {
+        switch contentKey {
         case .idle:
             if model.recents.isEmpty {
                 quietNote("Look up someone you know.")
@@ -112,16 +134,11 @@ struct AccountSearchView: View {
                 quietNote("Only people. Nothing to scroll.")
             }
         case .searching:
-            if model.results.isEmpty {
-                MoonLoader(size: 28)
-                    .frame(width: 44, height: 44)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityLabel("Searching")
-                    .padding(.top, 48)
-            } else {
-                // Typing more of the same name: keep the list, gently dimmed.
-                results.opacity(0.5)
-            }
+            MoonLoader(size: 28)
+                .frame(width: 44, height: 44)
+                .frame(maxWidth: .infinity)
+                .accessibilityLabel("Searching")
+                .padding(.top, 48)
         case .results:
             results
         case .nothingFound:

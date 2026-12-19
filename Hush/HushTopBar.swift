@@ -29,13 +29,18 @@ struct HushTopBar: View {
             Spacer(minLength: 0)
             HStack(spacing: 0) {
                 if showActions {
-                    barButton("magnifyingglass", label: "Search people", tint: .primary, action: onSearch)
-                    createMenu(label: "New post")
-                    barButton("heart", label: "Activity", tint: .primary,
-                              value: activityDot ? "New" : nil, dot: activityDot, action: onActivity)
-                    barButton("slider.horizontal.3", label: "Hush settings", tint: Color.hush, action: onSettings)
+                    Group {
+                        barButton("magnifyingglass", label: "Search people", tint: .primary, action: onSearch)
+                        createMenu(label: "New post")
+                        barButton("heart", label: "Activity", tint: .primary,
+                                  value: activityDot ? "New" : nil, dot: activityDot, action: onActivity)
+                        barButton("slider.horizontal.3", label: "Hush settings", tint: Color.hush, action: onSettings)
+                    }
+                    .transition(.opacity)
                 }
             }
+            // Signing in or out: the buttons fade in or out, never pop.
+            .animation(.easeOut(duration: 0.2), value: showActions)
             // Same height with or without buttons, so the logo and wordmark
             // never move.
             .frame(height: 44)
@@ -113,5 +118,15 @@ struct HushTopBar: View {
             Image(systemName: symbol)
             Text(label)
         }
+    }
+}
+
+extension View {
+    /// Fades in or out over 0.2s as `shown` changes (opacity only, so it's
+    /// the same with Reduce Motion). Used for the tab bar at sign-in:
+    /// ContentView itself stays free of animations (tab switches are instant).
+    func signInFade(_ shown: Bool) -> some View {
+        opacity(shown ? 1 : 0)
+            .animation(.easeOut(duration: 0.2), value: shown)
     }
 }
