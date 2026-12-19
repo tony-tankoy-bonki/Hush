@@ -287,6 +287,13 @@
     // Instagram's own splash (see reportReady): never shown.
     // (visibility, not display: real content that mounts inside it is still measured.)
     css += ".__ih-splash { visibility: hidden !important; }\n";
+    // Instagram's grey placeholder rows on account lists (see markSkeletons).
+    css += ".__ih-skel { visibility: hidden !important; }\n";
+    // A picture that comes in after the page is shown fades in rather than
+    // popping in (see markLateImages). Not with Reduce Motion on.
+    css += "img.__ih-imgwait { opacity: 0 !important; }\n";
+    css += "img.__ih-imgin { transition: opacity .2s ease-out !important; }\n";
+    css += "@media (prefers-reduced-motion: reduce) { img.__ih-imgin { transition: none !important; } }\n";
     // The Activity sheet: Instagram's "< Notifications" row stays as the heading; its back chevron goes.
     css += "html.__ih-sheet .__ih-sheetback, html.__ih-sheet svg[aria-label=\"Back\"], html.__ih-sheet svg[aria-label=\"Go back\"] { visibility: hidden !important; pointer-events: none !important; }\n";
     // The app's own Post / Story menu: Instagram's little + menu still opens
@@ -1004,7 +1011,9 @@
     // After blocks that fill in again have come back, so it never covers them.
     safe(function () { pullFirstPostUp(doc, articles); });
     safe(function () { updateEmptyState(doc, s, articles); });
+    safe(function () { markSkeletons(doc); });
     safe(function () { reportReady(doc); });
+    safe(function () { markLateImages(doc); });
     safe(function () { checkPosted(doc); });
   }
 
@@ -2174,6 +2183,9 @@
     // On the feed only a post (or the caught-up card) counts: the stories
     // tray comes first, and the posts are still grey boxes then.
     if (isFeedPage(doc)) return false;
+    // Followers, Following, Likes: the search box and heading come first, the
+    // people only later (tony's recording, 19 Dec).
+    if (onListPage(doc)) return listReady(doc);
     var els = doc.querySelectorAll("a[href], img, video, textarea, input:not([type='hidden'])");
     for (var i = 0; i < els.length && i < 300; i++) {
       var e = els[i];
@@ -2190,6 +2202,155 @@
     var m = doc.querySelector("main, [role='main']");
     return !!(m && normText(m).length >= 30);
   }
+  // An account list: Followers, Following or a post's Likes, in the app's
+  // list sheet or in a tab.
+  function onListPage(doc) {
+    var view = doc.defaultView;
+    if (view && sheetKind(view) === "list") return true;
+    return isListPath((doc.location && doc.location.pathname) || "");
+  }
+  // Pages where Instagram's grey placeholder rows are hidden (see markSkeletons).
+  function skeletonPage(doc) {
+    var view = doc.defaultView;
+    return onListPage(doc) || !!(view && sheetKind(view) === "activity") || skeletonWaitPage(doc);
+  }
+  // The Messages inbox and a profile: their grey placeholder shows while they
+  // load, so `ready` also waits (a moment) for it to go (see waitingForPictures).
+  // Not the account lists: there a few grey rows can stay stuck under a short list.
+  var PROFILE_TAB = /^\/[\w.]+\/(reels|tagged)\/?$/;
+  function skeletonWaitPage(doc) {
+    if (sheetMode(doc)) return false;
+    var p = (doc.location && doc.location.pathname) || "";
+    if (/^\/direct\/inbox(\/|$)/.test(p)) return true;
+    return (profilePath(p) || PROFILE_TAB.test(p)) && !LIST_RESERVED.test(p.split("/")[1] || "");
+  }
+  // Not a person row: the page heading, its Followers | Following tabs, our bars.
+  var LIST_CHROME = READY_BARS + ", header, [role='tablist'], [role='tab'], .__ih-skel";
+  // "No followers", "You'll see all the people who follow you here", ...
+  var LIST_EMPTY = /\bno (followers|following|one|users|likes|results|people)\b|people who (follow|you follow)|you[\u2019']ll see|you will see|when (someone|people)|hasn[\u2019']t liked|isn[\u2019']t following|not following anyone|has no followers|no one has liked|nothing (to see|here)/;
+  var LIST_EMPTY_MS = 1500;
+  // A profile path: "/name/" (also a full instagram.com link), not a list or a post.
+  function profilePath(href) {
+    var parts = String(href || "").replace(/^https?:\/\/[^\/]+/i, "").split(/[?#]/)[0].split("/").filter(Boolean);
+    return parts.length === 1 && !LIST_RESERVED.test(parts[0]) && /^[\w.]+$/.test(parts[0]);
+  }
+  // At least one real person in the list: a link to someone's profile with
+  // their name, or a round picture next to some text. The search box, the
+  // heading and grey placeholder rows never count.
+  function listRowShown(doc) {
+    var els = doc.querySelectorAll("a[href], img");
+    for (var i = 0; i < els.length && i < 300; i++) {
+      var e = els[i];
+      if (e.closest(LIST_CHROME)) continue;
+      var r = e.getBoundingClientRect();
+      if (!(r.width > 0 && r.height > 0)) continue;
+      if (e.tagName === "A") {
+        if (profilePath(e.getAttribute("href")) && normText(e).length >= 2) return true;
+        continue;
+      }
+      if (r.width < 40 || r.height < 40 || /^instagram$/i.test(e.getAttribute("alt") || e.getAttribute("aria-label") || "")) continue;
+      // Text in the same row: a few levels up, still row-sized.
+      for (var p = e.parentElement, n = 0; p && p !== doc.body && n < 5; p = p.parentElement, n++) {
+        if (p.getBoundingClientRect().height > 160) break;
+        if (normText(p).length >= 2) return true;
+      }
+    }
+    return false;
+  }
+  // The list page's text, less its heading and tabs.
+  function listPageText(doc) {
+    var m = doc.querySelector("main, [role='main']") || doc.body;
+    if (!m) return "";
+    var t = normText(m);
+    var chrome = m.querySelectorAll("header, [role='tablist']");
+    for (var i = 0; i < chrome.length && i < 20; i++) {
+      var c = normText(chrome[i]);
+      if (c) t = t.replace(c, "");
+    }
+    return t.replace(/\s+/g, " ").trim();
+  }
+  function listReady(doc) {
+    if (listRowShown(doc)) return true;
+    var text = listPageText(doc);
+    // Instagram says the list is empty.
+    if (LIST_EMPTY.test(text)) return true;
+    // Some other message with no rows: fine after a short wait, unless grey
+    // placeholder rows are still there (the list is still on its way).
+    var now = Date.now();
+    if (!doc.__ihListSince) doc.__ihListSince = now;
+    if (text.length < 30 || doc.querySelector(".__ih-skel")) return false;
+    var wait = LIST_EMPTY_MS - (now - doc.__ihListSince);
+    if (wait <= 0) return true;
+    var view = doc.defaultView;
+    if (view && !doc.__ihListTimer) {
+      doc.__ihListTimer = view.setTimeout(function () {
+        doc.__ihListTimer = 0;
+        safe(function () { reportReady(doc); });
+      }, wait + 20);
+    }
+    return false;
+  }
+
+  // Instagram's grey placeholder rows (a grey circle and two grey bars, no
+  // text) on account lists: shown while the list loads, and a few stay stuck
+  // under a short list. Marked __ih-skel and made invisible. Visibility, not
+  // display:none: Instagram may load the next part of a long list when its
+  // placeholder scrolls into view, so it keeps its place.
+  // A row is never marked if it holds anything real, and loses the mark as
+  // soon as something real shows up in it.
+  var SKEL_CONTENT = "a, img, video, picture, canvas, iframe, svg, input, textarea, select, button, label, " +
+    "[role='button'], [role='link'], [role='img'], [role='checkbox'], [contenteditable], [aria-label], " +
+    READY_BARS + ", [id^='__ih'], .__ih-empty, .__ih-endcard";
+  var SKEL_ROW_MAX = 120;
+  var SKEL_ROW_SHAPES = 4;
+  function skelFree(el) {
+    return !normText(el) && !el.matches(SKEL_CONTENT) && !el.querySelector(SKEL_CONTENT);
+  }
+  // An empty, row-sized box with a fill colour (or a shimmer gradient).
+  function greyBox(view, el) {
+    var r = el.getBoundingClientRect();
+    if (r.width < 6 || r.height < 6 || r.height > SKEL_ROW_MAX) return false;
+    var cs = view.getComputedStyle(el);
+    var bg = cs.backgroundColor || "";
+    var filled = bg && bg !== "transparent" && !/^rgba\(.*,\s*0\)$/.test(bg);
+    return filled || /gradient\(/.test(cs.backgroundImage || "");
+  }
+  function markSkeletons(doc) {
+    var old = doc.querySelectorAll(".__ih-skel");
+    var on = skeletonPage(doc);
+    // Something real came in (or we left the list): show it again.
+    for (var o = 0; o < old.length; o++) if (!on || !skelFree(old[o])) old[o].classList.remove("__ih-skel");
+    if (!on || !doc.body) return;
+    var view = doc.defaultView;
+    if (!view || !view.getComputedStyle) return;
+    var leaves = doc.body.querySelectorAll("div:empty, span:empty, i:empty");
+    var greys = [];
+    for (var i = 0; i < leaves.length && i < 300; i++) {
+      var e = leaves[i];
+      if (e.closest(".__ih-skel, " + READY_BARS + ", [id^='__ih']")) continue;
+      if (greyBox(view, e)) greys.push(e);
+      if (greys.length >= 150) break;
+    }
+    var rows = [];
+    for (var g = 0; g < greys.length; g++) {
+      // Climb to the placeholder row: still nothing real in it, still row-sized.
+      // One row holds a few grey shapes; more means the box around several rows.
+      var row = null, count = 0;
+      for (var p = greys[g].parentElement, n = 0; p && p !== doc.body && n < 6; p = p.parentElement, n++) {
+        if (!skelFree(p) || p.getBoundingClientRect().height > SKEL_ROW_MAX) break;
+        var c = 0;
+        for (var k = 0; k < greys.length && c <= SKEL_ROW_SHAPES; k++) if (p.contains(greys[k])) c++;
+        if (c > SKEL_ROW_SHAPES) break;
+        row = p;
+        count = c;
+      }
+      // A placeholder row is at least two grey shapes (circle and bars), never
+      // a lone divider or a coloured dot.
+      if (row && count >= 2 && rows.indexOf(row) === -1) rows.push(row);
+    }
+    for (var w = 0; w < rows.length; w++) rows[w].classList.add("__ih-skel");
+  }
+
   // Marks (and so hides) the splash if it is showing; true then.
   function markSplash(doc, real, signedOut) {
     var old = doc.querySelectorAll(".__ih-splash");
@@ -2216,11 +2377,144 @@
     var real = state.loggedOut || realContent(doc);
     var splash = markSplash(doc, real, state.loggedOut);
     if (doc.__ihReady || splash || !real) return;
+    if (!state.loggedOut && waitingForPictures(doc)) return;
     doc.__ihReady = true;
     doc.documentElement.classList.add("__ih-ready");
     var view = doc.defaultView;
     var h = view && view.webkit && view.webkit.messageHandlers && view.webkit.messageHandlers.hush;
     if (h) try { h.postMessage({ ready: true }); } catch (e) {}
+    // Pictures still on their way now fade in when they arrive.
+    safe(function () { markLateImages(doc); });
+  }
+
+  // Real content is there, but its first screen of pictures (a post's photo,
+  // the avatars in the inbox) is still loading, or the grey placeholder of the
+  // inbox or a profile is still up: the app keeps its moon a moment longer, so
+  // the page shows once and whole instead of piece by piece (tony's
+  // recording, 19 Dec). Never longer than READY_PICTURES_MS after the content
+  // came in: a slow picture then fades in on its own (see markLateImages).
+  var READY_PICTURES_MS = 1200;
+  // Too small to notice popping in (an icon, a verified badge).
+  var PICTURE_MIN = 16;
+  // Hush's own things.
+  var OWN = READY_BARS + ", [id^='__ih'], .__ih-endcard, .__ih-empty";
+  function waitingForPictures(doc) {
+    var view = doc.defaultView;
+    if (!view) return false;
+    var now = Date.now();
+    if (!doc.__ihRealSince) doc.__ihRealSince = now;
+    var left = READY_PICTURES_MS - (now - doc.__ihRealSince);
+    if (left <= 0 || !(picturePending(doc) || skeletonShown(doc))) return false;
+    // Look again when the time is up (a picture's load also looks again).
+    if (!doc.__ihPicTimer) {
+      doc.__ihPicTimer = view.setTimeout(function () {
+        doc.__ihPicTimer = 0;
+        safe(function () { reportReady(doc); });
+      }, left + 20);
+    }
+    return true;
+  }
+  // On the first screen: at least partly inside the window, big enough to see.
+  function onFirstScreen(view, r) {
+    var vw = view.innerWidth || 0, vh = view.innerHeight || 0;
+    return r.width >= PICTURE_MIN && r.height >= PICTURE_MIN &&
+      r.bottom > 0 && r.right > 0 && r.top < vh && r.left < vw;
+  }
+  // A picture that has a source and has neither loaded nor failed yet.
+  function imgLoading(img) {
+    if (img.complete || img.__ihFailed) return false;
+    return !!(img.getAttribute("src") || img.getAttribute("srcset") || img.currentSrc);
+  }
+  function picturePending(doc) {
+    var view = doc.defaultView;
+    var imgs = doc.getElementsByTagName("img");
+    for (var i = 0; i < imgs.length && i < 300; i++) {
+      var img = imgs[i];
+      if (!imgLoading(img) || img.closest(OWN)) continue;
+      if (onFirstScreen(view, img.getBoundingClientRect())) return true;
+    }
+    return false;
+  }
+  // A grey placeholder row (hidden, see markSkeletons) on the first screen of
+  // the inbox or a profile: the real rows are still on their way.
+  function skeletonShown(doc) {
+    if (!skeletonWaitPage(doc)) return false;
+    var view = doc.defaultView;
+    var rows = doc.querySelectorAll(".__ih-skel");
+    for (var i = 0; i < rows.length && i < 300; i++) {
+      if (onFirstScreen(view, rows[i].getBoundingClientRect())) return true;
+    }
+    return false;
+  }
+
+  // Pictures that are still loading once the page is shown: invisible
+  // (__ih-imgwait) until they have loaded, then a short fade (__ih-imgin)
+  // instead of popping in. A picture is never left invisible: a failed one
+  // shows at once, and one still loading after IMG_WAIT_MAX shows anyway.
+  // Only pictures on or near the screen (further ones load before you scroll
+  // to them), never one already loaded, never Hush's own. Off with Reduce Motion.
+  var IMG_WAIT_MAX = 4000;
+  var IMG_FADE_MS = 200;
+  function reduceMotion(view) {
+    try { return !!(view.matchMedia && view.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; }
+  }
+  function markLateImages(doc) {
+    if (!doc.__ihReady) return;
+    var view = doc.defaultView;
+    if (!view || reduceMotion(view)) return;
+    var vh = view.innerHeight || 0;
+    var imgs = doc.getElementsByTagName("img");
+    var now = Date.now();
+    var marked = 0;
+    for (var i = 0; i < imgs.length && i < 300; i++) {
+      var img = imgs[i];
+      // Looked at once only: a picture that changes its source later is never hidden again.
+      if (img.__ihSeen) continue;
+      if (!imgLoading(img)) { img.__ihSeen = true; continue; }
+      if (img.closest(OWN)) { img.__ihSeen = true; continue; }
+      var r = img.getBoundingClientRect();
+      if (!(r.width > 0 && r.height > 0)) continue; // not laid out yet: next time
+      if (r.top > vh * 2 || r.bottom < -vh) continue; // far away: it loads before it is seen
+      img.__ihSeen = true;
+      img.__ihWaitAt = now;
+      img.classList.add("__ih-imgwait");
+      marked++;
+    }
+    if (marked && !doc.__ihImgSweep) {
+      doc.__ihImgSweep = view.setTimeout(function () { sweepImgWait(doc); }, IMG_WAIT_MAX + 20);
+    }
+  }
+  // Still loading after IMG_WAIT_MAX: shown anyway.
+  function sweepImgWait(doc) {
+    doc.__ihImgSweep = 0;
+    var view = doc.defaultView;
+    var waiting = doc.querySelectorAll("img.__ih-imgwait");
+    var now = Date.now();
+    var soonest = 0;
+    for (var i = 0; i < waiting.length && i < 300; i++) {
+      var left = IMG_WAIT_MAX - (now - (waiting[i].__ihWaitAt || 0));
+      if (left <= 0) waiting[i].classList.remove("__ih-imgwait");
+      else if (!soonest || left < soonest) soonest = left;
+    }
+    if ((soonest || waiting.length > 300) && view) {
+      doc.__ihImgSweep = view.setTimeout(function () { sweepImgWait(doc); }, (soonest || 100) + 20);
+    }
+  }
+  // One listener (capture: load and error don't bubble) for every picture.
+  function onPictureEvent(doc, e) {
+    var img = e.target;
+    if (!img || img.tagName !== "IMG") return;
+    if (e.type === "error") img.__ihFailed = true;
+    if (img.classList.contains("__ih-imgwait")) {
+      img.classList.remove("__ih-imgwait");
+      if (e.type === "load" && !reduceMotion(doc.defaultView)) {
+        img.classList.add("__ih-imgin");
+        // The fade's transition goes once done, so it never slows Instagram's own.
+        doc.defaultView.setTimeout(function () { img.classList.remove("__ih-imgin"); }, IMG_FADE_MS + 100);
+      }
+    }
+    // Still behind the moon: maybe that was the last picture it waited for.
+    if (!doc.__ihReady && doc.__ihRealSince) reportReady(doc);
   }
 
   function updateEndCard(doc, s, limitHit, articles) {
@@ -2421,6 +2715,11 @@
         e.stopPropagation();
       }
     }, true);
+
+    // A picture loaded or failed: fade it in, or say `ready` if the moon waits for it.
+    function pictureEvent(e) { safe(function () { onPictureEvent(doc, e); }); }
+    doc.addEventListener("load", pictureEvent, true);
+    doc.addEventListener("error", pictureEvent, true);
 
     if (goHomeIfBlocked()) return;
     // MutationObserver callbacks run before the next paint, so scanning right here
