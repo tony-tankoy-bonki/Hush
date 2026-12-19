@@ -27,6 +27,15 @@ enum URLBlocker {
         return false
     }
 
+    /// Schemes that belong to another app (Mail, Phone, Messages, FaceTime,
+    /// Maps). WebKit can't load them; a tapped one opens that app.
+    static let otherAppSchemes: Set<String> = ["mailto", "tel", "sms", "facetime", "facetime-audio", "maps"]
+
+    static func opensInOtherApp(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased() else { return false }
+        return otherAppSchemes.contains(scheme)
+    }
+
     /// Links that should open in Safari instead of inside the app.
     static func isExternal(_ url: URL) -> Bool {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return false }

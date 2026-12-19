@@ -192,7 +192,8 @@ final class WebController: ObservableObject {
     var showsSignIn = false
     /// The loading moon covers this tab (see LoadTracker).
     @Published private(set) var isLoading = false
-    /// The offline screen or capsule over this tab (see OfflinePolicy); nil when online.
+    /// The offline screen or capsule over this tab (see OfflinePolicy), or the
+    /// "Couldn’t load" / "Something went wrong" screen; nil when all is well.
     @Published private(set) var offline: OfflineStyle? = nil {
         didSet {
             if oldValue == nil && offline != nil {
@@ -202,7 +203,7 @@ final class WebController: ObservableObject {
             }
         }
     }
-    /// The URL whose load failed for lack of a connection (what Try again loads).
+    /// The URL whose load failed (what Try again loads).
     private var failedURL: URL?
     private var restoredObserver: NSObjectProtocol?
 
@@ -312,9 +313,16 @@ final class WebController: ObservableObject {
             let url = (error as NSError).userInfo[NSURLErrorFailingURLErrorKey] as? URL
             if let url, url.scheme == "http" || url.scheme == "https" { failedURL = url }
             // Never downgrade a full screen to the capsule (nothing is on screen).
-            if offline != .full { offline = style }
+            if !(offline?.isFullScreen == true && style == .capsule) { offline = style }
         }
         tracker.fail()
+    }
+
+    /// The page kept crashing WebKit and is no longer reloaded by itself:
+    /// "Something went wrong" with Try again (which loads `url`).
+    func showCrashed(url: URL?) {
+        if let url, url.scheme == "http" || url.scheme == "https" { failedURL = url }
+        offline = .crashed
     }
 
     func pageReported() { tracker.pageReady() }
@@ -382,14 +390,74 @@ final class WebController: ObservableObject {
     }
 
     /// Tapping the tab you're already on: back to its first page, or to the
-    /// top if you're already there (like any iPhone app).
+    /// top if you're already there (like any iPhone app). Going back taps
+    /// Instagram's own link for that page, so it changes in place without a
+    /// full reload (and the moon); a full load only when there is no such link.
+    private var rootGen = 0
     func goToRoot(_ root: URL) {
         guard let wv = webView else { return }
         if wv.url?.path == root.path {
             wv.evaluateJavaScript("window.scrollTo({ top: 0, behavior: 'smooth' })")
-        } else {
+            return
+        }
+        rootGen += 1
+        let gen = rootGen
+        // A query (e.g. the Following feed) isn't in Instagram's own link.
+        guard root.query == nil, offline == nil, Self.isInstagram(wv.url) else {
+            wv.load(URLRequest(url: root))
+            return
+        }
+        wv.evaluateJavaScript(Self.clickLinkScript(path: root.path)) { [weak self, weak wv] result, error in
+            guard let self, let wv, gen == self.rootGen else { return }
+            if error == nil, result as? Bool == true { return }
             wv.load(URLRequest(url: root))
         }
+    }
+
+    /// Pull to refresh. On the Home feed: back to the top and Instagram's own
+    /// Home link, which fetches new posts in place. Anywhere else, offline, or
+    /// when that doesn't work: a full reload with the moon.
+    func pullToRefresh() {
+        guard let wv = webView, let url = wv.url, let root = rootURL,
+              offline == nil, Self.isInstagram(url),
+              root.path == "/", root.query == nil, url.path == "/", url.query == nil else {
+            reload()
+            return
+        }
+        wv.evaluateJavaScript(Self.clickLinkScript(path: "/", scrollToTop: true)) { [weak self] result, error in
+            if error == nil, result as? Bool == true { return }
+            self?.reload()
+        }
+    }
+
+    static func isInstagram(_ url: URL?) -> Bool {
+        guard let url, url.scheme == "https", let host = url.host?.lowercased() else { return false }
+        return host == "instagram.com" || host.hasSuffix(".instagram.com")
+    }
+
+    /// JavaScript that taps Instagram's own link to `path` (a visible one, or
+    /// one in its tab bar that Hush hides) and returns true, or returns false
+    /// when there is none. Links inside posts and dialogs don't count. A
+    /// trailing slash doesn't matter (URL.path drops it, Instagram keeps it).
+    static func clickLinkScript(path: String, scrollToTop: Bool = false) -> String {
+        let quoted = (try? JSONEncoder().encode(path)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"/\""
+        return """
+        (function (p) {
+          \(scrollToTop ? "window.scrollTo(0, 0);" : "")
+          function trim(h) { return h.length > 1 && h.charAt(h.length - 1) === "/" ? h.slice(0, -1) : h; }
+          p = trim(p);
+          var links = document.querySelectorAll("a[href]"), spare = null;
+          for (var i = 0; i < links.length; i++) {
+            var a = links[i];
+            if (trim(a.getAttribute("href") || "") !== p || a.closest("article, [role='dialog']")) continue;
+            var r = a.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0) { a.click(); return true; }
+            if (!spare && a.closest(".__ih-tabbar, .__ih-tabbox, nav, [role='navigation']")) spare = a;
+          }
+          if (spare) { spare.click(); return true; }
+          return false;
+        })(\(quoted))
+        """
     }
 }
 
@@ -421,7 +489,8 @@ struct InstagramWebView: UIViewRepresentable {
     /// hides Instagram's own header row there (see prelude).
     var sheet: String? = nil
 
-    static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1"
+    /// Mobile Safari's user agent for this iOS version (see HushUserAgent).
+    static var userAgent: String { HushUserAgent.string }
 
     func makeCoordinator() -> Coordinator { Coordinator(settings: settings, onState: onState, sheet: sheet) }
 
@@ -490,6 +559,11 @@ struct InstagramWebView: UIViewRepresentable {
     func updateUIView(_ webView: WKWebView, context: Context) {
         if context.coordinator.wasActive != isActive {
             context.coordinator.wasActive = isActive
+            // This tab's page crashed while it was in the background: load it now.
+            if isActive, let url = context.coordinator.reloadWhenShown {
+                context.coordinator.reloadWhenShown = nil
+                webView.load(URLRequest(url: url))
+            }
             // A tab in the background plays nothing (and can't start again
             // until you come back to it).
             if isActive {
@@ -506,6 +580,9 @@ struct InstagramWebView: UIViewRepresentable {
         weak var controller: WebController?
         let picker = NativePhotoPicker()
         var wasActive = true
+        /// The page crashed while the tab was in the background: load this
+        /// when the tab is shown again (see updateUIView).
+        var reloadWhenShown: URL?
 
         @objc func edgeSwiped(_ g: UIScreenEdgePanGestureRecognizer) {
             guard g.state == .ended, let wv = g.view as? WKWebView, !wv.canGoBack,
@@ -622,8 +699,9 @@ struct InstagramWebView: UIViewRepresentable {
 
         @objc func pulled(_ sender: UIRefreshControl) {
             if let controller, controller.webView != nil {
-                // The moon takes over from the spinner until the posts are back.
-                controller.reload()
+                // In place on the Home feed; elsewhere the moon takes over from
+                // the spinner until the page is back.
+                controller.pullToRefresh()
             } else {
                 (sender.superview?.superview as? WKWebView)?.reload()
             }
@@ -674,6 +752,7 @@ struct InstagramWebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            reloadWhenShown = nil
             controller?.navigationStarted(navigation)
         }
 
@@ -699,27 +778,48 @@ struct InstagramWebView: UIViewRepresentable {
         }
 
         /// WebKit's page process crashed or was killed (e.g. low memory): the
-        /// view is blank. Load the same page again, with the moon showing.
+        /// view is blank. Load the same page again, with the moon showing; a
+        /// tab in the background loads it when it is shown. A page that keeps
+        /// crashing gets "Something went wrong" and Try again instead.
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             controller?.contentProcessTerminated()
             let now = Date()
             crashTimes = crashTimes.filter { now.timeIntervalSince($0) < 60 } + [now]
-            guard crashTimes.count <= 3 else { return }
             let url = webView.url ?? controller?.rootURL ?? settings.homeURL
+            guard crashTimes.count <= 3 else {
+                reloadWhenShown = nil
+                controller?.showCrashed(url: url)
+                return
+            }
+            // Not for the Activity page: its sheet doesn't go through updateUIView.
+            if !wasActive && sheet == nil {
+                reloadWhenShown = url
+                return
+            }
             webView.load(URLRequest(url: url))
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             guard let url = action.request.url else { return decisionHandler(.allow) }
+            // mailto:, tel:, maps: and the like: their own app, only when tapped.
+            if URLBlocker.opensInOtherApp(url) {
+                if action.navigationType == .linkActivated { UIApplication.shared.open(url) }
+                return decisionHandler(.cancel)
+            }
             if URLBlocker.shouldBlock(url: url, settings: settings) {
                 decisionHandler(.cancel)
                 if webView.url == nil { webView.load(URLRequest(url: settings.homeURL)) }
                 return
             }
-            if action.targetFrame?.isMainFrame != false, URLBlocker.isExternal(url) {
-                UIApplication.shared.open(url)
-                return decisionHandler(.cancel)
+            // Outside sites go to Safari when you tap a link or a page opens a
+            // new window; a redirect (e.g. a Meta sign-in step) stays in the app.
+            if URLBlocker.isExternal(url) {
+                let tapped = action.targetFrame?.isMainFrame == true && action.navigationType == .linkActivated
+                if tapped || action.targetFrame == nil {
+                    UIApplication.shared.open(url)
+                    return decisionHandler(.cancel)
+                }
             }
             decisionHandler(.allow)
         }
@@ -728,10 +828,62 @@ struct InstagramWebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                      for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
             if let url = action.request.url {
-                if URLBlocker.isExternal(url) { UIApplication.shared.open(url) }
-                else if !URLBlocker.shouldBlock(url: url, settings: settings) { webView.load(action.request) }
+                if URLBlocker.opensInOtherApp(url) {
+                    if action.navigationType == .linkActivated { UIApplication.shared.open(url) }
+                } else if URLBlocker.isExternal(url) {
+                    UIApplication.shared.open(url)
+                } else if !URLBlocker.shouldBlock(url: url, settings: settings) {
+                    webView.load(action.request)
+                }
             }
             return nil
+        }
+
+        // MARK: alert(), confirm() and prompt() from the page
+
+        func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+            var done = false
+            let finish = { if !done { done = true; completionHandler() } }
+            let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in finish() })
+            present(alert, over: webView, otherwise: finish)
+        }
+
+        func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+            var done = false
+            let finish = { (ok: Bool) in if !done { done = true; completionHandler(ok) } }
+            let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in finish(false) })
+            alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in finish(true) })
+            present(alert, over: webView, otherwise: { finish(false) })
+        }
+
+        func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+                     defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+                     completionHandler: @escaping (String?) -> Void) {
+            var done = false
+            let finish = { (text: String?) in if !done { done = true; completionHandler(text) } }
+            let alert = UIAlertController(title: nil, message: prompt, preferredStyle: .alert)
+            alert.addTextField { $0.text = defaultText }
+            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in finish(nil) })
+            alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak alert] _ in
+                finish(alert?.textFields?.first?.text ?? "")
+            })
+            present(alert, over: webView, otherwise: { finish(nil) })
+        }
+
+        /// Shows `alert` from the top view controller over this web view, or
+        /// calls `otherwise` when it can't (a tab in the background, no window,
+        /// or UIKit refused to present it).
+        private func present(_ alert: UIAlertController, over webView: WKWebView,
+                             otherwise: @escaping () -> Void) {
+            guard wasActive, var top = webView.window?.rootViewController else { return otherwise() }
+            while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+            guard !top.isBeingDismissed, !(top is UIAlertController) else { return otherwise() }
+            top.present(alert, animated: true)
+            if alert.presentingViewController == nil { otherwise() }
         }
     }
 }

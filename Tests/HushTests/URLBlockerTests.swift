@@ -161,6 +161,17 @@ final class URLBlockerTableTests: XCTestCase {
             XCTAssertFalse(URLBlocker.isExternal(URL(string: s)!), s)
         }
     }
+
+    func testOtherAppSchemes() {
+        for s in ["mailto:a@example.com", "tel:+15555550100", "sms:+15555550100", "facetime:a@example.com",
+                  "facetime-audio:a@example.com", "maps:?q=Paris", "TEL:123"] {
+            XCTAssertTrue(URLBlocker.opensInOtherApp(URL(string: s)!), s)
+            XCTAssertFalse(URLBlocker.isExternal(URL(string: s)!), s)
+        }
+        for s in ["https://www.instagram.com/", "https://example.com/", "about:blank", "javascript:void(0)"] {
+            XCTAssertFalse(URLBlocker.opensInOtherApp(URL(string: s)!), s)
+        }
+    }
 }
 
 /// Reels, posts and stories that friends (who don't use Hush) send in DMs
